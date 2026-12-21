@@ -49,7 +49,7 @@ class PhoneAccessibilityService : AccessibilityService() {
                 node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             }
         } finally {
-            node?.recycle()
+            if (node !== root) node?.recycle()
             root.recycle()
         }
     }
