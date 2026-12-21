@@ -83,16 +83,16 @@ export async function hydratePhoneSecrets(): Promise<void> {
     }
   }
   const legacyPc = localStorage.getItem(LEGACY_PC_KEYS);
-  if (legacyPc) {
-    try {
-      const stored = await invoke<{ value?: string }>('plugin:ultronphone|secureGet', { name: 'pc.keys' });
-      const value = stored?.value || legacyPc;
+  try {
+    const stored = await invoke<{ value?: string }>('plugin:ultronphone|secureGet', { name: 'pc.keys' });
+    const value = stored?.value || legacyPc || '';
+    if (value) {
       secretCache['pc.keys'] = value;
       if (!stored?.value) await invoke('plugin:ultronphone|secureSet', { name: 'pc.keys', value });
-      localStorage.removeItem(LEGACY_PC_KEYS);
-    } catch {
-      // Keep the legacy copy until the encrypted copy is safely written.
     }
+    if (legacyPc && value) localStorage.removeItem(LEGACY_PC_KEYS);
+  } catch {
+    // Keep the legacy copy until the encrypted copy is safely written.
   }
   localStorage.setItem(LINK, JSON.stringify(legacy));
 }
