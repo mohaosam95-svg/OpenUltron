@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -53,6 +52,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun screenStart(invoke: Invoke) {
+        if (ScreenCaptureService.isActive) return invoke.reject("Screen sharing is already active")
         val args = invoke.parseArgs(ScreenShareArgs::class.java)
         frameChannel = args.onFrame
         val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
