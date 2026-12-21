@@ -26,11 +26,23 @@ fn brain<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/** Native Android screen sharing and accessibility-gated phone actions. */
+fn phone_agent<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ultronphone")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "PhoneAgentPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(voice())
         .plugin(brain())
+        .plugin(phone_agent())
         .run(tauri::generate_context!())
         .expect("error while running Ultron");
 }
