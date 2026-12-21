@@ -7,6 +7,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import {
   deletePhoneSecret, getPhoneSecret, onPhone, phoneAccessibilityEnabled, phoneBack, phoneLongPress, phoneOpenApp, phoneOpenUrl,
   phoneScreenShareActive, phoneScreenSnapshot, phoneScroll, phoneSetText, phoneSwipe, phoneTap, setPhoneSecret,
+  phoneWorkspaceList, phoneWorkspaceRead, phoneWorkspaceSearch, phoneWorkspaceStatus, phoneWorkspaceWrite,
   withImage, type PhoneLink,
 } from './phone';
 
@@ -206,6 +207,11 @@ const PHONE_TOOLS = [
   { type: 'function', function: { name: 'phone_back', description: 'Press Android Back.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_open_app', description: 'Open an installed Android app by its package name.', parameters: { type: 'object', properties: { package_name: { type: 'string', minLength: 3, maxLength: 255 } }, required: ['package_name'], additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_open_url', description: 'Open a web page using an HTTP or HTTPS URL.', parameters: { type: 'object', properties: { url: { type: 'string', maxLength: 2048 } }, required: ['url'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'workspace_status', description: 'Check the user-selected Android workspace folder and whether writes are enabled.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
+  { type: 'function', function: { name: 'workspace_list', description: 'List files and folders inside the user-selected Android workspace. Use relative paths.', parameters: { type: 'object', properties: { path: { type: 'string', maxLength: 1024 } }, additionalProperties: false } } },
+  { type: 'function', function: { name: 'workspace_search', description: 'Search supported text/code files by content in the user-selected Android workspace.', parameters: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 200 } }, required: ['query'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'workspace_read', description: 'Read a supported text/code file from the user-selected Android workspace. Use a relative path.', parameters: { type: 'object', properties: { path: { type: 'string', minLength: 1, maxLength: 1024 } }, required: ['path'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'workspace_write', description: 'Create or update a supported text/code file in the user-selected Android workspace. Only works after the user explicitly enables workspace writes.', parameters: { type: 'object', properties: { path: { type: 'string', minLength: 1, maxLength: 1024 }, content: { type: 'string', maxLength: 1000000 } }, required: ['path', 'content'], additionalProperties: false } } },
 ] as const;
 
 function phoneActionTimeout<T>(promise: Promise<T>, ms = 8000): Promise<T> {
@@ -252,6 +258,27 @@ async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: bo
       case 'phone_open_url':
         if (typeof args.url !== 'string' || !(args.url.startsWith('https://') || args.url.startsWith('http://'))) throw new Error('Only HTTP(S) URLs are allowed.');
         await phoneActionTimeout(phoneOpenUrl(args.url)); return { ok: true, result: 'URL opened.' };
+      case 'workspace_status':
+        return { ok: true, result: await phoneActionTimeout(phoneWorkspaceStatus()) };
+      case 'workspace_list': {
+        const listed = await phoneActionTimeout(phoneWorkspaceList(typeof args.path === 'string' ? args.path : ''));
+        return { ok: true, result: { files: listed.files.slice(0, 100), truncated: listed.truncated || listed.files.length > 100 } };
+      }
+      case 'workspace_search': {
+        if (typeof args.query !== 'string') throw new Error('query is required');
+        const found = await phoneActionTimeout(phoneWorkspaceSearch(args.query));
+        return { ok: true, result: { matches: found.matches.slice(0, 20).map((item) => ({ path: item.path, snippet: item.snippet.slice(0, 500) })), filesScanned: found.filesScanned } };
+      }
+      case 'workspace_read': {
+        if (typeof args.path !== 'string') throw new Error('path is required');
+        const file = await phoneActionTimeout(phoneWorkspaceRead(args.path));
+        return { ok: true, result: { path: file.path, bytes: file.bytes, truncated: file.text.length > 32000, text: file.text.slice(0, 32000) } };
+      }
+      case 'workspace_write': {
+        if (typeof args.path !== 'string' || typeof args.content !== 'string') throw new Error('path and content are required');
+        const written = await phoneActionTimeout(phoneWorkspaceWrite(args.path, args.content));
+        return { ok: true, result: written };
+      }
       default:
         return { ok: false, error: 'Unknown phone tool' };
     }
