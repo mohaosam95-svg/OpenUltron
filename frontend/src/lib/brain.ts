@@ -317,6 +317,7 @@ async function* phoneResponseEvents(route: Route, body: Record<string, unknown>,
 export async function* answerWithPhoneTools(route: Route, messages: Msg[], image: string | null, signal: AbortSignal): AsyncGenerator<string> {
   const thread: Msg[] = withImage(messages, image) as Msg[];
   let totalCalls = 0;
+  let sideEffectsAttempted = 0;
   for (let turn = 0; turn < 8; turn++) {
     signal.throwIfAborted();
     let calls: PhoneToolCall[] = [];
@@ -328,8 +329,8 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
       }
     } catch (error) {
       if (signal.aborted) throw error;
-      if (totalCalls > 0) {
-        yield 'I completed the phone action already reported, but the cloud connection failed before I could finish. Check the current screen and tell me whether to continue.';
+      if (sideEffectsAttempted > 0) {
+        yield 'I attempted the phone action already reported, but the cloud connection failed before I could finish. Check the current screen and tell me whether to continue.';
         return;
       }
       throw error;
@@ -347,6 +348,7 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
       }
       totalCalls += 1;
       signal.throwIfAborted();
+      if (['phone_tap', 'phone_long_press', 'phone_swipe', 'phone_scroll', 'phone_set_text', 'phone_back', 'phone_open_app', 'phone_open_url', 'workspace_write'].includes(call.name)) sideEffectsAttempted += 1;
       const result = await executePhoneTool(call.name, call.arguments);
       thread.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ ok: result.ok, result: result.result, error: result.error }) });
       if (result.image) {
