@@ -347,7 +347,7 @@ export function UltronPage() {
         if (sharing) {
           screenSharingRef.current = true;
           setScreenSharing(true);
-        } else if (screenSharingRef.current && Date.now() - screenStartAtRef.current > 8000) {
+        } else if (screenSharingRef.current && Date.now() - screenStartAtRef.current > 3000) {
           screenSharingRef.current = false;
           screenFrameRef.current = null;
           screenStartAtRef.current = 0;
@@ -670,6 +670,7 @@ export function UltronPage() {
     try {
       screenStartAtRef.current = Date.now();
       await startPhoneScreenShare((frame) => { screenFrameRef.current = frame; });
+      screenStartAtRef.current = Date.now();
       screenSharingRef.current = true;
       setScreenSharing(true);
       say({ role: 'system', text: 'Live screen sharing is active. The latest screen frame will be shared with Ultron when you ask a question.' });
