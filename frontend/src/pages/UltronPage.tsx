@@ -637,6 +637,7 @@ export function UltronPage() {
 
 
   const showAccessibilitySettings = useCallback(async () => {
+    say({ role: 'system', text: 'Enable Ultron phone control in Android Accessibility settings. This permission is required for taps and gestures and lets Ultron hide password fields during screen sharing. Return to Ultron when enabled.' });
     try {
       await openPhoneAccessibilitySettings();
     } catch (e) {
