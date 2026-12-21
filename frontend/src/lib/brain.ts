@@ -13,7 +13,7 @@ export type Provider = 'nvidia' | 'openrouter' | 'google' | 'claude' | 'openai';
 export type Paid = 'claude' | 'openai' | 'other';
 export const FREE: Provider[] = ['nvidia', 'openrouter', 'google'];
 export type AiKeys = { [p in Provider]?: string } & { other?: Other };
-export type Route = { name: string; url: string; key: string; body: Record<string, unknown> } | { name: 'Gemma' };
+export type Route = { name: string; url: string; key: string; body: Record<string, unknown> };
 
 // Checked 2026-12-21. The free ones are tried in this order. `sees`: the ones for pictures.
 // reasoning_effort none: answer now instead of thinking silently first.
@@ -87,10 +87,10 @@ export function keyOwner(key: string): Provider | null {
 }
 
 /** Names of the clouds the phone can use now. */
-export const cloudNames = (link: PhoneLink, pc: AiKeys = pcKeys()): string[] => [...new Set(routes(link, pc, [], null, false).map((r) => r.name))];
+export const cloudNames = (link: PhoneLink, pc: AiKeys = pcKeys()): string[] => [...new Set(routes(link, pc, [], null).map((r) => r.name))];
 
 /** Everything that may answer, in the order to try it. Your own key wins over the PC's. Never a paid AI you didn't switch on. */
-export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: string | null, gemma: boolean, extra: object = {}): Route[] {
+export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: string | null, extra: object = {}): Route[] {
   const cloud: Route[] = [];
   const add = (name: string, o: Other, more: object = {}) => {
     const body: Record<string, unknown> = { ...extra, ...more, model: o.model, messages: withImage(messages, image) };
@@ -111,8 +111,7 @@ export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: stri
     const key = link[p] || pc[p];
     if (key) for (const model of image ? CLOUDS[p].sees : CLOUDS[p].text) add(CLOUDS[p].name, { base: CLOUDS[p].base, key, model }, CLOUDS[p].more);
   }
-  if (!gemma) return cloud;
-  return link.gemmaFirst ? [{ name: 'Gemma' }, ...cloud] : [...cloud, { name: 'Gemma' }];
+  return cloud;
 }
 
 // --------------------------------------------------------------------- asking
@@ -180,21 +179,9 @@ async function* web(url: string, key: string, body: string, signal: AbortSignal)
   }
 }
 
-/** Gemma's request: the rules, the talk so far (its memory is small: the last 8 lines), the question. */
-export function gemmaArgs(messages: Msg[], image: string | null) {
-  const talk = messages.filter((m) => m.role !== 'system');
-  return {
-    system: messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'),
-    turns: talk.slice(-9, -1).map((m) => ({ role: m.role, text: m.content })),
-    ask: talk[talk.length - 1]?.content ?? '',
-    image: image ? image.slice(image.indexOf(',') + 1) : '',
-  };
-}
-
 const PATIENCE = 20_000; // a cloud that says nothing for this long hands over to the next
 
 export async function* answer(route: Route, messages: Msg[], image: string | null, signal: AbortSignal): AsyncGenerator<string> {
-  if (!('url' in route)) return yield* native('gemma', gemmaArgs(messages, image), signal);
   const quiet = new AbortController();
   const timer = setTimeout(() => quiet.abort(new Error('slow')), PATIENCE);
   const both = AbortSignal.any([signal, quiet.signal]);
@@ -229,7 +216,7 @@ export function why(name: string, e: unknown): string {
 /** Try a new key with a tiny question. Returns '' when it works, else what to do. */
 export async function tryKey(link: PhoneLink, p: Provider, key: string): Promise<string> {
   const ask = [{ role: 'user', content: 'Say OK.' }];
-  const [route] = routes({ ...link, cloudKey: '', nvidia: '', openrouter: '', google: '', claude: '', openai: '', [p]: key, off: [], paid: FREE.includes(p) ? '' : (p as Paid) }, {}, ask, null, false, { max_tokens: 8 });
+  const [route] = routes({ ...link, cloudKey: '', nvidia: '', openrouter: '', google: '', claude: '', openai: '', [p]: key, off: [], paid: FREE.includes(p) ? '' : (p as Paid) }, {}, ask, null, { max_tokens: 8 });
   try {
     for await (const _ of answer(route, ask, null, AbortSignal.timeout(25_000))) break;
     return '';
@@ -239,17 +226,5 @@ export async function tryKey(link: PhoneLink, p: Provider, key: string): Promise
   }
 }
 
-// ---------------------------------------------------------------------- gemma
-export type GemmaState = { state: 'none' | 'loading' | 'waiting' | 'checking' | 'ready' | 'failed'; done: number; lowMemory: boolean };
-export const gemmaState = (): Promise<GemmaState> =>
-  invoke<GemmaState>('plugin:ultronbrain|gemmastatus').catch(() => ({ state: 'none', done: 0, lowMemory: false }) as GemmaState);
-/** Load Gemma before you ask, when it is the one that will answer. */
-export async function warmGemma(link: PhoneLink): Promise<void> {
-  const g = await gemmaState();
-  if (g.state !== 'ready' || g.lowMemory) return;
-  if (link.gemmaFirst || !navigator.onLine || !cloudNames(link).length) await invoke('plugin:ultronbrain|gemmawarm').catch(() => undefined);
-}
-export const gemmaGet = (): Promise<void> => invoke('plugin:ultronbrain|gemmaget');
-export const gemmaDelete = (): Promise<void> => invoke('plugin:ultronbrain|gemmadelete');
 export const openKeyPage = (page: Provider): Promise<void> => invoke('plugin:ultronbrain|open', { page });
 export const pasteKey = async (): Promise<string> => (await invoke<{ text?: string }>('plugin:ultronbrain|paste')).text ?? '';
