@@ -45,6 +45,7 @@ class ScreenCaptureService : Service() {
         if (intent?.action == ACTION_STOP) {
             stopCapture()
             stopSelf()
+            isActive = true
             return START_NOT_STICKY
         }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT, 0) ?: 0
@@ -148,6 +149,7 @@ class ScreenCaptureService : Service() {
         runCatching { activeProjection?.stop() }
         runCatching { worker?.quitSafely() }; worker = null; handler = null
         latestFrame = null
+        isActive = false
         listeners.clear()
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
     }
@@ -162,6 +164,8 @@ class ScreenCaptureService : Service() {
         const val NOTIFICATION_ID = 7321
         const val MAX_JPEG_BYTES = 300_000
         @Volatile var latestFrame: String? = null
+            private set
+        @Volatile var isActive: Boolean = false
             private set
         val listeners = CopyOnWriteArraySet<(String) -> Unit>()
     }
