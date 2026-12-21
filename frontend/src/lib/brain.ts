@@ -208,6 +208,13 @@ const PHONE_TOOLS = [
   { type: 'function', function: { name: 'phone_open_url', description: 'Open a web page using an HTTP or HTTPS URL.', parameters: { type: 'object', properties: { url: { type: 'string', maxLength: 2048 } }, required: ['url'], additionalProperties: false } } },
 ] as const;
 
+function phoneActionTimeout<T>(promise: Promise<T>, ms = 8000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Phone action timed out')), ms);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: boolean; result?: unknown; error?: string; image?: string }> {
   let args: Record<string, unknown>;
   try {
@@ -219,32 +226,32 @@ async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: bo
   try {
     switch (name) {
       case 'phone_status':
-        return { ok: true, result: { accessibilityEnabled: await phoneAccessibilityEnabled(), screenSharingActive: await phoneScreenShareActive() } };
+        return { ok: true, result: { accessibilityEnabled: await phoneActionTimeout(phoneAccessibilityEnabled()), screenSharingActive: await phoneActionTimeout(phoneScreenShareActive()) } };
       case 'phone_snapshot': {
-        if (!(await phoneScreenShareActive())) return { ok: false, error: 'The user has not started screen sharing. Ask them to tap the screen-share control in Ultron.' };
-        const image = await phoneScreenSnapshot();
+        if (!(await phoneActionTimeout(phoneScreenShareActive()))) return { ok: false, error: 'The user has not started screen sharing. Ask them to tap the screen-share control in Ultron.' };
+        const image = await phoneActionTimeout(phoneScreenSnapshot());
         return image ? { ok: true, result: 'Latest screen frame attached below.', image } : { ok: false, error: 'No screen frame is available yet.' };
       }
       case 'phone_tap':
-        await phoneTap(Number(args.x), Number(args.y)); return { ok: true, result: 'Tap completed.' };
+        await phoneActionTimeout(phoneTap(Number(args.x), Number(args.y))); return { ok: true, result: 'Tap completed.' };
       case 'phone_long_press':
-        await phoneLongPress(Number(args.x), Number(args.y), Number(args.duration_ms ?? 700)); return { ok: true, result: 'Long press completed.' };
+        await phoneActionTimeout(phoneLongPress(Number(args.x), Number(args.y), Number(args.duration_ms ?? 700))); return { ok: true, result: 'Long press completed.' };
       case 'phone_swipe':
-        await phoneSwipe(Number(args.x), Number(args.y), Number(args.x2), Number(args.y2), Number(args.duration_ms ?? 450)); return { ok: true, result: 'Swipe completed.' };
+        await phoneActionTimeout(phoneSwipe(Number(args.x), Number(args.y), Number(args.x2), Number(args.y2), Number(args.duration_ms ?? 450))); return { ok: true, result: 'Swipe completed.' };
       case 'phone_scroll':
         if (args.direction !== 'up' && args.direction !== 'down') throw new Error('direction must be up or down');
-        await phoneScroll(args.direction); return { ok: true, result: 'Scroll completed.' };
+        await phoneActionTimeout(phoneScroll(args.direction)); return { ok: true, result: 'Scroll completed.' };
       case 'phone_set_text':
         if (typeof args.text !== 'string' || args.text.length > 8000) throw new Error('text is invalid or too long');
-        await phoneSetText(args.text); return { ok: true, result: 'Text entered into the focused field.' };
+        await phoneActionTimeout(phoneSetText(args.text)); return { ok: true, result: 'Text entered into the focused field.' };
       case 'phone_back':
-        await phoneBack(); return { ok: true, result: 'Back pressed.' };
+        await phoneActionTimeout(phoneBack()); return { ok: true, result: 'Back pressed.' };
       case 'phone_open_app':
         if (typeof args.package_name !== 'string') throw new Error('package_name is required');
-        await phoneOpenApp(args.package_name); return { ok: true, result: 'App opened.' };
+        await phoneActionTimeout(phoneOpenApp(args.package_name)); return { ok: true, result: 'App opened.' };
       case 'phone_open_url':
         if (typeof args.url !== 'string' || !(args.url.startsWith('https://') || args.url.startsWith('http://'))) throw new Error('Only HTTP(S) URLs are allowed.');
-        await phoneOpenUrl(args.url); return { ok: true, result: 'URL opened.' };
+        await phoneActionTimeout(phoneOpenUrl(args.url)); return { ok: true, result: 'URL opened.' };
       default:
         return { ok: false, error: 'Unknown phone tool' };
     }
@@ -282,6 +289,7 @@ async function* phoneResponseEvents(route: Route, body: Record<string, unknown>,
 
 export async function* answerWithPhoneTools(route: Route, messages: Msg[], image: string | null, signal: AbortSignal): AsyncGenerator<string> {
   const thread: Msg[] = withImage(messages, image) as Msg[];
+  let totalCalls = 0;
   for (let turn = 0; turn < 8; turn++) {
     signal.throwIfAborted();
     let calls: PhoneToolCall[] = [];
@@ -296,6 +304,11 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
       tool_calls: calls.map((call) => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } })),
     });
     for (const call of calls) {
+      if (totalCalls >= 12) {
+        yield 'I stopped after twelve phone actions to keep the control session bounded. Tell me what you want to do next.';
+        return;
+      }
+      totalCalls += 1;
       signal.throwIfAborted();
       const result = await executePhoneTool(call.name, call.arguments);
       thread.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ ok: result.ok, result: result.result, error: result.error }) });
