@@ -154,7 +154,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun accessibilityStatus(invoke: Invoke) {
-        val enabled = PhoneAccessibilityService.instance != null
+        val enabled = PhoneAccessibilityService.instance?.canMaskSensitiveFields() == true
         val out = JSObject().apply {
             put("enabled", enabled)
             put("settingsAction", Settings.ACTION_ACCESSIBILITY_SETTINGS)
