@@ -5,7 +5,7 @@
  */
 import { Channel, invoke } from '@tauri-apps/api/core';
 import {
-  deletePhoneSecret, getPhoneSecret, onPhone, phoneAccessibilityEnabled, phoneBack, phoneLongPress, phoneOpenApp, phoneOpenUrl,
+  deletePhoneSecret, getPhoneSecret, onPhone, phoneAccessibilityEnabled, phoneBack, phoneLongPress, phoneListApps, phoneOpenApp, phoneOpenUrl,
   phoneScreenShareActive, phoneScreenSnapshot, phoneScroll, phoneSetText, phoneSwipe, phoneTap, setPhoneSecret,
   phoneWorkspaceList, phoneWorkspaceRead, phoneWorkspaceSearch, phoneWorkspaceStatus, phoneWorkspaceWrite,
   withImage, type PhoneLink,
@@ -205,6 +205,7 @@ const PHONE_TOOLS = [
   { type: 'function', function: { name: 'phone_scroll', description: 'Scroll the currently focused Android view up or down.', parameters: { type: 'object', properties: { direction: { type: 'string', enum: ['up', 'down'] } }, required: ['direction'], additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_set_text', description: 'Enter text into the currently focused editable Android field.', parameters: { type: 'object', properties: { text: { type: 'string', maxLength: 8000 } }, required: ['text'], additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_back', description: 'Press Android Back.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_list_apps', description: 'List installed launchable Android apps with their package names so you can open the right app.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_open_app', description: 'Open an installed Android app by its package name.', parameters: { type: 'object', properties: { package_name: { type: 'string', minLength: 3, maxLength: 255 } }, required: ['package_name'], additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_open_url', description: 'Open a web page using an HTTP or HTTPS URL.', parameters: { type: 'object', properties: { url: { type: 'string', maxLength: 2048 } }, required: ['url'], additionalProperties: false } } },
   { type: 'function', function: { name: 'workspace_status', description: 'Check the user-selected Android workspace folder and whether writes are enabled.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
@@ -252,6 +253,10 @@ async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: bo
         await phoneActionTimeout(phoneSetText(args.text)); return { ok: true, result: 'Text entered into the focused field.' };
       case 'phone_back':
         await phoneActionTimeout(phoneBack()); return { ok: true, result: 'Back pressed.' };
+      case 'phone_list_apps': {
+        const listed = await phoneActionTimeout(phoneListApps());
+        return { ok: true, result: listed.apps.slice(0, 100) };
+      }
       case 'phone_open_app':
         if (typeof args.package_name !== 'string') throw new Error('package_name is required');
         await phoneActionTimeout(phoneOpenApp(args.package_name)); return { ok: true, result: 'App opened.' };
