@@ -306,6 +306,8 @@ export const phoneSetText = (text: string): Promise<void> =>
 export const phoneBack = (): Promise<void> => invoke('plugin:ultronphone|phoneBack');
 export const phoneOpenApp = (packageName: string): Promise<void> =>
   invoke('plugin:ultronphone|phoneOpenApp', { packageName });
+export const phoneListApps = (): Promise<{ apps: { name: string; packageName: string }[] }> =>
+  invoke('plugin:ultronphone|phoneListApps');
 export const phoneOpenUrl = (url: string): Promise<void> =>
   invoke('plugin:ultronphone|phoneOpenUrl', { url });
 
