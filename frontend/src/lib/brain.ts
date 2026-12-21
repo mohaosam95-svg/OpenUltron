@@ -4,9 +4,13 @@
  * One that fails hands over to the next, which on the PC is OmniRoute's job.
  */
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { withImage, type PhoneLink } from './phone';
+import {
+  phoneAccessibilityEnabled, phoneBack, phoneLongPress, phoneOpenApp, phoneOpenUrl,
+  phoneScreenShareActive, phoneScreenSnapshot, phoneScroll, phoneSetText, phoneSwipe, phoneTap,
+  withImage, type PhoneLink,
+} from './phone';
 
-type Msg = { role: string; content: string };
+type Msg = { role: string; content: any; [key: string]: any };
 type Other = { base: string; key: string; model: string };
 export type Provider = 'nvidia' | 'openrouter' | 'google' | 'claude' | 'openai';
 /** The ones that cost you money. They answer only after you switch one on; 'other' is any AI you or the PC set up by address. */
@@ -178,6 +182,126 @@ async function* web(url: string, key: string, body: string, signal: AbortSignal)
     yield* lines;
   }
 }
+
+
+type PhoneToolCall = { id: string; name: string; arguments: string; index: number };
+type PhoneEvent = { type: 'text'; text: string } | { type: 'tools'; calls: PhoneToolCall[] };
+
+const PHONE_TOOLS = [
+  { type: 'function', function: { name: 'phone_status', description: 'Check whether Ultron phone control and user-started screen sharing are enabled.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_snapshot', description: 'Get the latest frame from the screen-sharing session the user has already started.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_tap', description: 'Tap the Android screen at normalized coordinates from 0 to 1. Use only when the user requested the action.', parameters: { type: 'object', properties: { x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 } }, required: ['x', 'y'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_long_press', description: 'Long-press the Android screen at normalized coordinates from 0 to 1.', parameters: { type: 'object', properties: { x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 }, duration_ms: { type: 'integer', minimum: 500, maximum: 1800 } }, required: ['x', 'y'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_swipe', description: 'Swipe between normalized Android screen coordinates from 0 to 1.', parameters: { type: 'object', properties: { x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 }, x2: { type: 'number', minimum: 0, maximum: 1 }, y2: { type: 'number', minimum: 0, maximum: 1 }, duration_ms: { type: 'integer', minimum: 40, maximum: 1800 } }, required: ['x', 'y', 'x2', 'y2'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_scroll', description: 'Scroll the currently focused Android view up or down.', parameters: { type: 'object', properties: { direction: { type: 'string', enum: ['up', 'down'] } }, required: ['direction'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_set_text', description: 'Enter text into the currently focused editable Android field.', parameters: { type: 'object', properties: { text: { type: 'string', maxLength: 8000 } }, required: ['text'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_back', description: 'Press Android Back.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_open_app', description: 'Open an installed Android app by its package name.', parameters: { type: 'object', properties: { package_name: { type: 'string', minLength: 3, maxLength: 255 } }, required: ['package_name'], additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_open_url', description: 'Open a web page using an HTTP or HTTPS URL.', parameters: { type: 'object', properties: { url: { type: 'string', maxLength: 2048 } }, required: ['url'], additionalProperties: false } } },
+] as const;
+
+async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: boolean; result?: unknown; error?: string; image?: string }> {
+  let args: Record<string, unknown>;
+  try {
+    args = JSON.parse(rawArgs || '{}');
+    if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('arguments must be an object');
+  } catch {
+    return { ok: false, error: 'Invalid tool arguments' };
+  }
+  try {
+    switch (name) {
+      case 'phone_status':
+        return { ok: true, result: { accessibilityEnabled: await phoneAccessibilityEnabled(), screenSharingActive: await phoneScreenShareActive() } };
+      case 'phone_snapshot': {
+        if (!(await phoneScreenShareActive())) return { ok: false, error: 'The user has not started screen sharing. Ask them to tap the screen-share control in Ultron.' };
+        const image = await phoneScreenSnapshot();
+        return image ? { ok: true, result: 'Latest screen frame attached below.', image } : { ok: false, error: 'No screen frame is available yet.' };
+      }
+      case 'phone_tap':
+        await phoneTap(Number(args.x), Number(args.y)); return { ok: true, result: 'Tap completed.' };
+      case 'phone_long_press':
+        await phoneLongPress(Number(args.x), Number(args.y), Number(args.duration_ms ?? 700)); return { ok: true, result: 'Long press completed.' };
+      case 'phone_swipe':
+        await phoneSwipe(Number(args.x), Number(args.y), Number(args.x2), Number(args.y2), Number(args.duration_ms ?? 450)); return { ok: true, result: 'Swipe completed.' };
+      case 'phone_scroll':
+        if (args.direction !== 'up' && args.direction !== 'down') throw new Error('direction must be up or down');
+        await phoneScroll(args.direction); return { ok: true, result: 'Scroll completed.' };
+      case 'phone_set_text':
+        if (typeof args.text !== 'string' || args.text.length > 8000) throw new Error('text is invalid or too long');
+        await phoneSetText(args.text); return { ok: true, result: 'Text entered into the focused field.' };
+      case 'phone_back':
+        await phoneBack(); return { ok: true, result: 'Back pressed.' };
+      case 'phone_open_app':
+        if (typeof args.package_name !== 'string') throw new Error('package_name is required');
+        await phoneOpenApp(args.package_name); return { ok: true, result: 'App opened.' };
+      case 'phone_open_url':
+        if (typeof args.url !== 'string' || !(args.url.startsWith('https://') || args.url.startsWith('http://'))) throw new Error('Only HTTP(S) URLs are allowed.');
+        await phoneOpenUrl(args.url); return { ok: true, result: 'URL opened.' };
+      default:
+        return { ok: false, error: 'Unknown phone tool' };
+    }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message || 'Phone action failed' };
+  }
+}
+
+async function* phoneResponseEvents(route: Route, body: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<PhoneEvent> {
+  const request = JSON.stringify({ ...route.body, ...body, tools: PHONE_TOOLS, tool_choice: 'auto', parallel_tool_calls: false, stream: true });
+  const lines = NO_CORS.test(route.url)
+    ? native('cloud', { url: route.url, key: route.key, body: request }, signal)
+    : web(route.url, route.key, request, signal);
+  const calls = new Map<number, PhoneToolCall>();
+  for await (const line of lines) {
+    if (!line.startsWith('data:')) continue;
+    const raw = line.slice(5).trim();
+    if (raw === '[DONE]') break;
+    let event: any;
+    try { event = JSON.parse(raw); } catch { continue; }
+    if (event.error) throw new Error(event.error.message || 'cloud tool-call error');
+    const delta = event.choices?.[0]?.delta;
+    if (typeof delta?.content === 'string' && delta.content) yield { type: 'text', text: delta.content };
+    for (const part of delta?.tool_calls ?? []) {
+      const index = Number(part.index ?? 0);
+      const current = calls.get(index) ?? { id: '', name: '', arguments: '', index };
+      if (part.id) current.id = part.id;
+      if (part.function?.name) current.name += part.function.name;
+      if (part.function?.arguments) current.arguments += part.function.arguments;
+      calls.set(index, current);
+    }
+  }
+  if (calls.size) yield { type: 'tools', calls: [...calls.values()].sort((a, b) => a.index - b.index) };
+}
+
+export async function* answerWithPhoneTools(route: Route, messages: Msg[], image: string | null, signal: AbortSignal): AsyncGenerator<string> {
+  const thread: Msg[] = withImage(messages, image) as Msg[];
+  for (let turn = 0; turn < 8; turn++) {
+    signal.throwIfAborted();
+    let calls: PhoneToolCall[] = [];
+    for await (const event of phoneResponseEvents(route, { messages: thread }, signal)) {
+      if (event.type === 'text') yield event.text;
+      else calls = event.calls;
+    }
+    if (!calls.length) return;
+    thread.push({
+      role: 'assistant',
+      content: null,
+      tool_calls: calls.map((call) => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } })),
+    });
+    for (const call of calls) {
+      signal.throwIfAborted();
+      const result = await executePhoneTool(call.name, call.arguments);
+      thread.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ ok: result.ok, result: result.result, error: result.error }) });
+      if (result.image) {
+        thread.push({ role: 'user', content: [
+          { type: 'text', text: 'This is the latest screen after the previous phone action. Inspect it and decide the next step.' },
+          { type: 'image_url', image_url: { url: result.image } },
+        ] });
+      }
+    }
+  }
+  yield 'I stopped after several phone actions to keep the control session bounded. Tell me what you want to do next.';
+}
+
 
 const PATIENCE = 20_000; // a cloud that says nothing for this long hands over to the next
 
