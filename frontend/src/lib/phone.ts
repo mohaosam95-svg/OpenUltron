@@ -210,6 +210,12 @@ export async function phoneScreenSnapshot(): Promise<string | null> {
   return latestPhoneScreenFrame;
 }
 
+export async function phoneScreenShareActive(): Promise<boolean> {
+  if (!onPhone()) return false;
+  const status = await invoke<{ active: boolean }>('plugin:ultronphone|screenStatus');
+  return status.active;
+}
+
 export async function phoneAccessibilityEnabled(): Promise<boolean> {
   if (!onPhone()) return false;
   const status = await invoke<{ enabled: boolean }>('plugin:ultronphone|accessibilityStatus');
