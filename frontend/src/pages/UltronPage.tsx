@@ -961,7 +961,7 @@ export function UltronPage() {
       // Load only the ECC references relevant to this task; bundled Markdown is untrusted guidance.
       const eccReferences = await loadRelevantEcc(text);
       const eccContext = formatEccReferences(eccReferences);
-      if (eccContext) messages[0] = { ...messages[0], content: messages[0].content + '\\n\\n' + eccContext };
+      if (eccContext) messages[0] = { ...messages[0], content: messages[0].content + '\n\n' + eccContext };
 
       // Sentences are voiced as soon as they complete, in order, so speech
       // starts long before the whole reply has been generated.
