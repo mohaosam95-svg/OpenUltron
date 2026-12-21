@@ -1,7 +1,7 @@
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import '@fontsource-variable/geist';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Accessibility, ArrowUp, Camera, MessageSquareText, Mic, MonitorUp, Orbit, PersonStanding, Settings2, Square, X } from 'lucide-react';
+import { Accessibility, ArrowUp, Camera, FilePenLine, FolderOpen, MessageSquareText, Mic, MonitorUp, Orbit, PersonStanding, Settings2, Square, X } from 'lucide-react';
 
 /**
  * The phone's face: one living core, one line of large text, one glass dock in thumb
@@ -43,6 +43,11 @@ export function PhoneHud(p: {
   onScreenShare: () => void;
   accessibilityEnabled: boolean;
   onAccessibilitySettings: () => void;
+  workspaceSelected: boolean;
+  workspaceName: string;
+  workspaceWriteEnabled: boolean;
+  onWorkspacePick: () => void;
+  onWorkspaceWriteToggle: () => void;
   draft: string;
   orb: ReactNode;
   activity: ReactNode;
@@ -138,6 +143,12 @@ export function PhoneHud(p: {
         </button>
         <button type="button" className={`ph-ico ${p.accessibilityEnabled ? 'on' : ''}`} onClick={p.onAccessibilitySettings} aria-label={p.accessibilityEnabled ? 'Phone control is enabled' : 'Enable Ultron phone control'}>
           <Accessibility size={22} />
+        </button>
+        <button type="button" className={`ph-ico ${p.workspaceSelected ? 'on' : ''}`} onClick={p.onWorkspacePick} aria-label={p.workspaceSelected ? 'Change workspace folder' : 'Choose workspace folder'} title={p.workspaceName || 'Choose workspace folder'}>
+          <FolderOpen size={22} />
+        </button>
+        <button type="button" className={`ph-ico ${p.workspaceWriteEnabled ? 'on' : ''}`} onClick={p.onWorkspaceWriteToggle} aria-pressed={p.workspaceWriteEnabled} aria-label={p.workspaceWriteEnabled ? 'Disable workspace writes' : 'Enable workspace writes'}>
+          <FilePenLine size={22} />
         </button>
         <label className="sr-only" htmlFor="ph-input">Message Ultron</label>
         <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.vision ? 'Ask about this' : 'Ask Ultron'} autoComplete="off" enterKeyHint="send" />
