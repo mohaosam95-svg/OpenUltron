@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -38,6 +41,8 @@ class ScreenCaptureService : Service() {
     private var worker: HandlerThread? = null
     private var handler: Handler? = null
     private var lastSentAt = 0L
+    private var sourceScreenWidth = 0
+    private var sourceScreenHeight = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -127,6 +132,7 @@ class ScreenCaptureService : Service() {
         val original = if (paddedWidth == image.width) full else Bitmap.createBitmap(full, 0, 0, image.width, image.height).also { full.recycle() }
         var working = original
         try {
+            maskSensitiveRegions(original)
             var quality = 64
             while (true) {
                 val out = ByteArrayOutputStream()
@@ -156,6 +162,26 @@ class ScreenCaptureService : Service() {
         } finally {
             if (working !== original) working.recycle()
             original.recycle()
+        }
+    }
+
+    private fun maskSensitiveRegions(bitmap: Bitmap) {
+        val accessibility = PhoneAccessibilityService.instance
+        if (accessibility == null || sourceScreenWidth <= 0 || sourceScreenHeight <= 0) {
+            // If the user disables Accessibility during sharing, fail closed: send no screen pixels.
+            bitmap.eraseColor(Color.BLACK)
+            return
+        }
+        val bounds = accessibility.sensitiveBounds()
+        if (bounds.isEmpty()) return
+        val canvas = Canvas(bitmap)
+        val paint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+        bounds.forEach { rect ->
+            val left = (rect.left.toFloat() * bitmap.width / sourceScreenWidth).coerceIn(0f, bitmap.width.toFloat())
+            val top = (rect.top.toFloat() * bitmap.height / sourceScreenHeight).coerceIn(0f, bitmap.height.toFloat())
+            val right = (rect.right.toFloat() * bitmap.width / sourceScreenWidth).coerceIn(0f, bitmap.width.toFloat())
+            val bottom = (rect.bottom.toFloat() * bitmap.height / sourceScreenHeight).coerceIn(0f, bitmap.height.toFloat())
+            if (right > left && bottom > top) canvas.drawRect(left, top, right, bottom, paint)
         }
     }
 
