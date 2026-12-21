@@ -94,7 +94,7 @@ export async function hydratePhoneSecrets(): Promise<void> {
       // Keep the legacy copy until the encrypted copy is safely written.
     }
   }
-  if (SECRET_FIELDS.every((field) => !legacy[field])) localStorage.setItem(LINK, JSON.stringify(legacy));
+  localStorage.setItem(LINK, JSON.stringify(legacy));
 }
 
 export async function saveLink(l: PhoneLink): Promise<void> {
@@ -105,7 +105,7 @@ export async function saveLink(l: PhoneLink): Promise<void> {
       const value = clean[field] || '';
       secretCache[name] = value;
       await invoke('plugin:ultronphone|secureSet', { name, value });
-      (clean as Record<string, unknown>)[field] = '';
+      clean[field] = '';
     }));
   }
   localStorage.setItem(LINK, JSON.stringify(clean));
