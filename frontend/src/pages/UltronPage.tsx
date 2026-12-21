@@ -336,6 +336,13 @@ export function UltronPage() {
         setWorkspaceSelected(workspace.selected);
         setWorkspaceName(workspace.name);
         setWorkspaceWriteEnabledState(workspace.writeEnabled);
+        if (sharing && !enabled) {
+          screenSharingRef.current = false;
+          screenStartAtRef.current = 0;
+          setScreenSharing(false);
+          void stopPhoneScreenShare().catch(() => undefined);
+          return;
+        }
         if (sharing) {
           screenSharingRef.current = true;
           setScreenSharing(true);
