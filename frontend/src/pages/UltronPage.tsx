@@ -943,10 +943,10 @@ export function UltronPage() {
 
       let image = (visionRef.current && visionFrame.grab()) || (onPhone() && screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null); // user-consented camera or live display frame
       // A phone's camera takes a moment to start: wait for it rather than answer without looking.
-      for (let i = 0; i < 50 && !image && onPhone() && visionRef.current; i++) {
+      for (let i = 0; i < 50 && !image && onPhone() && (visionRef.current || screenSharingRef.current); i++) {
         await new Promise((r) => setTimeout(r, 200));
         if (runId !== runIdRef.current) return;
-        image = visionFrame.grab();
+        image = (visionRef.current && visionFrame.grab()) || (screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null);
       }
       const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
       const routes: Array<[string, object, HeadersInit]> = !isSynced()
