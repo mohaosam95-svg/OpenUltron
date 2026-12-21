@@ -27,12 +27,17 @@ export function PhoneLinkSettings(p: {
   link: PhoneLink;
   linked: boolean;
   onChange: (l: PhoneLink) => void;
-  onSave: (l: PhoneLink) => void;
+  onSave: (l: PhoneLink) => void | Promise<void>;
   onScan: () => void;
   onSetup: () => void;
   onForget: () => void;
 }) {
   const { link } = p;
+  const [saving, setSaving] = useState(false);
+  const save = async (next: PhoneLink) => {
+    setSaving(true);
+    try { await p.onSave(next); } finally { setSaving(false); }
+  };
   const paired = !!(link.address && link.key);
   const clouds = cloudNames(link);
   const field = (k: 'address' | 'key' | 'cloudBase' | 'cloudKey' | 'cloudModel') => ({
@@ -43,8 +48,8 @@ export function PhoneLinkSettings(p: {
     <fieldset>
       <legend>How Ultron runs</legend>
       <div className="ph-tabs pl-mode" role="group" aria-label="How Ultron runs">
-        <button aria-pressed={link.standalone} onClick={() => p.onSave({ ...link, standalone: true })}>Standalone</button>
-        <button aria-pressed={!link.standalone} onClick={() => p.onSave({ ...link, standalone: false })}>Linked to my PC</button>
+        <button aria-pressed={link.standalone} onClick={() => void save({ ...link, standalone: true })} disabled={saving}>Standalone</button>
+        <button aria-pressed={!link.standalone} onClick={() => void save({ ...link, standalone: false })} disabled={saving}>Linked to my PC</button>
       </div>
       {link.standalone ? (
         <p className="jv-hint">Ultron runs on this phone alone.</p>
@@ -70,7 +75,7 @@ export function PhoneLinkSettings(p: {
               Pairing key (from the PC)
               <input type="password" {...field('key')} />
             </label>
-            <button className="jv-reset" onClick={() => p.onSave(link)}>Save and connect</button>
+            <button className="jv-reset" onClick={() => void save(link)} disabled={saving}>Save and connect</button>
           </details>
           {paired && <button className="jv-reset" onClick={p.onForget}>Forget this PC and its AI keys</button>}
         </>
@@ -95,7 +100,7 @@ export function PhoneLinkSettings(p: {
           API address
           <input {...field('cloudBase')} autoCapitalize="none" />
         </label>
-        <button className="jv-reset" onClick={() => p.onSave(link)}>Save</button>
+        <button className="jv-reset" onClick={() => void save(link)} disabled={saving}>Save</button>
         <p className="jv-hint">Your key stays on this phone and goes only to this address. It may cost you, so it stays off until you switch it on: Set up Ultron’s brain, AI key.</p>
       </details>
     </fieldset>
