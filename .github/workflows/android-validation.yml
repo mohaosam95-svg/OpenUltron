@@ -10,6 +10,9 @@ on:
     paths:
       - "android/**"
       - "frontend/**"
+      - "app/skills/**"
+      - "scripts/**"
+      - ".gitmodules"
       - ".github/workflows/android-validation.yml"
   workflow_dispatch:
 
@@ -69,14 +72,26 @@ jobs:
         working-directory: frontend
         run: npm run build:tauri
 
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+
       - name: Build Android debug APK
         working-directory: android
         run: ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
 
-      - name: Upload debug APK
+      - name: Run Android lint and unit tests
+        working-directory: android/src-tauri/gen/android
+        run: ./gradlew lintDebug testDebugUnitTest --no-daemon
+
+      - name: Build Android release APK
+        working-directory: android
+        run: ../frontend/node_modules/.bin/tauri android build --apk --target aarch64
+
+      - name: Upload Android APKs
         uses: actions/upload-artifact@v4
         with:
-          name: openultron-android-debug
+          name: openultron-android-apks
           path: android/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
