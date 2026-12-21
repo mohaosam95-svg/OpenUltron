@@ -16,7 +16,7 @@ const SIGN_IN: Record<Provider, string> = {
 const MAKE: Record<Provider, string> = { openrouter: 'Create Key', nvidia: 'Generate API Key', google: 'Create API key', claude: 'Create Key', openai: 'Create new secret key' };
 
 /** First run on the phone, and "Set up Ultron's brain" in Settings: three ways, none needs the others. */
-export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: SetupStep) => void; onSave: (l: PhoneLink) => void; onScan: () => void; onClose: () => void }) {
+export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: SetupStep) => void; onSave: (l: PhoneLink) => void | Promise<void>; onScan: () => void; onClose: () => void }) {
   const { link, step, onStep: setStep } = p;
   const clouds = cloudNames(link);
   const ready = clouds.length > 0;
@@ -48,7 +48,7 @@ export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: Se
 }
 
 /** Every AI service in its own section: its key, and a switch once it has one. A paid one asks before it goes on. */
-function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLink) => void }) {
+function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLink) => void | Promise<void> }) {
   const [open, setOpen] = useState<Provider | null>(null);
   const [asking, setAsking] = useState<Paid | null>(null);
   const [key, setKey] = useState('');
@@ -67,14 +67,14 @@ function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLink) => 
     const problem = await tryKey(link, owner, k);
     setBusy(false);
     if (problem) return setNote(problem);
-    onSave({ ...link, [owner]: k });
+    await onSave({ ...link, [owner]: k });
     show(null);
     if (!FREE.includes(owner)) setAsking(owner as Paid);
   };
-  const flip = (b: Provider | 'other', on: boolean) => {
-    if (FREE.includes(b as Provider)) onSave({ ...link, off: on ? link.off.filter((x) => x !== b) : [...link.off, b as Provider] });
+  const flip = async (b: Provider | 'other', on: boolean) => {
+    if (FREE.includes(b as Provider)) await onSave({ ...link, off: on ? link.off.filter((x) => x !== b) : [...link.off, b as Provider] });
     else if (on) setAsking(b as Paid);
-    else onSave({ ...link, paid: '' });
+    else await onSave({ ...link, paid: '' });
   };
 
   return (
@@ -100,7 +100,7 @@ function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLink) => 
             {asking === b && (
               <div className="pu-cost" role="alertdialog" aria-label={`Use ${name}?`}>
                 <p><b>This will cost you money.</b> {name} is a paid API: every answer is charged to your account there. Make sure you have enough credits.</p>
-                <button className="jv-reset jv-go" onClick={() => (onSave({ ...link, paid: b as Paid }), setAsking(null))}>Yes, use {name}</button>
+                <button className="jv-reset jv-go" onClick={() => void onSave({ ...link, paid: b as Paid }).then(() => setAsking(null))}>Yes, use {name}</button>
                 <button className="jv-reset" onClick={() => setAsking(null)}>Keep it off</button>
               </div>
             )}
@@ -122,7 +122,7 @@ function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLink) => 
                   {key && <button className="jv-reset" disabled={busy}>Add</button>}
                 </form>
                 <p role="status">{note || 'The key stays on this phone and goes only to that service.'}</p>
-                {mine && <button className="jv-reset" onClick={() => (onSave({ ...link, [b]: '', paid: link.paid === b ? '' : link.paid }), show(null))}>Remove this key</button>}
+                {mine && <button className="jv-reset" onClick={() => void onSave({ ...link, [b]: '', paid: link.paid === b ? '' : link.paid }).then(() => show(null))}>Remove this key</button>}
               </>
             )}
           </section>
