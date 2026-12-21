@@ -22,6 +22,7 @@ import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
+import java.io.ByteArrayOutputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -307,7 +308,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
                 } else if (isWorkspaceTextFile(name) && child.length() in 1..262144L) {
                     visited++
                     val bytes = runCatching {
-                        activity.contentResolver.openInputStream(child.uri)?.use { it.readBytes() }
+                        readWorkspaceBytes(child.uri, 262144)
                     }.getOrNull() ?: continue
                     totalBytes += bytes.size
                     val text = String(bytes, Charsets.UTF_8)
@@ -332,7 +333,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
             return invoke.reject("Only supported text files up to 1 MB can be read")
         }
         try {
-            val bytes = activity.contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+            val bytes = readWorkspaceBytes(file.uri, MAX_WORKSPACE_FILE)
                 ?: return invoke.reject("Android could not read this file")
             if (bytes.size > MAX_WORKSPACE_FILE) return invoke.reject("File exceeds the 1 MB read limit")
             invoke.resolve(JSObject().apply {
@@ -349,7 +350,9 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     fun workspaceWrite(invoke: Invoke) {
         if (!workspaceWriteEnabled) return invoke.reject("Workspace writes are disabled. Enable them from the folder control in Ultron first.")
         val args = invoke.parseArgs(WorkspaceWriteArgs::class.java)
-        if (args.content.length > MAX_WORKSPACE_FILE || args.path.length > 1024) return invoke.reject("File is too large or path is invalid")
+        if (args.path.length > 1024) return invoke.reject("File path is invalid")
+        val fileBytes = args.content.toByteArray(Charsets.UTF_8)
+        if (fileBytes.size > MAX_WORKSPACE_FILE) return invoke.reject("File is too large")
         val parts = workspaceParts(args.path) ?: return invoke.reject("Workspace path is invalid")
         if (parts.isEmpty()) return invoke.reject("A file name is required")
         val fileName = parts.last()
@@ -366,12 +369,32 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
                 else -> null
             } ?: return invoke.reject("Android could not create or update this file")
             activity.contentResolver.openOutputStream(target.uri, "wt")?.use {
-                it.write(args.content.toByteArray(Charsets.UTF_8))
+                it.write(fileBytes)
                 it.flush()
             } ?: return invoke.reject("Android could not open this file for writing")
-            invoke.resolve(JSObject().apply { put("path", args.path); put("bytes", args.content.toByteArray(Charsets.UTF_8).size) })
+            invoke.resolve(JSObject().apply { put("path", args.path); put("bytes", fileBytes.size) })
         } catch (_: Exception) {
             invoke.reject("Android could not write this file")
+        }
+    }
+
+    private fun readWorkspaceBytes(uri: Uri, limit: Int): ByteArray? {
+        return try {
+            activity.contentResolver.openInputStream(uri)?.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > limit) return null
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
