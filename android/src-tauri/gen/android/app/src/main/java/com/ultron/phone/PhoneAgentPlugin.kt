@@ -399,6 +399,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
                 val parentPath = parts.dropLast(1).joinToString("/")
                 val parent = resolveWorkspace(parentPath) ?: return@execute invoke.reject("Workspace parent folder not found")
                 if (!parent.isDirectory || !parent.canWrite()) return@execute invoke.reject("Workspace parent folder is read-only")
+                if (!workspaceWriteEnabled) return@execute invoke.reject("Workspace writes were disabled before the file could be saved")
                 val existing = parent.findFile(fileName)
                 val target = when {
                     existing == null -> parent.createFile(mimeForWorkspaceFile(fileName), fileName)
