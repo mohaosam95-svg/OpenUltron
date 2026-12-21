@@ -444,6 +444,9 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private fun isWorkspaceTextFile(name: String): Boolean {
+        val lower = name.lowercase()
+        if (listOf("secret", "credential", "password", "token", "private", "service-account", "id_rsa", "id_ed25519").any { lower.contains(it) }) return false
+        if (listOf(".pem", ".key", ".p12", ".pfx", ".keystore").any { lower.endsWith(it) }) return false
         val extension = name.substringAfterLast('.', "").lowercase()
         return extension in setOf("md", "txt", "json", "js", "jsx", "ts", "tsx", "kt", "java", "py", "html", "css", "xml", "yml", "yaml", "toml", "rs", "sh", "sql", "gradle", "properties", "c", "h", "cpp", "go", "swift", "rb", "php", "vue", "svelte")
     }
