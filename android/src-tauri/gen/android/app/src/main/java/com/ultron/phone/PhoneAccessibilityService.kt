@@ -2,9 +2,7 @@ package com.ultron.phone
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
-import android.content.Intent
 import android.graphics.Path
-import android.net.Uri
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -75,21 +73,6 @@ class PhoneAccessibilityService : AccessibilityService() {
             val target = findScrollable(root) ?: root
             try { target.performAction(action) } finally { if (target !== root) target.recycle() }
         } finally { root.recycle() }
-    }
-
-    fun openApp(packageName: String): Boolean {
-        if (!packageName.matches(Regex("[A-Za-z0-9_.]{3,255}"))) return false
-        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivity(intent)
-        return true
-    }
-
-    fun openUrl(raw: String): Boolean {
-        val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return false
-        if (raw.length > 2048 || uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) return false
-        startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        return true
     }
 
     companion object { @Volatile var instance: PhoneAccessibilityService? = null }
