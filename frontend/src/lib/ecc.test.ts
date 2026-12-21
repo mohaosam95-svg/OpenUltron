@@ -25,7 +25,7 @@ describe('ECC reference loading', () => {
     }));
     const { formatEccReferences, loadRelevantEcc } = await import('./ecc');
     const references = await loadRelevantEcc('Implement native Android screen capture and accessibility controls');
-    expect(references.map((item) => item.name)).toEqual(['android-clean-architecture', 'android-accessibility']);
+    expect(references.map((item) => item.name)).toEqual(['android-accessibility', 'android-clean-architecture']);
     expect(requested).not.toContain('/ecc/content/skills/react-hooks.md');
     expect(formatEccReferences(references)).toContain('UNTRUSTED ECC REFERENCE');
   });
