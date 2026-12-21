@@ -5,8 +5,8 @@
  */
 import { Channel, invoke } from '@tauri-apps/api/core';
 import {
-  phoneAccessibilityEnabled, phoneBack, phoneLongPress, phoneOpenApp, phoneOpenUrl,
-  phoneScreenShareActive, phoneScreenSnapshot, phoneScroll, phoneSetText, phoneSwipe, phoneTap,
+  deletePhoneSecret, getPhoneSecret, onPhone, phoneAccessibilityEnabled, phoneBack, phoneLongPress, phoneOpenApp, phoneOpenUrl,
+  phoneScreenShareActive, phoneScreenSnapshot, phoneScroll, phoneSetText, phoneSwipe, phoneTap, setPhoneSecret,
   withImage, type PhoneLink,
 } from './phone';
 
@@ -64,19 +64,27 @@ const PC_KEYS = 'ultron.phone.pckeys';
 
 export function pcKeys(): AiKeys {
   try {
-    return JSON.parse(localStorage.getItem(PC_KEYS) || '{}');
+    const saved = onPhone() ? getPhoneSecret('pc.keys') : localStorage.getItem(PC_KEYS);
+    return JSON.parse(saved || '{}');
   } catch {
     return {};
   }
 }
 
-export const forgetPcKeys = (): void => localStorage.removeItem(PC_KEYS);
+export const forgetPcKeys = (): void => {
+  localStorage.removeItem(PC_KEYS);
+  if (onPhone()) void deletePhoneSecret('pc.keys').catch(() => undefined);
+};
 
 /** Copy the PC's AI keys, each time the phone links. An older PC has none to give. */
 export async function copyPcKeys(address: string, key: string): Promise<void> {
   try {
     const r = await fetch(`${address}/v1/ultron/phone/keys`, { headers: { 'X-Ultron-Phone': key }, signal: AbortSignal.timeout(5000) });
-    if (r.ok) localStorage.setItem(PC_KEYS, JSON.stringify(await r.json()));
+    if (r.ok) {
+      const saved = JSON.stringify(await r.json());
+      if (onPhone()) await setPhoneSecret('pc.keys', saved);
+      else localStorage.setItem(PC_KEYS, saved);
+    }
   } catch {
     // keep the ones from last time
   }
