@@ -16,7 +16,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { PhoneHud, useBack, type Sheet } from '../components/PhoneHud';
 import { LinkQr, PhoneLinkSettings, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
-import { answer, cloudNames, forgetPcKeys, pcKeys, routes as phoneRoutes, why } from '../lib/brain';
+import { answer, answerWithPhoneTools, cloudNames, forgetPcKeys, pcKeys, routes as phoneRoutes, why } from '../lib/brain';
 import { PhoneVision } from '../components/PhoneVision';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -172,6 +172,7 @@ function systemPrompt(s: Settings, brief = false): string {
     'and if asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
     'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
     `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
+    (onPhone() ? 'You may use the Android phone tools when the user asks you to operate this phone. Inspect the latest shared screen before acting. If Accessibility is disabled, ask the user to enable Ultron phone control. If screen sharing is not active, ask the user to start it. Never send messages, make purchases, delete data, install apps, or change account/security settings without asking for explicit confirmation first. ' : '') +
     (s.callMe ? `Address the user as "${s.callMe}" occasionally. ` : '') +
     `The current time is ${new Date().toLocaleString()}.`
   );
@@ -988,11 +989,9 @@ export function UltronPage() {
         image = (visionRef.current && visionFrame.grab()) || (screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null);
       }
       const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
-      const routes: Array<[string, object, HeadersInit]> = !isSynced()
-        ? [] // the phone's own brains answer below
-        : onPhone()
-          ? [[`${hub()}/v1/chat/completions`, { ...body, model: LOCAL_MODEL }, authHeaders()]] // /omni is the PC's dev proxy only
-          : s.model === LOCAL_MODEL
+      const routes: Array<[string, object, HeadersInit]> = onPhone() || !isSynced()
+        ? [] // Android uses its own cloud route and native phone tools
+        : s.model === LOCAL_MODEL
           ? [['/v1/chat/completions', body, authHeaders()]]
           : [
               // reasoning_effort none: Nemotron otherwise "thinks" silently first
@@ -1002,9 +1001,9 @@ export function UltronPage() {
               ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
             ];
 
-      const alone = isSynced()
-        ? []
-        : phoneRoutes(loadLink(), pcKeys(), messages, image, { temperature: body.temperature, max_tokens: body.max_tokens });
+      const alone = onPhone()
+        ? phoneRoutes(loadLink(), pcKeys(), messages, image, { temperature: body.temperature, max_tokens: body.max_tokens })
+        : [];
       if (runId !== runIdRef.current) return;
       if (!isSynced() && !alone.length) {
         historyRef.current.pop();
@@ -1034,7 +1033,7 @@ export function UltronPage() {
       // The brain adds live data, Gmail, PC control, memory and reminders,
       // streamed so speech starts on the first sentence. If it fails before
       // answering, we fall back to plain streaming chat below.
-      if (s.model !== LOCAL_MODEL && isSynced()) {
+      if (!onPhone() && s.model !== LOCAL_MODEL && isSynced()) {
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
             method: 'POST',
@@ -1095,7 +1094,8 @@ export function UltronPage() {
       const reasons: string[] = [];
       for (const route of alone) {
         try {
-          for await (const delta of answer(route, messages, image, abort.signal)) {
+          const stream = onPhone() ? answerWithPhoneTools(route, messages, image, abort.signal) : answer(route, messages, image, abort.signal);
+          for await (const delta of stream) {
             if (runId !== runIdRef.current) return;
             feed(delta);
           }
