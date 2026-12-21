@@ -3,7 +3,7 @@ import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
-import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
+import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, phoneScreenShareActive, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { isBargeIn, isPastEcho } from '../lib/echo';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
@@ -295,6 +295,7 @@ export function UltronPage() {
   const [accessibilityEnabled, setAccessibilityEnabled] = useState(false);
   const screenSharingRef = useRef(false);
   const screenFrameRef = useRef<string | null>(null);
+  const screenStartAtRef = useRef(0);
   // Pilot mode: Ultron drives the PC; the server owns it, so this only mirrors and switches it.
   const [pilot, setPilot] = useState('');
   const togglePilot = () =>
@@ -324,8 +325,18 @@ export function UltronPage() {
     if (!onPhone()) return;
     let active = true;
     const refresh = () => {
-      void phoneAccessibilityEnabled().then((enabled) => {
-        if (active) setAccessibilityEnabled(enabled);
+      void Promise.all([phoneAccessibilityEnabled(), phoneScreenShareActive()]).then(([enabled, sharing]) => {
+        if (!active) return;
+        setAccessibilityEnabled(enabled);
+        if (sharing) {
+          screenSharingRef.current = true;
+          setScreenSharing(true);
+        } else if (screenSharingRef.current && Date.now() - screenStartAtRef.current > 8000) {
+          screenSharingRef.current = false;
+          screenFrameRef.current = null;
+          screenStartAtRef.current = 0;
+          setScreenSharing(false);
+        }
       }).catch(() => {
         if (active) setAccessibilityEnabled(false);
       });
@@ -589,6 +600,7 @@ export function UltronPage() {
         await stopPhoneScreenShare();
         screenFrameRef.current = null;
         screenSharingRef.current = false;
+        screenStartAtRef.current = 0;
         setScreenSharing(false);
         say({ role: 'system', text: 'Live screen sharing stopped.' });
       } catch (e) {
@@ -597,6 +609,7 @@ export function UltronPage() {
       return;
     }
     try {
+      screenStartAtRef.current = Date.now();
       await startPhoneScreenShare((frame) => { screenFrameRef.current = frame; });
       screenSharingRef.current = true;
       setScreenSharing(true);
@@ -604,6 +617,7 @@ export function UltronPage() {
     } catch (e) {
       screenFrameRef.current = null;
       screenSharingRef.current = false;
+      screenStartAtRef.current = 0;
       setScreenSharing(false);
       say({ role: 'system', text: 'Screen sharing was not started: ' + (e as Error).message });
     }
