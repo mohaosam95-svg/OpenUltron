@@ -120,7 +120,7 @@ class ScreenCaptureService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         val notification = builder
             .setContentTitle("Ultron is sharing your screen")
-            .setContentText("Password fields are hidden. Stop sharing at any time.")
+            .setContentText("Password fields reported by Android are masked. Stop sharing at any time.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop sharing", stopPending).build())
