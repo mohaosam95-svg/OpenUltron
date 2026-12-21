@@ -6,7 +6,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (c: string, a: Record<string, unknown>) => (native.calls.push([c, a]), native.reply(c, a)),
 }));
 
-import { answer, copyPcKeys, gemmaArgs, keyOwner, pcKeys, routes, sseText, tryKey, warmGemma, why, type Route } from './brain';
+import { answer, answerWithPhoneTools, copyPcKeys, keyOwner, pcKeys, routes, sseText, tryKey, why, type Route } from './brain';
 import { loadLink } from './phone';
 
 const NV = `nvapi-${'a'.repeat(40)}`;
@@ -38,18 +38,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('which brain answers', () => {
   it('uses the PC’s keys, but your own key wins', () => {
-    const r = routes({ ...link, nvidia: NV }, { nvidia: 'pc-nv', openrouter: 'pc-or' }, ask, null, false);
+    const r = routes({ ...link, nvidia: NV }, { nvidia: 'pc-nv', openrouter: 'pc-or' }, ask, null);
     expect([...new Set(names(r))]).toEqual(['NVIDIA', 'OpenRouter']);
     expect([...new Set(r.map((x) => 'key' in x && x.key))]).toEqual([NV, 'pc-or']);
   });
-  it('Gemma steps in last, or first when you choose so, and alone when there is no key', () => {
-    expect(names(routes({ ...link, nvidia: NV }, {}, ask, null, true))).toEqual(['NVIDIA', 'Gemma']);
-    expect(names(routes({ ...link, nvidia: NV, gemmaFirst: true }, {}, ask, null, true))).toEqual(['Gemma', 'NVIDIA']);
-    expect(names(routes(link, {}, ask, null, true))).toEqual(['Gemma']);
-    expect(routes(link, {}, ask, null, false)).toEqual([]);
-  });
   it('picks a model that can see when there is a picture', () => {
-    const model = (img: string | null) => routes(link, { openrouter: OR }, ask, img, false).map((x) => 'body' in x && x.body.model)[0];
+    const model = (img: string | null) => routes(link, { openrouter: OR }, ask, img).map((x) => 'body' in x && x.body.model)[0];
     expect(model('data:image/jpeg;base64,x')).not.toBe(model(null));
   });
 });
@@ -71,7 +65,7 @@ describe('the PC’s keys', () => {
 });
 
 describe('answers', () => {
-  const nvidia = () => routes(link, { nvidia: NV }, ask, null, false)[0];
+  const nvidia = () => routes(link, { nvidia: NV }, ask, null)[0];
   it('NVIDIA goes through the app, which web pages can’t call', async () => {
     const f = vi.fn();
     vi.stubGlobal('fetch', f);
@@ -91,7 +85,7 @@ describe('answers', () => {
         c.close();
       },
     })));
-    expect(await all(routes(link, { openrouter: OR }, ask, null, false)[0])).toBe('One two.');
+    expect(await all(routes(link, { openrouter: OR }, ask, null)[0])).toBe('One two.');
   });
   it('a refused key and a stop both end it', async () => {
     native.reply = (c) => { if (c.endsWith('|cloud')) throw '401'; };
@@ -105,15 +99,8 @@ describe('answers', () => {
   });
 });
 
-it('Gemma gets the rules, the last lines of the talk, and the picture', () => {
-  const talk = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `${i}` }));
-  const a = gemmaArgs([ask[0], ...talk, ask[1]], 'data:image/jpeg;base64,QUJD');
-  expect(a).toMatchObject({ system: 'rules', ask: 'What is this?', image: 'QUJD' });
-  expect(a.turns.map((t) => t.text)).toEqual(['12', '13', '14', '15', '16', '17', '18', '19']);
-});
-
 it('Google is asked directly, with a thinking level it accepts', () => {
-  const [r] = routes({ ...link, google: GO }, {}, ask, 'data:image/jpeg;base64,x', false, { max_tokens: 300 });
+  const [r] = routes({ ...link, google: GO }, {}, ask, 'data:image/jpeg;base64,x', { max_tokens: 300 });
   expect(r).toMatchObject({ name: 'Google', key: GO, body: { reasoning_effort: 'low', max_tokens: 2000 } });
   expect(why('Google', new Error('400'))).toMatch(/didn’t accept the key/);
 });
@@ -121,7 +108,7 @@ it('Google is asked directly, with a thinking level it accepts', () => {
 it('a paid AI never answers unless you switched that one on', () => {
   const other = { base: 'https://api.deepseek.com/v1', key: 'ds', model: 'x' };
   const all = { ...link, claude: CL, openai: OA, nvidia: NV, cloudKey: 'mine' };
-  const got = (more: object) => [...new Set(names(routes({ ...all, ...more }, { claude: CL, openai: OA, openrouter: OR, other }, ask, null, true)))];
+  const got = (more: object) => [...new Set(names(routes({ ...all, ...more }, { claude: CL, openai: OA, openrouter: OR, other }, ask, null)))];
   expect(got({})).toEqual(['NVIDIA', 'OpenRouter', 'Gemma']);
   expect(got({ paid: 'claude' })).toEqual(['Claude', 'NVIDIA', 'OpenRouter', 'Gemma']);
   expect(got({ paid: 'other' })).toEqual(['Your AI', 'NVIDIA', 'OpenRouter', 'Gemma']);
@@ -133,27 +120,29 @@ it('Claude and OpenAI never get the temperature they refuse, not even as the PC�
   const extra = { temperature: 0.6, max_tokens: 300 };
   const other = { base: 'https://api.anthropic.com/v1', key: CL, model: 'claude-haiku-5-5' };
   for (const paid of ['claude', 'openai', 'other'] as const) {
-    const r = routes({ ...link, claude: CL, openai: OA, nvidia: NV, paid }, { other }, ask, null, false, extra).map((x) => 'body' in x && [x.body.temperature, x.body.max_tokens, x.body.max_completion_tokens]);
+    const r = routes({ ...link, claude: CL, openai: OA, nvidia: NV, paid }, { other }, ask, null, extra).map((x) => 'body' in x && [x.body.temperature, x.body.max_tokens, x.body.max_completion_tokens]);
     expect(r).toEqual([[undefined, undefined, 2000], [0.6, 300, undefined]]);
   }
 });
 
-it('loads Gemma early only when it will be the one to answer', async () => {
-  let g = { state: 'ready', done: 1, lowMemory: false };
-  native.reply = (c) => (c.endsWith('|gemmastatus') ? g : undefined);
-  const warmed = async (l: typeof link) => {
-    native.calls = [];
-    await warmGemma(l);
-    return native.calls.some(([c]) => c.endsWith('|gemmawarm'));
-  };
-  vi.stubGlobal('navigator', { onLine: true });
-  expect(await warmed(link)).toBe(true); // no key
-  expect(await warmed({ ...link, nvidia: NV })).toBe(false);
-  expect(await warmed({ ...link, nvidia: NV, gemmaFirst: true })).toBe(true);
-  vi.stubGlobal('navigator', { onLine: false });
-  expect(await warmed({ ...link, nvidia: NV })).toBe(true);
-  g = { ...g, lowMemory: true };
-  expect(await warmed(link)).toBe(false);
+
+it('runs Android phone tools through cloud function calling, then continues with the result', async () => {
+  const requestBodies: any[] = [];
+  const toolEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_back_1', type: 'function', function: { name: 'phone_back', arguments: '{}' } }] } }] }) + '\n\n';
+  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'Done.' } }] }) + '\n\n' + 'data: [DONE]\n\n';
+  const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+    requestBodies.push(JSON.parse(String(init.body)));
+    return new Response(requestBodies.length === 1 ? toolEvent + 'data: [DONE]\n\n' : finalEvent);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const route = routes(link, { openrouter: OR }, ask, null)[0];
+  const output: string[] = [];
+  for await (const part of answerWithPhoneTools(route, ask, null, new AbortController().signal)) output.push(part);
+  expect(output.join('')).toBe('Done.');
+  expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'phone_back')).toBe(true);
+  expect(requestBodies[0].tool_choice).toBe('auto');
+  expect(native.calls.some(([name]) => name === 'plugin:ultronphone|phoneBack')).toBe(true);
+  expect(requestBodies[1].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
 });
 
 it('says what to do when it fails', async () => {
