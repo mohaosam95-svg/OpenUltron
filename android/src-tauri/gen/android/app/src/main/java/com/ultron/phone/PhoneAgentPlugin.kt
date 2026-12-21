@@ -222,8 +222,17 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun phoneOpenUrl(invoke: Invoke) {
         val a = invoke.parseArgs(UrlArgs::class.java)
-        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
-        if (service.openUrl(a.url)) invoke.resolve() else invoke.reject("Only valid HTTP(S) URLs can be opened")
+        val uri = runCatching { Uri.parse(a.url) }.getOrNull()
+            ?: return invoke.reject("Invalid URL")
+        if (a.url.length > 2048 || uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) {
+            return invoke.reject("Only valid HTTP(S) URLs can be opened")
+        }
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            invoke.resolve()
+        } catch (_: Exception) {
+            invoke.reject("Android could not open that URL")
+        }
     }
 
 
