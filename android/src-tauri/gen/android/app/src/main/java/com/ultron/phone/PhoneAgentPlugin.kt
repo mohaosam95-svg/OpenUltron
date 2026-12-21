@@ -22,6 +22,7 @@ import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
+import java.util.concurrent.Executors
 import java.io.ByteArrayOutputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -72,6 +73,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     @Volatile private var frameChannel: Channel? = null
     @Volatile private var framePending = false
     @Volatile private var workspaceWriteEnabled = false
+    private val workspaceIo = Executors.newSingleThreadExecutor()
     private val frameListener: (String) -> Unit = { jpeg ->
         val channel = frameChannel
         if (channel != null && !framePending) {
@@ -289,116 +291,129 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun workspaceList(invoke: Invoke) {
         val args = invoke.parseArgs(WorkspacePathArgs::class.java)
-        val directory = resolveWorkspace(args.path) ?: return invoke.reject("Workspace folder or path not found")
-        if (!directory.isDirectory) return invoke.reject("Workspace path is not a folder")
-        val results = JSONArray()
-        var count = 0
-        fun walk(folder: DocumentFile, prefix: String, depth: Int) {
-            if (depth > 4 || count >= 200) return
-            val children = runCatching { folder.listFiles() }.getOrDefault(emptyArray())
-            for (child in children) {
-                if (count >= 200) break
-                val name = child.name ?: continue
-                if (name.startsWith(".")) continue
-                val path = if (prefix.isEmpty()) name else prefix + "/" + name
-                results.put(JSONObject().put("path", path).put("name", name)
-                    .put("directory", child.isDirectory).put("size", child.length()).put("mimeType", child.type ?: ""))
-                count++
-                if (child.isDirectory) walk(child, path, depth + 1)
+        workspaceIo.execute {
+            try {
+                val directory = resolveWorkspace(args.path) ?: return@execute invoke.reject("Workspace folder or path not found")
+                if (!directory.isDirectory) return@execute invoke.reject("Workspace path is not a folder")
+                val results = JSONArray()
+                var count = 0
+                fun walk(folder: DocumentFile, prefix: String, depth: Int) {
+                    if (depth > 4 || count >= 200) return
+                    val children = runCatching { folder.listFiles() }.getOrDefault(emptyArray())
+                    for (child in children) {
+                        if (count >= 200) break
+                        val name = child.name ?: continue
+                        if (name.startsWith(".")) continue
+                        val path = if (prefix.isEmpty()) name else prefix + "/" + name
+                        results.put(JSONObject().put("path", path).put("name", name)
+                            .put("directory", child.isDirectory).put("size", child.length()).put("mimeType", child.type ?: ""))
+                        count++
+                        if (child.isDirectory) walk(child, path, depth + 1)
+                    }
+                }
+                walk(directory, args.path.trim('/'), 0)
+                invoke.resolve(JSObject().apply { put("files", results); put("truncated", count >= 200) })
+            } catch (_: Exception) {
+                invoke.reject("Android could not list the workspace folder")
             }
         }
-        walk(directory, args.path.trim('/'), 0)
-        invoke.resolve(JSObject().apply { put("files", results); put("truncated", count >= 200) })
     }
 
     @Command
     fun workspaceSearch(invoke: Invoke) {
         val args = invoke.parseArgs(WorkspaceSearchArgs::class.java)
-        val query = args.query.trim().lowercase()
-        if (query.isEmpty() || query.length > 200) return invoke.reject("Search query is invalid")
-        val root = workspaceRoot() ?: return invoke.reject("Choose a workspace folder first")
-        val results = JSONArray()
-        var visited = 0
-        var totalBytes = 0L
-        fun walk(folder: DocumentFile, prefix: String, depth: Int) {
-            if (depth > 4 || visited >= 200 || results.length() >= 30 || totalBytes >= 3000000L) return
-            for (child in runCatching { folder.listFiles() }.getOrDefault(emptyArray())) {
-                if (visited >= 200 || results.length() >= 30 || totalBytes >= 3000000L) break
-                val name = child.name ?: continue
-                if (name.startsWith(".")) continue
-                val path = if (prefix.isEmpty()) name else prefix + "/" + name
-                if (child.isDirectory) {
-                    walk(child, path, depth + 1)
-                } else if (isWorkspaceTextFile(name) && child.length() in 1..262144L) {
-                    visited++
-                    val bytes = runCatching {
-                        readWorkspaceBytes(child.uri, 262144)
-                    }.getOrNull() ?: continue
-                    totalBytes += bytes.size
-                    val text = String(bytes, Charsets.UTF_8)
-                    val index = text.indexOf(query, ignoreCase = true)
-                    if (index >= 0) {
-                        val from = (index - 100).coerceAtLeast(0)
-                        val to = (index + query.length + 180).coerceAtMost(text.length)
-                        results.put(JSONObject().put("path", path).put("snippet", text.substring(from, to)))
+        workspaceIo.execute {
+            try {
+                val query = args.query.trim().lowercase()
+                if (query.isEmpty() || query.length > 200) return@execute invoke.reject("Search query is invalid")
+                val root = workspaceRoot() ?: return@execute invoke.reject("Choose a workspace folder first")
+                val results = JSONArray()
+                var visited = 0
+                var totalBytes = 0L
+                fun walk(folder: DocumentFile, prefix: String, depth: Int) {
+                    if (depth > 4 || visited >= 200 || results.length() >= 30 || totalBytes >= 3000000L) return
+                    for (child in runCatching { folder.listFiles() }.getOrDefault(emptyArray())) {
+                        if (visited >= 200 || results.length() >= 30 || totalBytes >= 3000000L) break
+                        val name = child.name ?: continue
+                        if (name.startsWith(".")) continue
+                        val path = if (prefix.isEmpty()) name else prefix + "/" + name
+                        if (child.isDirectory) {
+                            walk(child, path, depth + 1)
+                        } else if (isWorkspaceTextFile(name) && child.length() in 1..262144L) {
+                            visited++
+                            val bytes = readWorkspaceBytes(child.uri, 262144) ?: continue
+                            totalBytes += bytes.size
+                            val text = String(bytes, Charsets.UTF_8)
+                            val index = text.indexOf(query, ignoreCase = true)
+                            if (index >= 0) {
+                                val from = (index - 100).coerceAtLeast(0)
+                                val to = (index + query.length + 180).coerceAtMost(text.length)
+                                results.put(JSONObject().put("path", path).put("snippet", text.substring(from, to)))
+                            }
+                        }
                     }
                 }
+                walk(root, "", 0)
+                invoke.resolve(JSObject().apply { put("matches", results); put("filesScanned", visited) })
+            } catch (_: Exception) {
+                invoke.reject("Android could not search the workspace")
             }
         }
-        walk(root, "", 0)
-        invoke.resolve(JSObject().apply { put("matches", results); put("filesScanned", visited) })
     }
 
     @Command
     fun workspaceRead(invoke: Invoke) {
         val args = invoke.parseArgs(WorkspacePathArgs::class.java)
-        val file = resolveWorkspace(args.path) ?: return invoke.reject("Workspace file not found")
-        if (file.isDirectory || !isWorkspaceTextFile(file.name ?: "") || file.length() > MAX_WORKSPACE_FILE) {
-            return invoke.reject("Only supported text files up to 1 MB can be read")
-        }
-        try {
-            val bytes = readWorkspaceBytes(file.uri, MAX_WORKSPACE_FILE)
-                ?: return invoke.reject("Android could not read this file")
-            if (bytes.size > MAX_WORKSPACE_FILE) return invoke.reject("File exceeds the 1 MB read limit")
-            invoke.resolve(JSObject().apply {
-                put("path", args.path)
-                put("text", String(bytes, Charsets.UTF_8))
-                put("bytes", bytes.size)
-            })
-        } catch (_: Exception) {
-            invoke.reject("Android could not read this file")
+        workspaceIo.execute {
+            try {
+                val file = resolveWorkspace(args.path) ?: return@execute invoke.reject("Workspace file not found")
+                if (file.isDirectory || !isWorkspaceTextFile(file.name ?: "") || file.length() > MAX_WORKSPACE_FILE) {
+                    return@execute invoke.reject("Only supported text files up to 1 MB can be read")
+                }
+                val bytes = readWorkspaceBytes(file.uri, MAX_WORKSPACE_FILE)
+                    ?: return@execute invoke.reject("Android could not read this file or it exceeds the 1 MB limit")
+                invoke.resolve(JSObject().apply {
+                    put("path", args.path)
+                    put("text", String(bytes, Charsets.UTF_8))
+                    put("bytes", bytes.size)
+                })
+            } catch (_: Exception) {
+                invoke.reject("Android could not read this file")
+            }
         }
     }
 
     @Command
     fun workspaceWrite(invoke: Invoke) {
-        if (!workspaceWriteEnabled) return invoke.reject("Workspace writes are disabled. Enable them from the folder control in Ultron first.")
         val args = invoke.parseArgs(WorkspaceWriteArgs::class.java)
-        if (args.path.length > 1024 || args.content.length > MAX_WORKSPACE_FILE) return invoke.reject("File is too large or path is invalid")
-        val fileBytes = args.content.toByteArray(Charsets.UTF_8)
-        if (fileBytes.size > MAX_WORKSPACE_FILE) return invoke.reject("File is too large")
-        val parts = workspaceParts(args.path) ?: return invoke.reject("Workspace path is invalid")
-        if (parts.isEmpty()) return invoke.reject("A file name is required")
-        val fileName = parts.last()
-        if (!isWorkspaceTextFile(fileName)) return invoke.reject("Only supported text/code files can be written")
-        val parentPath = parts.dropLast(1).joinToString("/")
-        val parent = resolveWorkspace(parentPath) ?: return invoke.reject("Workspace parent folder not found")
-        if (!parent.isDirectory || !parent.canWrite()) return invoke.reject("Workspace parent folder is read-only")
-        try {
-            val existing = parent.findFile(fileName)
-            val target = when {
-                existing == null -> parent.createFile(mimeForWorkspaceFile(fileName), fileName)
-                existing.isDirectory -> null
-                existing.canWrite() -> existing
-                else -> null
-            } ?: return invoke.reject("Android could not create or update this file")
-            activity.contentResolver.openOutputStream(target.uri, "wt")?.use {
-                it.write(fileBytes)
-                it.flush()
-            } ?: return invoke.reject("Android could not open this file for writing")
-            invoke.resolve(JSObject().apply { put("path", args.path); put("bytes", fileBytes.size) })
-        } catch (_: Exception) {
-            invoke.reject("Android could not write this file")
+        workspaceIo.execute {
+            try {
+                if (!workspaceWriteEnabled) return@execute invoke.reject("Workspace writes are disabled. Enable them from the folder control in Ultron first.")
+                if (args.path.length > 1024 || args.content.length > MAX_WORKSPACE_FILE) return@execute invoke.reject("File is too large or path is invalid")
+                val fileBytes = args.content.toByteArray(Charsets.UTF_8)
+                if (fileBytes.size > MAX_WORKSPACE_FILE) return@execute invoke.reject("File is too large")
+                val parts = workspaceParts(args.path) ?: return@execute invoke.reject("Workspace path is invalid")
+                if (parts.isEmpty()) return@execute invoke.reject("A file name is required")
+                val fileName = parts.last()
+                if (!isWorkspaceTextFile(fileName)) return@execute invoke.reject("Only supported text/code files can be written")
+                val parentPath = parts.dropLast(1).joinToString("/")
+                val parent = resolveWorkspace(parentPath) ?: return@execute invoke.reject("Workspace parent folder not found")
+                if (!parent.isDirectory || !parent.canWrite()) return@execute invoke.reject("Workspace parent folder is read-only")
+                val existing = parent.findFile(fileName)
+                val target = when {
+                    existing == null -> parent.createFile(mimeForWorkspaceFile(fileName), fileName)
+                    existing.isDirectory -> null
+                    existing.canWrite() -> existing
+                    else -> null
+                } ?: return@execute invoke.reject("Android could not create or update this file")
+                activity.contentResolver.openOutputStream(target.uri, "wt")?.use {
+                    it.write(fileBytes)
+                    it.flush()
+                } ?: return@execute invoke.reject("Android could not open this file for writing")
+                invoke.resolve(JSObject().apply { put("path", args.path); put("bytes", fileBytes.size) })
+            } catch (_: Exception) {
+                invoke.reject("Android could not write this file")
+            }
         }
     }
 
@@ -525,6 +540,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
         ScreenCaptureService.listeners.remove(frameListener)
         frameChannel = null
         framePending = false
+        workspaceIo.shutdownNow()
         activity.stopService(Intent(activity, ScreenCaptureService::class.java))
         super.onDestroy()
     }
