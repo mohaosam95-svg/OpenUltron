@@ -32,6 +32,9 @@ export type PhoneLink = {
 
 const LINK = 'ultron.phone';
 const QUEUE = 'ultron.phone.queue';
+const SECRET_FIELDS = ['key', 'cloudKey', 'nvidia', 'openrouter', 'google', 'claude', 'openai'] as const;
+const LEGACY_PC_KEYS = 'ultron.phone.pckeys';
+const secretCache: Record<string, string> = {};
 const DEFAULTS: PhoneLink = {
   address: '',
   key: '',
@@ -52,14 +55,79 @@ export const onPhone = (): boolean => isTauri() && /Android/i.test(navigator.use
 
 export function loadLink(): PhoneLink {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LINK) || '{}') };
+    const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LINK) || '{}') } as PhoneLink;
+    if (onPhone()) for (const field of SECRET_FIELDS) saved[field] = secretCache['link.' + field] ?? saved[field] ?? '';
+    return saved;
   } catch {
-    return DEFAULTS;
+    return { ...DEFAULTS };
   }
 }
 
-export function saveLink(l: PhoneLink): void {
-  localStorage.setItem(LINK, JSON.stringify({ ...l, address: l.address.trim().replace(/\/+$/, '') }));
+/** Move phone credentials out of WebView storage and into Android Keystore. */
+export async function hydratePhoneSecrets(): Promise<void> {
+  if (!onPhone()) return;
+  let legacy: Record<string, unknown> = {};
+  try { legacy = JSON.parse(localStorage.getItem(LINK) || '{}'); } catch { legacy = {}; }
+  for (const field of SECRET_FIELDS) {
+    const name = 'link.' + field;
+    try {
+      const stored = await invoke<{ value?: string }>('plugin:ultronphone|secureGet', { name });
+      const value = stored?.value || (typeof legacy[field] === 'string' ? legacy[field] as string : '');
+      if (value) {
+        secretCache[name] = value;
+        if (!stored?.value) await invoke('plugin:ultronphone|secureSet', { name, value });
+      }
+      legacy[field] = '';
+    } catch {
+      // Keep legacy values in place if secure storage cannot migrate them.
+    }
+  }
+  const legacyPc = localStorage.getItem(LEGACY_PC_KEYS);
+  if (legacyPc) {
+    try {
+      const stored = await invoke<{ value?: string }>('plugin:ultronphone|secureGet', { name: 'pc.keys' });
+      const value = stored?.value || legacyPc;
+      secretCache['pc.keys'] = value;
+      if (!stored?.value) await invoke('plugin:ultronphone|secureSet', { name: 'pc.keys', value });
+      localStorage.removeItem(LEGACY_PC_KEYS);
+    } catch {
+      // Keep the legacy copy until the encrypted copy is safely written.
+    }
+  }
+  if (SECRET_FIELDS.every((field) => !legacy[field])) localStorage.setItem(LINK, JSON.stringify(legacy));
+}
+
+export async function saveLink(l: PhoneLink): Promise<void> {
+  const clean = { ...l, address: l.address.trim().replace(/\/+$/, '') };
+  if (onPhone()) {
+    await Promise.all(SECRET_FIELDS.map(async (field) => {
+      const name = 'link.' + field;
+      const value = clean[field] || '';
+      secretCache[name] = value;
+      await invoke('plugin:ultronphone|secureSet', { name, value });
+      (clean as Record<string, unknown>)[field] = '';
+    }));
+  }
+  localStorage.setItem(LINK, JSON.stringify(clean));
+}
+
+export function getPhoneSecret(name: 'pc.keys'): string {
+  return secretCache[name] || '';
+}
+
+export async function setPhoneSecret(name: 'pc.keys', value: string): Promise<void> {
+  if (!onPhone()) {
+    localStorage.setItem(LEGACY_PC_KEYS, value);
+    return;
+  }
+  secretCache[name] = value;
+  await invoke('plugin:ultronphone|secureSet', { name, value });
+}
+
+export async function deletePhoneSecret(name: 'pc.keys'): Promise<void> {
+  delete secretCache[name];
+  if (onPhone()) await invoke('plugin:ultronphone|secureDelete', { name });
+  localStorage.removeItem(LEGACY_PC_KEYS);
 }
 
 let synced = false;
