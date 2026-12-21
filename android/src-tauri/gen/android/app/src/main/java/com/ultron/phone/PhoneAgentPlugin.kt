@@ -99,6 +99,11 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun screenStatus(invoke: Invoke) {
+        invoke.resolve(JSObject().apply { put("active", ScreenCaptureService.isActive) })
+    }
+
+    @Command
     fun accessibilityStatus(invoke: Invoke) {
         val enabled = PhoneAccessibilityService.instance != null
         val out = JSObject().apply {
