@@ -27,6 +27,12 @@ Ultron can use these native actions only after you explicitly enable **Ultron ph
 
 Accessibility and screen sharing are separate permissions. Enabling Accessibility does not start screen capture. Disabling the service immediately removes action capabilities. Actions are bounded and typed; arbitrary shell commands are not exposed.
 
+## Live screen and phone control
+
+- Enable **Ultron phone control** in Android Accessibility settings using the HUD button. This is a visible, user-granted permission for taps, gestures, text entry, scrolling and Back.
+- Screen sharing also requires that permission so password fields can be blacked out. Android then shows its own MediaProjection consent dialog for each sharing session.
+- If Accessibility is disabled during sharing, Ultron fails closed: the stream is blacked out and the session stops.
+
 ## Android workspace access
 
 - Tap the folder control in the HUD and choose a folder using Android's system document picker.
