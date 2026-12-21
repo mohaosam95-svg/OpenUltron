@@ -3,7 +3,7 @@ import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
-import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, phoneScreenShareActive, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
+import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hydratePhoneSecrets, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, phoneScreenShareActive, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { formatEccReferences, loadRelevantEcc } from '../lib/ecc';
 import { isBargeIn, isPastEcho } from '../lib/echo';
@@ -393,6 +393,12 @@ export function UltronPage() {
     setSupKey('');
   };
   const relink = useCallback(async () => {
+    if (onPhone()) {
+      await hydratePhoneSecrets();
+      const hydrated = loadLink();
+      setPhoneLink(hydrated);
+      setSetup((current) => current === 'start' && (cloudNames(hydrated).length > 0 || (!!hydrated.address && !!hydrated.key)) ? null : current);
+    }
     const ok = await checkLink();
     if (onPhone()) setLinkState(ok ? 'synced' : 'standalone');
     // Shared chat: show where you left off (on the PC or the phone), and remember it.
@@ -1352,10 +1358,14 @@ export function UltronPage() {
     setDraft('');
     ask(t);
   };
-  const savePhoneLink = (l: PhoneLink) => {
+  const savePhoneLink = async (l: PhoneLink) => {
     setPhoneLink(l);
-    saveLink(l);
-    void relink();
+    try {
+      await saveLink(l);
+      void relink();
+    } catch (e) {
+      say({ role: 'system', text: 'Could not save credentials securely on this phone: ' + (e as Error).message });
+    }
   };
   useBack(onPhone() && (vision || !!sheet || showSettings || scan || !!setup), () =>
     scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? setShowSettings(false) : sheet ? setSheet(null) : setVision(false),
