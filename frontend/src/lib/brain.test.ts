@@ -109,10 +109,10 @@ it('a paid AI never answers unless you switched that one on', () => {
   const other = { base: 'https://api.deepseek.com/v1', key: 'ds', model: 'x' };
   const all = { ...link, claude: CL, openai: OA, nvidia: NV, cloudKey: 'mine' };
   const got = (more: object) => [...new Set(names(routes({ ...all, ...more }, { claude: CL, openai: OA, openrouter: OR, other }, ask, null)))];
-  expect(got({})).toEqual(['NVIDIA', 'OpenRouter', 'Gemma']);
-  expect(got({ paid: 'claude' })).toEqual(['Claude', 'NVIDIA', 'OpenRouter', 'Gemma']);
-  expect(got({ paid: 'other' })).toEqual(['Your AI', 'NVIDIA', 'OpenRouter', 'Gemma']);
-  expect(got({ off: ['nvidia'] })).toEqual(['OpenRouter', 'Gemma']);
+  expect(got({})).toEqual(['NVIDIA', 'OpenRouter']);
+  expect(got({ paid: 'claude' })).toEqual(['Claude', 'NVIDIA', 'OpenRouter']);
+  expect(got({ paid: 'other' })).toEqual(['Your AI', 'NVIDIA', 'OpenRouter']);
+  expect(got({ off: ['nvidia'] })).toEqual(['OpenRouter']);
   expect(why('OpenAI', new Error('429'))).toMatch(/enough credits/);
 });
 
@@ -121,7 +121,7 @@ it('Claude and OpenAI never get the temperature they refuse, not even as the PCâ
   const other = { base: 'https://api.anthropic.com/v1', key: CL, model: 'claude-haiku-5-5' };
   for (const paid of ['claude', 'openai', 'other'] as const) {
     const r = routes({ ...link, claude: CL, openai: OA, nvidia: NV, paid }, { other }, ask, null, extra).map((x) => 'body' in x && [x.body.temperature, x.body.max_tokens, x.body.max_completion_tokens]);
-    expect(r).toEqual([[undefined, undefined, 2000], [0.6, 300, undefined]]);
+    expect(r).toEqual([[undefined, undefined, 2000], [0.6, 300, undefined], [0.6, 300, undefined]]);
   }
 });
 
