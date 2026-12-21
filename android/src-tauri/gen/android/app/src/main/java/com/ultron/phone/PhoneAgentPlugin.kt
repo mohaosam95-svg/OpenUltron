@@ -86,6 +86,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun screenStart(invoke: Invoke) {
+        if (PhoneAccessibilityService.instance == null) return invoke.reject("Enable Ultron in Android Accessibility settings before sharing the screen so password fields can be masked")
         if (ScreenCaptureService.isActive) return invoke.reject("Screen sharing is already active")
         val args = invoke.parseArgs(ScreenShareArgs::class.java)
         frameChannel = args.onFrame
