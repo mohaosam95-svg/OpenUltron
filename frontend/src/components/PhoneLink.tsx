@@ -78,7 +78,7 @@ export function PhoneLinkSettings(p: {
       <p className="jv-hint">
         {clouds.length
           ? `Without the PC: ${clouds.join(', ')}${Object.values(pcKeys()).some(Boolean) ? ' (keys copied from your PC)' : ''}.`
-          : 'Without the PC, Ultron needs a free AI key or Gemma on this phone.'}
+          : 'Without the PC, Ultron needs a cloud AI key.'}
       </p>
       <button className="jv-reset jv-go" onClick={p.onSetup}><Sparkles size={18} aria-hidden /> Set up Ultron’s brain</button>
       <details>
