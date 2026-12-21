@@ -1,6 +1,6 @@
 /**
  * What answers when the phone works without the PC: cloud keys, free and paid (yours, or
- * the PC's, copied when you link), and Google's Gemma running on the phone itself.
+ * the PC's, copied when you link). Android inference is cloud-only.
  * One that fails hands over to the next, which on the PC is OmniRoute's job.
  */
 import { Channel, invoke } from '@tauri-apps/api/core';
