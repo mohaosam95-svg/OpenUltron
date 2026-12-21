@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -14,6 +17,11 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 @InvokeArg
 class ScreenShareArgs { lateinit var onFrame: Channel }
@@ -38,6 +46,9 @@ class PackageArgs { var packageName: String = "" }
 
 @InvokeArg
 class UrlArgs { var url: String = "" }
+
+@InvokeArg
+class SecretArgs { var name: String = ""; var value: String = "" }
 
 @TauriPlugin
 class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
@@ -183,6 +194,78 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
         if (service.openUrl(a.url)) invoke.resolve() else invoke.reject("Only valid HTTP(S) URLs can be opened")
     }
 
+
+    @Command
+    fun secureSet(invoke: Invoke) {
+        val a = invoke.parseArgs(SecretArgs::class.java)
+        if (!validSecretName(a.name) || a.value.length > 16384) return invoke.reject("Invalid secret")
+        try {
+            if (a.value.isEmpty()) {
+                activity.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE).edit().remove(a.name).apply()
+            } else {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+                val encrypted = cipher.doFinal(a.value.toByteArray(Charsets.UTF_8))
+                val payload = cipher.iv + encrypted
+                activity.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(a.name, Base64.encodeToString(payload, Base64.NO_WRAP)).apply()
+            }
+            invoke.resolve()
+        } catch (_: Exception) {
+            invoke.reject("Android secure storage is unavailable")
+        }
+    }
+
+    @Command
+    fun secureGet(invoke: Invoke) {
+        val a = invoke.parseArgs(SecretArgs::class.java)
+        if (!validSecretName(a.name)) return invoke.reject("Invalid secret name")
+        try {
+            val encoded = activity.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE).getString(a.name, null)
+            val value = if (encoded.isNullOrEmpty()) "" else {
+                val payload = Base64.decode(encoded, Base64.NO_WRAP)
+                if (payload.size <= 12) throw IllegalStateException("Invalid encrypted value")
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, payload.copyOfRange(0, 12)))
+                String(cipher.doFinal(payload.copyOfRange(12, payload.size)), Charsets.UTF_8)
+            }
+            invoke.resolve(JSObject().apply { put("value", value) })
+        } catch (_: Exception) {
+            invoke.reject("Stored secret could not be decrypted; please re-enter it")
+        }
+    }
+
+    @Command
+    fun secureDelete(invoke: Invoke) {
+        val a = invoke.parseArgs(SecretArgs::class.java)
+        if (!validSecretName(a.name)) return invoke.reject("Invalid secret name")
+        activity.getSharedPreferences(SECRET_PREFS, Context.MODE_PRIVATE).edit().remove(a.name).apply()
+        invoke.resolve()
+    }
+
+    private fun validSecretName(name: String): Boolean =
+        name in setOf("link.key", "link.cloudKey", "link.nvidia", "link.openrouter", "link.google", "link.claude", "link.openai", "pc.keys")
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(SECRET_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                SECRET_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private companion object {
+        const val SECRET_ALIAS = "com.ultron.phone.secret-key.v1"
+        const val SECRET_PREFS = "ultron_encrypted_secrets"
+    }
+
     private fun valid(x: Float, y: Float): Boolean =
         x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f
-}
