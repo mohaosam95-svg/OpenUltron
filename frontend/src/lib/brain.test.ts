@@ -140,6 +140,8 @@ it('runs Android phone tools through cloud function calling, then continues with
   for await (const part of answerWithPhoneTools(route, ask, null, new AbortController().signal)) output.push(part);
   expect(output.join('')).toBe('Done.');
   expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'phone_back')).toBe(true);
+  expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'workspace_read')).toBe(true);
+  expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'phone_list_apps')).toBe(true);
   expect(requestBodies[0].tool_choice).toBe('auto');
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|phoneBack')).toBe(true);
   expect(requestBodies[1].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
