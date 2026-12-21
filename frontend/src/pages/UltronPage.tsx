@@ -3,7 +3,7 @@ import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
-import { cameraCommand, checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
+import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { isBargeIn, isPastEcho } from '../lib/echo';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
@@ -292,6 +292,9 @@ export function UltronPage() {
   const voiceSetupSeen = useRef(-1); // -1: not polled yet
   // Vision mode: the webcam fills the screen and each question carries one frame.
   const [vision, setVision] = useState(false);
+  const [screenSharing, setScreenSharing] = useState(false);
+  const screenSharingRef = useRef(false);
+  const screenFrameRef = useRef<string | null>(null);
   // Pilot mode: Ultron drives the PC; the server owns it, so this only mirrors and switches it.
   const [pilot, setPilot] = useState('');
   const togglePilot = () =>
@@ -315,6 +318,7 @@ export function UltronPage() {
   coveredRef.current = covered;
   const visionRef = useRef(false);
   visionRef.current = vision;
+  screenSharingRef.current = screenSharing;
   const [visionFloat, setVisionFloat] = useState<'none' | 'pip' | 'page' | 'app'>('none');
   const visionMini = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -552,6 +556,37 @@ export function UltronPage() {
   }, []);
 
   const say = useCallback((line: Line) => setLog((l) => [...l.slice(-60), line]), []);
+
+  const togglePhoneScreenShare = useCallback(async () => {
+    if (!onPhone()) return;
+    if (screenSharingRef.current) {
+      try {
+        await stopPhoneScreenShare();
+        screenFrameRef.current = null;
+        screenSharingRef.current = false;
+        setScreenSharing(false);
+        say({ role: 'system', text: 'Live screen sharing stopped.' });
+      } catch (e) {
+        say({ role: 'system', text: 'Could not stop screen sharing: ' + (e as Error).message });
+      }
+      return;
+    }
+    try {
+      await startPhoneScreenShare((frame) => { screenFrameRef.current = frame; });
+      screenSharingRef.current = true;
+      setScreenSharing(true);
+      say({ role: 'system', text: 'Live screen sharing is active. The latest screen frame will be shared with Ultron when you ask a question.' });
+    } catch (e) {
+      screenFrameRef.current = null;
+      screenSharingRef.current = false;
+      setScreenSharing(false);
+      say({ role: 'system', text: 'Screen sharing was not started: ' + (e as Error).message });
+    }
+  }, [say]);
+
+  useEffect(() => () => {
+    if (screenSharingRef.current) void stopPhoneScreenShare().catch(() => undefined);
+  }, []);
 
   // ---------------------------------------------------------------- recording
   const startRecorder = useCallback(() => {
@@ -906,7 +941,7 @@ export function UltronPage() {
         });
       };
 
-      let image = (visionRef.current && visionFrame.grab()) || null; // what the camera sees now
+      let image = (visionRef.current && visionFrame.grab()) || (onPhone() && screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null); // user-consented camera or live display frame
       // A phone's camera takes a moment to start: wait for it rather than answer without looking.
       for (let i = 0; i < 50 && !image && onPhone() && visionRef.current; i++) {
         await new Promise((r) => setTimeout(r, 200));
@@ -1570,6 +1605,8 @@ export function UltronPage() {
           callMe={settings.callMe}
           look={look}
           vision={vision}
+          screenSharing={screenSharing}
+          onScreenShare={() => void togglePhoneScreenShare()}
           draft={draft}
           sheet={sheet}
           onSheet={setSheet}
