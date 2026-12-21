@@ -9,8 +9,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Phone actions are only available after the user explicitly enables Ultron in
@@ -23,22 +21,19 @@ class PhoneAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { instance = this }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
 
-    fun gesture(points: List<Pair<Float, Float>>, durationMs: Long): Boolean {
+    fun gesture(points: List<Pair<Float, Float>>, durationMs: Long, onResult: (Boolean) -> Unit): Boolean {
         if (points.isEmpty()) return false
         val metrics = resources.displayMetrics
         val path = Path().apply {
             moveTo(points.first().first * metrics.widthPixels, points.first().second * metrics.heightPixels)
             points.drop(1).forEach { lineTo(it.first * metrics.widthPixels, it.second * metrics.heightPixels) }
         }
-        val done = CountDownLatch(1)
-        var success = false
         val stroke = GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(40, 1800))
-        val accepted = dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(),
+        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(),
             object : GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) { success = true; done.countDown() }
-                override fun onCancelled(gestureDescription: GestureDescription?) { done.countDown() }
+                override fun onCompleted(gestureDescription: GestureDescription?) { onResult(true) }
+                override fun onCancelled(gestureDescription: GestureDescription?) { onResult(false) }
             }, null)
-        return accepted && done.await(2200, TimeUnit.MILLISECONDS) && success
     }
 
     fun setFocusedText(value: String): Boolean {
