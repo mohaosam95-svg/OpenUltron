@@ -1,7 +1,7 @@
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import '@fontsource-variable/geist';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUp, Camera, MessageSquareText, Mic, MonitorUp, Orbit, PersonStanding, Settings2, Square, X } from 'lucide-react';
+import { Accessibility, ArrowUp, Camera, MessageSquareText, Mic, MonitorUp, Orbit, PersonStanding, Settings2, Square, X } from 'lucide-react';
 
 /**
  * The phone's face: one living core, one line of large text, one glass dock in thumb
@@ -41,6 +41,8 @@ export function PhoneHud(p: {
   vision: boolean;
   screenSharing: boolean;
   onScreenShare: () => void;
+  accessibilityEnabled: boolean;
+  onAccessibilitySettings: () => void;
   draft: string;
   orb: ReactNode;
   activity: ReactNode;
@@ -133,6 +135,9 @@ export function PhoneHud(p: {
         </button>
         <button type="button" className={`ph-ico ${p.screenSharing ? 'on' : ''}`} onClick={p.onScreenShare} aria-pressed={p.screenSharing} aria-label={p.screenSharing ? 'Stop live screen sharing' : 'Start live screen sharing'}>
           <MonitorUp size={22} />
+        </button>
+        <button type="button" className={`ph-ico ${p.accessibilityEnabled ? 'on' : ''}`} onClick={p.onAccessibilitySettings} aria-label={p.accessibilityEnabled ? 'Phone control is enabled' : 'Enable Ultron phone control'}>
+          <Accessibility size={22} />
         </button>
         <label className="sr-only" htmlFor="ph-input">Message Ultron</label>
         <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.vision ? 'Ask about this' : 'Ask Ultron'} autoComplete="off" enterKeyHint="send" />
