@@ -9,6 +9,7 @@ type EccIndexEntry = {
   name: string;
   bytes: number;
   url: string;
+  description?: string;
 };
 
 type EccIndex = { version: number; entries: EccIndexEntry[] };
@@ -54,8 +55,8 @@ async function loadIndex(): Promise<EccIndexEntry[]> {
   return indexPromise;
 }
 
-function relevance(name: string, wanted: Set<string>): number {
-  const tokens = words(name.replace(/[-_.]/g, ' '));
+function relevance(entry: EccIndexEntry, wanted: Set<string>): number {
+  const tokens = words((entry.name + ' ' + (entry.description || '')).replace(/[-_.]/g, ' '));
   let score = 0;
   for (const token of tokens) if (wanted.has(token)) score += 1;
   return score;
@@ -73,7 +74,7 @@ export async function loadRelevantEcc(task: string): Promise<EccReference[]> {
   const wanted = words(task);
   const perCategory = new Map<string, number>();
   const candidates = index
-    .map((entry) => ({ entry, score: relevance(entry.name, wanted) }))
+    .map((entry) => ({ entry, score: relevance(entry, wanted) }))
     .filter(({ entry, score }) => score > 0 && (LIMITS[entry.category] ?? 0) > 0)
     .sort((a, b) => b.score - a.score || a.entry.name.localeCompare(b.entry.name));
   const selected: EccIndexEntry[] = [];
