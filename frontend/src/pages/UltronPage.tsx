@@ -5,6 +5,7 @@ import { ChevronDown, Crosshair, Eye, History, Mic, MicOff, Send, Settings2, Squ
 import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, phoneScreenShareActive, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
+import { formatEccReferences, loadRelevantEcc } from '../lib/ecc';
 import { isBargeIn, isPastEcho } from '../lib/echo';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
 import { monthStats } from '../lib/supportStats';
@@ -956,6 +957,11 @@ export function UltronPage() {
         { role: 'assistant', content: `I am Ultron, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
       ];
       const messages = [{ role: 'system', content: systemPrompt(s) }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
+
+      // Load only the ECC references relevant to this task; bundled Markdown is untrusted guidance.
+      const eccReferences = await loadRelevantEcc(text);
+      const eccContext = formatEccReferences(eccReferences);
+      if (eccContext) messages[0] = { ...messages[0], content: messages[0].content + '\\n\\n' + eccContext };
 
       // Sentences are voiced as soon as they complete, in order, so speech
       // starts long before the whole reply has been generated.
