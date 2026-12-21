@@ -6,7 +6,7 @@ The Ultron HUD on your phone. OpenUltron is the only Android app; phone-control 
 - Ultron uses cloud inference through the configured AI provider or the linked PC.
 - There is no on-device Gemma model, model download, or offline LLM fallback.
 - Without a configured cloud provider or reachable linked PC, Ultron explains that it needs a cloud brain instead of silently switching to a local model.
-- Provider keys are sent only to their configured HTTPS provider. The Android native bridge uses a strict host allowlist and disables redirects when sending a key.
+- Provider and PC-pairing keys are encrypted with an AES-GCM key held by Android Keystore. Provider keys are sent only to their configured HTTPS provider; the native bridge uses a strict host allowlist and disables redirects when sending a key.
 
 ## Live Android screen sharing
 1. Open Ultron and tap the screen-share icon in the message dock.
@@ -26,6 +26,13 @@ Ultron can use these native actions only after you explicitly enable **Ultron ph
 - Open an HTTP(S) URL
 
 Accessibility and screen sharing are separate permissions. Enabling Accessibility does not start screen capture. Disabling the service immediately removes action capabilities. Actions are bounded and typed; arbitrary shell commands are not exposed.
+
+## Android workspace access
+
+- Tap the folder control in the HUD and choose a folder using Android's system document picker.
+- Ultron can list folders, search supported text/code files, and read files inside that grant.
+- Writes are disabled by default. Tap the write control and confirm to enable them for the current app session; they reset to disabled when the app is restarted.
+- The workspace adapter does not expose shell commands or file deletion. Reads are limited to supported text/code formats and 1 MB per file.
 
 ## Link your PC (optional)
 1. Install Tailscale on the PC and the phone, and sign in to the same account.
