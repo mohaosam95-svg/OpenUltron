@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Path
 import android.net.Uri
 import android.os.Bundle
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -23,7 +25,9 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     fun gesture(points: List<Pair<Float, Float>>, durationMs: Long, onResult: (Boolean) -> Unit): Boolean {
         if (points.isEmpty()) return false
-        val metrics = resources.displayMetrics
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
         val path = Path().apply {
             moveTo(points.first().first * metrics.widthPixels, points.first().second * metrics.heightPixels)
             points.drop(1).forEach { lineTo(it.first * metrics.widthPixels, it.second * metrics.heightPixels) }
@@ -46,13 +50,24 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     fun scroll(direction: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        return try {
-            val action = when (direction) {
-                "up" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-                "down" -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                else -> return false
+        val action = when (direction) {
+            "up" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            "down" -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            else -> { root.recycle(); return false }
+        }
+        fun findScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (node.isScrollable) return AccessibilityNodeInfo.obtain(node)
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                val found = findScrollable(child)
+                child.recycle()
+                if (found != null) return found
             }
-            root.performAction(action)
+            return null
+        }
+        return try {
+            val target = findScrollable(root) ?: root
+            try { target.performAction(action) } finally { if (target !== root) target.recycle() }
         } finally { root.recycle() }
     }
 
