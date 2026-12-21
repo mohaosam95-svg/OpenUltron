@@ -73,11 +73,15 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     @Volatile private var framePending = false
     @Volatile private var workspaceWriteEnabled = false
     private val frameListener: (String) -> Unit = { jpeg ->
-        val out = JSObject().apply {
-            put("jpegBase64", jpeg)
-            put("capturedAt", System.currentTimeMillis())
+        val channel = frameChannel
+        if (channel != null && !framePending) {
+            framePending = true
+            val out = JSObject().apply {
+                put("jpegBase64", jpeg)
+                put("capturedAt", System.currentTimeMillis())
+            }
+            try { channel.send(out) } catch (_: Exception) { framePending = false }
         }
-        frameChannel?.send(out)
     }
 
     @Command
