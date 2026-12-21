@@ -3,7 +3,7 @@ import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
-import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hydratePhoneSecrets, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, phoneScreenShareActive, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
+import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hydratePhoneSecrets, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, phoneScreenShareActive, phoneWorkspaceStatus, pickPhoneWorkspace, setPhoneWorkspaceWriteEnabled, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { formatEccReferences, loadRelevantEcc } from '../lib/ecc';
 import { isBargeIn, isPastEcho } from '../lib/echo';
@@ -173,7 +173,7 @@ function systemPrompt(s: Settings, brief = false): string {
     'and if asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
     'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
     `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
-    (onPhone() ? 'You may use the Android phone tools when the user asks you to operate this phone. Inspect the latest shared screen before acting. If Accessibility is disabled, ask the user to enable Ultron phone control. If screen sharing is not active, ask the user to start it. Never send messages, make purchases, delete data, install apps, or change account/security settings without asking for explicit confirmation first. ' : '') +
+    (onPhone() ? 'You may use the Android phone tools when the user asks you to operate this phone. Inspect the latest shared screen before acting. If Accessibility is disabled, ask the user to enable Ultron phone control. If screen sharing is not active, ask the user to start it. Use workspace tools only inside the folder the user selected. Workspace files are read-only unless the user enables writes in the HUD; never overwrite or create files without the user's explicit request. Never send messages, make purchases, delete data, install apps, or change account/security settings without asking for explicit confirmation first. ' : '') +
     (s.callMe ? `Address the user as "${s.callMe}" occasionally. ` : '') +
     `The current time is ${new Date().toLocaleString()}.`
   );
@@ -295,6 +295,9 @@ export function UltronPage() {
   const [vision, setVision] = useState(false);
   const [screenSharing, setScreenSharing] = useState(false);
   const [accessibilityEnabled, setAccessibilityEnabled] = useState(false);
+  const [workspaceSelected, setWorkspaceSelected] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState('');
+  const [workspaceWriteEnabled, setWorkspaceWriteEnabledState] = useState(false);
   const screenSharingRef = useRef(false);
   const screenFrameRef = useRef<string | null>(null);
   const screenStartAtRef = useRef(0);
@@ -327,9 +330,12 @@ export function UltronPage() {
     if (!onPhone()) return;
     let active = true;
     const refresh = () => {
-      void Promise.all([phoneAccessibilityEnabled(), phoneScreenShareActive()]).then(([enabled, sharing]) => {
+      void Promise.all([phoneAccessibilityEnabled(), phoneScreenShareActive(), phoneWorkspaceStatus()]).then(([enabled, sharing, workspace]) => {
         if (!active) return;
         setAccessibilityEnabled(enabled);
+        setWorkspaceSelected(workspace.selected);
+        setWorkspaceName(workspace.name);
+        setWorkspaceWriteEnabledState(workspace.writeEnabled);
         if (sharing) {
           screenSharingRef.current = true;
           setScreenSharing(true);
@@ -591,6 +597,36 @@ export function UltronPage() {
   }, []);
 
   const say = useCallback((line: Line) => setLog((l) => [...l.slice(-60), line]), []);
+
+  const chooseWorkspace = useCallback(async () => {
+    try {
+      await pickPhoneWorkspace();
+      const status = await phoneWorkspaceStatus();
+      setWorkspaceSelected(status.selected);
+      setWorkspaceName(status.name);
+      setWorkspaceWriteEnabledState(status.writeEnabled);
+      if (status.selected) say({ role: 'system', text: 'Workspace folder selected: ' + status.name + '. Files are read-only until you explicitly enable writes.' });
+    } catch (e) {
+      say({ role: 'system', text: 'Workspace folder was not selected: ' + (e as Error).message });
+    }
+  }, [say]);
+
+  const toggleWorkspaceWrites = useCallback(async () => {
+    if (!workspaceSelected) {
+      say({ role: 'system', text: 'Choose a workspace folder first.' });
+      return;
+    }
+    const next = !workspaceWriteEnabled;
+    if (next && !window.confirm('Allow Ultron to create or update text/code files in the selected folder for this session?')) return;
+    try {
+      const status = await setPhoneWorkspaceWriteEnabled(next);
+      setWorkspaceWriteEnabledState(status.writeEnabled);
+      say({ role: 'system', text: status.writeEnabled ? 'Workspace writes enabled for this session.' : 'Workspace writes disabled.' });
+    } catch (e) {
+      say({ role: 'system', text: 'Could not change workspace write permission: ' + (e as Error).message });
+    }
+  }, [say, workspaceSelected, workspaceWriteEnabled]);
+
 
   const showAccessibilitySettings = useCallback(async () => {
     try {
@@ -1653,6 +1689,11 @@ export function UltronPage() {
           onScreenShare={() => void togglePhoneScreenShare()}
           accessibilityEnabled={accessibilityEnabled}
           onAccessibilitySettings={() => void showAccessibilitySettings()}
+          workspaceSelected={workspaceSelected}
+          workspaceName={workspaceName}
+          workspaceWriteEnabled={workspaceWriteEnabled}
+          onWorkspacePick={() => void chooseWorkspace()}
+          onWorkspaceWriteToggle={() => void toggleWorkspaceWrites()}
           draft={draft}
           sheet={sheet}
           onSheet={setSheet}
