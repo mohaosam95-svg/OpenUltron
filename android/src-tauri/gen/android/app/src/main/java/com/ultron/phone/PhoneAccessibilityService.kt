@@ -97,7 +97,7 @@ class PhoneAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return false
         val node = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         return try {
-            if (node == null) false else {
+            if (node == null || node.isPassword) false else {
                 val args = Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value.take(8000))
                 }
