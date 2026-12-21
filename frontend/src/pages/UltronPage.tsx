@@ -1679,7 +1679,6 @@ export function UltronPage() {
         <PhoneHud
           phase={phase}
           linked={link === 'synced'}
-          local={false}
           log={log}
           heard={heardLive}
           callMe={settings.callMe}
