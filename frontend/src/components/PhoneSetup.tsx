@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, KeyRound, Monitor, Smartphone, X } from 'lucide-react';
-import { cloudNames, FREE, gemmaDelete, gemmaGet, gemmaState, keyOwner, openKeyPage, pasteKey, pcKeys, tryKey, type GemmaState, type Paid, type Provider } from '../lib/brain';
+import { ArrowLeft, Check, KeyRound, Monitor, X } from 'lucide-react';
+import { cloudNames, FREE, keyOwner, openKeyPage, pasteKey, pcKeys, tryKey, type Paid, type Provider } from '../lib/brain';
 import type { PhoneLink } from '../lib/phone';
 
-export type SetupStep = 'start' | 'key' | 'gemma';
+export type SetupStep = 'start' | 'key';
 const NAMES: Record<Provider, string> = { openrouter: 'OpenRouter', nvidia: 'NVIDIA', google: 'Google', claude: 'Claude', openai: 'OpenAI' };
 const BRAINS: (Provider | 'other')[] = ['openrouter', 'nvidia', 'google', 'claude', 'openai', 'other'];
 const SIGN_IN: Record<Provider, string> = {
@@ -18,15 +18,8 @@ const MAKE: Record<Provider, string> = { openrouter: 'Create Key', nvidia: 'Gene
 /** First run on the phone, and "Set up Ultron's brain" in Settings: three ways, none needs the others. */
 export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: SetupStep) => void; onSave: (l: PhoneLink) => void; onScan: () => void; onClose: () => void }) {
   const { link, step, onStep: setStep } = p;
-  const [gemma, setGemma] = useState<GemmaState | null>(null);
-  useEffect(() => {
-    const look = () => void gemmaState().then(setGemma);
-    look();
-    const id = setInterval(look, 1000);
-    return () => clearInterval(id);
-  }, []);
   const clouds = cloudNames(link);
-  const ready = clouds.length > 0 || gemma?.state === 'ready';
+  const ready = clouds.length > 0;
   return (
     <div className="pu" role="dialog" aria-modal="true" aria-label="Set up Ultron">
       <header>
@@ -45,15 +38,10 @@ export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: Se
             {clouds.length ? <Check size={26} aria-hidden /> : <KeyRound size={26} aria-hidden />}
             <span><b>AI key</b><small>{clouds.length ? `Ready: ${clouds.join(', ')}` : 'Free from OpenRouter, NVIDIA or Google. Or your own Claude or OpenAI.'}</small></span>
           </button>
-          <button className="pu-way" onClick={() => setStep('gemma')}>
-            {gemma?.state === 'ready' ? <Check size={26} aria-hidden /> : <Smartphone size={26} aria-hidden />}
-            <span><b>On this phone</b><small>{gemma?.state === 'ready' ? 'Ready: Google Gemma' : 'Google Gemma. No key, private, works offline. 2.5 GB.'}</small></span>
-          </button>
           <button className={ready ? 'jv-reset jv-go' : 'jv-reset'} onClick={p.onClose}>{ready ? 'Done' : 'Later'}</button>
         </>
       )}
       {step === 'key' && <KeyStep link={link} onSave={p.onSave} />}
-      {step === 'gemma' && <GemmaStep link={link} gemma={gemma} onSave={p.onSave} onDone={() => setStep('start')} />}
       <style>{CSS}</style>
     </div>
   );
@@ -140,47 +128,6 @@ function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLink) => 
           </section>
         );
       })}
-    </>
-  );
-}
-
-function GemmaStep({ link, gemma, onSave, onDone }: { link: PhoneLink; gemma: GemmaState | null; onSave: (l: PhoneLink) => void; onDone: () => void }) {
-  const [note, setNote] = useState('');
-  const s = gemma?.state ?? 'none';
-  const pct = Math.min(100, Math.round((gemma?.done ?? 0) * 100));
-  const get = () => (setNote(''), void gemmaGet().catch((e) => setNote(String(e))));
-  return (
-    <>
-      <h2>Gemma on this phone</h2>
-      <p>Google’s free AI runs inside your phone. It answers and sees pictures without internet, and nothing you say leaves the phone. Cloud keys are smarter and easier on the battery.</p>
-      {gemma?.lowMemory && s !== 'ready' && <p className="pu-warn">This phone has less than 6 GB of memory, so Gemma may be very slow or close by itself. A free key works better here.</p>}
-      {(s === 'none' || s === 'failed') && (
-        <>
-          {s === 'failed' && !note && <p role="status">The download didn’t finish. Try again.</p>}
-          <button className="jv-reset jv-go" onClick={get}>Download (2.5 GB, on Wi‑Fi)</button>
-        </>
-      )}
-      {(s === 'loading' || s === 'waiting' || s === 'checking') && (
-        <>
-          <progress max={100} value={s === 'checking' ? 100 : pct} aria-label="Gemma download" />
-          <p role="status">
-            {s === 'checking' ? 'Checking the download…' : s === 'waiting' ? `Waiting for Wi‑Fi (${pct}%)` : `${pct}%. You can leave Ultron, it goes on.`}
-          </p>
-        </>
-      )}
-      {s === 'ready' && (
-        <>
-          <label className="pu-check">
-            <input type="checkbox" checked={link.gemmaFirst} onChange={(e) => onSave({ ...link, gemmaFirst: e.target.checked })} />
-            <span><b>Always use Gemma first</b><small>Off: Gemma steps in when there is no internet or no key.</small></span>
-          </label>
-          <button className="jv-reset jv-go" onClick={onDone}>Done</button>
-        </>
-      )}
-      {s !== 'none' && s !== 'checking' && (
-        <button className="jv-reset" onClick={() => void gemmaDelete()}>{s === 'ready' ? 'Remove it (frees 2.5 GB)' : 'Cancel'}</button>
-      )}
-      <p role="alert">{note}</p>
     </>
   );
 }
