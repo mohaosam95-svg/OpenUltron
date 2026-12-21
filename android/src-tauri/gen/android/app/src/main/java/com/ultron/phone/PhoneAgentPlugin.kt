@@ -262,6 +262,13 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
         return generator.generateKey()
     }
 
+    override fun onDestroy() {
+        ScreenCaptureService.listeners.remove(frameListener)
+        frameChannel = null
+        activity.stopService(Intent(activity, ScreenCaptureService::class.java))
+        super.onDestroy()
+    }
+
     private companion object {
         const val SECRET_ALIAS = "com.ultron.phone.secret-key.v1"
         const val SECRET_PREFS = "ultron_encrypted_secrets"
