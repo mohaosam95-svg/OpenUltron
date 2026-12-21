@@ -69,7 +69,7 @@ class WorkspaceToggleArgs { var enabled: Boolean = false }
 
 @TauriPlugin
 class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
-    private var frameChannel: Channel? = null
+    @Volatile private var frameChannel: Channel? = null
     @Volatile private var workspaceWriteEnabled = false
     private val frameListener: (String) -> Unit = { jpeg ->
         val out = JSObject().apply {
