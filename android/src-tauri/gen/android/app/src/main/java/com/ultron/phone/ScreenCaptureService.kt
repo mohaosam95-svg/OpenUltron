@@ -102,7 +102,8 @@ class ScreenCaptureService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Ultron screen sharing", NotificationManager.IMPORTANCE_LOW))
         }
-        val notification = Notification.Builder(this, if (Build.VERSION.SDK_INT >= 26) CHANNEL else "")
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+        val notification = builder
             .setContentTitle("Ultron is sharing your screen")
             .setContentText("Tap Stop in Ultron to end screen sharing.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
@@ -142,7 +143,9 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         runCatching { display?.release() }; display = null
         runCatching { reader?.setOnImageAvailableListener(null, null); reader?.close() }; reader = null
-        runCatching { projection?.stop() }; projection = null
+        val activeProjection = projection
+        projection = null
+        runCatching { activeProjection?.stop() }
         runCatching { worker?.quitSafely() }; worker = null; handler = null
         latestFrame = null
         listeners.clear()
