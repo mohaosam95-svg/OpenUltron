@@ -1,0 +1,165 @@
+package com.ultron.phone
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.util.Base64
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * User-consented screen capture. Android owns the consent dialog and the persistent
+ * notification; stopping the service releases projection, display and image buffers.
+ */
+class ScreenCaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var reader: ImageReader? = null
+    private var display: VirtualDisplay? = null
+    private var worker: HandlerThread? = null
+    private var handler: Handler? = null
+    private var lastSentAt = 0L
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopCapture()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT, 0) ?: 0
+        val resultData = if (Build.VERSION.SDK_INT >= 33)
+            intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+        else @Suppress("DEPRECATION") (intent?.getParcelableExtra(EXTRA_DATA))
+        if (resultCode != android.app.Activity.RESULT_OK || resultData == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        createNotification()
+        try {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projection = manager.getMediaProjection(resultCode, resultData)
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+            val scale = min(1f, 1280f / max(metrics.widthPixels, metrics.heightPixels))
+            val width = max(1, (metrics.widthPixels * scale).toInt())
+            val height = max(1, (metrics.heightPixels * scale).toInt())
+            worker = HandlerThread("ultron-screen-capture").also { it.start() }
+            handler = Handler(worker!!.looper)
+            reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+            reader!!.setOnImageAvailableListener({ source ->
+                val now = System.currentTimeMillis()
+                if (now - lastSentAt < 240L) {
+                    source.acquireLatestImage()?.close()
+                    return@setOnImageAvailableListener
+                }
+                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                lastSentAt = now
+                try { publish(image) } finally { image.close() }
+            }, handler)
+            projection!!.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() { stopCapture(); stopSelf() }
+            }, handler)
+            display = projection!!.createVirtualDisplay(
+                "UltronScreen", width, height, metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler
+            )
+            return START_NOT_STICKY
+        } catch (_: SecurityException) {
+            stopCapture()
+            stopSelf()
+            return START_NOT_STICKY
+        } catch (_: Exception) {
+            stopCapture()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+    }
+
+    private fun createNotification() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Ultron screen sharing", NotificationManager.IMPORTANCE_LOW))
+        }
+        val notification = Notification.Builder(this, if (Build.VERSION.SDK_INT >= 26) CHANNEL else "")
+            .setContentTitle("Ultron is sharing your screen")
+            .setContentText("Tap Stop in Ultron to end screen sharing.")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        else startForeground(NOTIFICATION_ID, notification)
+    }
+
+    private fun publish(image: Image) {
+        val plane = image.planes.firstOrNull() ?: return
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val rowPadding = rowStride - pixelStride * image.width
+        val paddedWidth = image.width + rowPadding / pixelStride
+        val full = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+        plane.buffer.rewind()
+        full.copyPixelsFromBuffer(plane.buffer)
+        val frame = if (paddedWidth == image.width) full else Bitmap.createBitmap(full, 0, 0, image.width, image.height).also { full.recycle() }
+        try {
+            var quality = 68
+            var bytes: ByteArray
+            do {
+                val out = ByteArrayOutputStream()
+                frame.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                bytes = out.toByteArray()
+                quality -= 8
+            } while (bytes.size > MAX_JPEG_BYTES && quality >= 36)
+            if (bytes.size <= MAX_JPEG_BYTES) {
+                val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                latestFrame = encoded
+                listeners.forEach { listener -> runCatching { listener(encoded) } }
+            }
+        } finally { frame.recycle() }
+    }
+
+    private fun stopCapture() {
+        runCatching { display?.release() }; display = null
+        runCatching { reader?.setOnImageAvailableListener(null, null); reader?.close() }; reader = null
+        runCatching { projection?.stop() }; projection = null
+        runCatching { worker?.quitSafely() }; worker = null; handler = null
+        latestFrame = null
+        listeners.clear()
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+    }
+
+    override fun onDestroy() { stopCapture(); super.onDestroy() }
+
+    companion object {
+        const val ACTION_STOP = "com.ultron.phone.STOP_SCREEN"
+        const val EXTRA_RESULT = "projection_result"
+        const val EXTRA_DATA = "projection_data"
+        const val CHANNEL = "ultron_screen_share"
+        const val NOTIFICATION_ID = 7321
+        const val MAX_JPEG_BYTES = 300_000
+        @Volatile var latestFrame: String? = null
+            private set
+        val listeners = CopyOnWriteArraySet<(String) -> Unit>()
+    }
+}
