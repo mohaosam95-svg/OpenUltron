@@ -68,6 +68,9 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
+      - name: Install pinned npm version
+        run: npm install --global npm@11.19.0
+
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
