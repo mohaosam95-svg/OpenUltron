@@ -176,7 +176,7 @@ class ScreenCaptureService : Service() {
 
     private fun maskSensitiveRegions(bitmap: Bitmap) {
         val accessibility = PhoneAccessibilityService.instance
-        if (accessibility == null || sourceScreenWidth <= 0 || sourceScreenHeight <= 0) {
+        if (accessibility == null || !accessibility.canMaskSensitiveFields() || sourceScreenWidth <= 0 || sourceScreenHeight <= 0) {
             // If the user disables Accessibility during sharing, fail closed: send no screen pixels.
             bitmap.eraseColor(Color.BLACK)
             return
