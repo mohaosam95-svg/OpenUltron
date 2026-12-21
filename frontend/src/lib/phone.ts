@@ -254,10 +254,15 @@ export async function startPhoneScreenShare(onFrame?: (imageDataUrl: string, cap
   if (!onPhone()) throw new Error('Screen sharing is available in the Android app only.');
   const channel = new Channel<PhoneScreenFrame>();
   channel.onmessage = (frame) => {
-    if (!frame.jpegBase64) return;
-    const image = `data:image/jpeg;base64,${frame.jpegBase64}`;
-    latestPhoneScreenFrame = image;
-    onFrame?.(image, frame.capturedAt);
+    try {
+      if (!frame.jpegBase64) return;
+      const image = `data:image/jpeg;base64,${frame.jpegBase64}`;
+      latestPhoneScreenFrame = image;
+      onFrame?.(image, frame.capturedAt);
+    } finally {
+      // One in-flight frame only: Android drops newer frames until this ACK arrives.
+      void invoke('plugin:ultronphone|screenFrameAck').catch(() => undefined);
+    }
   };
   await invoke('plugin:ultronphone|screenStart', { onFrame: channel });
 }
