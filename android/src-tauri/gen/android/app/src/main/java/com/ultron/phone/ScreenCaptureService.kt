@@ -67,6 +67,8 @@ class ScreenCaptureService : Service() {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+            sourceScreenWidth = metrics.widthPixels
+            sourceScreenHeight = metrics.heightPixels
             val scale = min(1f, 1280f / max(metrics.widthPixels, metrics.heightPixels))
             val width = max(1, (metrics.widthPixels * scale).toInt())
             val height = max(1, (metrics.heightPixels * scale).toInt())
@@ -81,7 +83,7 @@ class ScreenCaptureService : Service() {
                 }
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 lastSentAt = now
-                try { publish(image) } finally { image.close() }
+                try { runCatching { publish(image) } } finally { image.close() }
             }, handler)
             projection!!.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() { stopCapture(); stopSelf() }
@@ -195,7 +197,7 @@ class ScreenCaptureService : Service() {
         latestFrame = null
         isActive = false
         listeners.clear()
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+        if (Build.VERSION.SDK_INT >= 24) runCatching { stopForeground(STOP_FOREGROUND_REMOVE) } else runCatching { @Suppress("DEPRECATION") stopForeground(true) }
     }
 
     override fun onDestroy() { stopCapture(); super.onDestroy() }
