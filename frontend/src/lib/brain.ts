@@ -320,9 +320,19 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
   for (let turn = 0; turn < 8; turn++) {
     signal.throwIfAborted();
     let calls: PhoneToolCall[] = [];
-    for await (const event of phoneResponseEvents(route, { messages: thread }, signal)) {
-      if (event.type === 'text') yield event.text;
-      else calls = event.calls;
+    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
+    try {
+      for await (const event of phoneResponseEvents(route, { messages: thread }, requestSignal)) {
+        if (event.type === 'text') yield event.text;
+        else calls = event.calls;
+      }
+    } catch (error) {
+      if (signal.aborted) throw error;
+      if (totalCalls > 0) {
+        yield 'I completed the phone action already reported, but the cloud connection failed before I could finish. Check the current screen and tell me whether to continue.';
+        return;
+      }
+      throw error;
     }
     if (!calls.length) return;
     thread.push({
