@@ -28,7 +28,6 @@ export type PhoneLink = {
   openai: string;
   paid: Paid | ''; // the one paid AI you switched on, if any
   off: Provider[]; // free ones you switched off
-  gemmaFirst: boolean;
 };
 
 const LINK = 'ultron.phone';
@@ -47,7 +46,6 @@ const DEFAULTS: PhoneLink = {
   openai: '',
   paid: '',
   off: [],
-  gemmaFirst: false,
 };
 
 export const onPhone = (): boolean => isTauri() && /Android/i.test(navigator.userAgent);
