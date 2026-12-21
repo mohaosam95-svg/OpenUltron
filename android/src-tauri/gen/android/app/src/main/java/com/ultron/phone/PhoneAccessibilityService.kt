@@ -21,7 +21,8 @@ class PhoneAccessibilityService : AccessibilityService() {
     private var lastSensitiveRefreshAt = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        refreshSensitiveBounds()
+        val force = event?.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED || event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        refreshSensitiveBounds(force)
     }
 
     override fun onInterrupt() {
@@ -31,7 +32,7 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
-        refreshSensitiveBounds()
+        refreshSensitiveBounds(force = true)
     }
 
     override fun onDestroy() {
@@ -42,9 +43,9 @@ class PhoneAccessibilityService : AccessibilityService() {
     }
 
     /** Cache password-field bounds on the Accessibility callback thread. */
-    private fun refreshSensitiveBounds() {
+    private fun refreshSensitiveBounds(force: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastSensitiveRefreshAt < 100L) return
+        if (!force && now - lastSensitiveRefreshAt < 100L) return
         lastSensitiveRefreshAt = now
         val root = rootInActiveWindow ?: run {
             privacyReady = false
