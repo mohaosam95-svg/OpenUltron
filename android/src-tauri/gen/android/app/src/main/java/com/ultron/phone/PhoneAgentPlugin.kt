@@ -350,7 +350,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     fun workspaceWrite(invoke: Invoke) {
         if (!workspaceWriteEnabled) return invoke.reject("Workspace writes are disabled. Enable them from the folder control in Ultron first.")
         val args = invoke.parseArgs(WorkspaceWriteArgs::class.java)
-        if (args.path.length > 1024) return invoke.reject("File path is invalid")
+        if (args.path.length > 1024 || args.content.length > MAX_WORKSPACE_FILE) return invoke.reject("File is too large or path is invalid")
         val fileBytes = args.content.toByteArray(Charsets.UTF_8)
         if (fileBytes.size > MAX_WORKSPACE_FILE) return invoke.reject("File is too large")
         val parts = workspaceParts(args.path) ?: return invoke.reject("Workspace path is invalid")
