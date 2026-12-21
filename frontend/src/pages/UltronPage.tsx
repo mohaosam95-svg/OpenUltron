@@ -1005,7 +1005,7 @@ export function UltronPage() {
         ? phoneRoutes(loadLink(), pcKeys(), messages, image, { temperature: body.temperature, max_tokens: body.max_tokens })
         : [];
       if (runId !== runIdRef.current) return;
-      if (!isSynced() && !alone.length) {
+      if (onPhone() && !alone.length) {
         historyRef.current.pop();
         say({ role: 'system', text: 'I need a brain first: link your PC or add a cloud AI key.' });
         setSetup('start');
