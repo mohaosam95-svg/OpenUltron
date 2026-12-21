@@ -126,8 +126,10 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
         val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
-        val ok = service.gesture(listOf(a.x to a.y), if (long) a.durationMs else 70)
-        if (ok) invoke.resolve() else invoke.reject("Android did not complete the gesture")
+        val accepted = service.gesture(listOf(a.x to a.y), if (long) a.durationMs else 70) { ok ->
+            if (ok) invoke.resolve() else invoke.reject("Android did not complete the gesture")
+        }
+        if (!accepted) invoke.reject("Android rejected the gesture")
     }
 
     @Command
@@ -135,8 +137,10 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
         val a = invoke.parseArgs(GestureArgs::class.java)
         if (!valid(a.x, a.y) || !valid(a.x2, a.y2)) return invoke.reject("Invalid screen coordinates")
         val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
-        val ok = service.gesture(listOf(a.x to a.y, a.x2 to a.y2), a.durationMs)
-        if (ok) invoke.resolve() else invoke.reject("Android did not complete the swipe")
+        val accepted = service.gesture(listOf(a.x to a.y, a.x2 to a.y2), a.durationMs) { ok ->
+            if (ok) invoke.resolve() else invoke.reject("Android did not complete the swipe")
+        }
+        if (!accepted) invoke.reject("Android rejected the swipe")
     }
 
     @Command
