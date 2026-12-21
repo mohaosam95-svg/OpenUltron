@@ -10,7 +10,7 @@
  * On the PC (browser HUD or desktop app) none of this applies: hub() is '' and
  * every call stays same-origin, exactly as before.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { authHeaders, isTauri } from './api';
 import { copyPcKeys, type Paid, type Provider } from './brain';
 
@@ -177,6 +177,65 @@ export async function readQr(v: HTMLVideoElement): Promise<string> {
   const r = await invoke<{ text?: string }>('plugin:ultronvoice|qr', { gray: btoa(gray), width: n });
   return r?.text ?? '';
 }
+
+
+/** Android display frames are sent only during a user-started MediaProjection session. */
+export type PhoneScreenFrame = { jpegBase64: string; capturedAt: number };
+let latestPhoneScreenFrame: string | null = null;
+export const getLatestPhoneScreenFrame = (): string | null => latestPhoneScreenFrame;
+
+export async function startPhoneScreenShare(onFrame?: (imageDataUrl: string, capturedAt: number) => void): Promise<void> {
+  if (!onPhone()) throw new Error('Screen sharing is available in the Android app only.');
+  const channel = new Channel<PhoneScreenFrame>();
+  channel.onmessage = (frame) => {
+    if (!frame.jpegBase64) return;
+    const image = `data:image/jpeg;base64,${frame.jpegBase64}`;
+    latestPhoneScreenFrame = image;
+    onFrame?.(image, frame.capturedAt);
+  };
+  await invoke('plugin:ultronphone|screenStart', { onFrame: channel });
+}
+
+export async function stopPhoneScreenShare(): Promise<void> {
+  if (!onPhone()) return;
+  await invoke('plugin:ultronphone|screenStop');
+  latestPhoneScreenFrame = null;
+}
+
+export async function phoneScreenSnapshot(): Promise<string | null> {
+  if (!onPhone()) return null;
+  const frame = await invoke<PhoneScreenFrame>('plugin:ultronphone|screenSnapshot');
+  if (!frame.jpegBase64) return null;
+  latestPhoneScreenFrame = `data:image/jpeg;base64,${frame.jpegBase64}`;
+  return latestPhoneScreenFrame;
+}
+
+export async function phoneAccessibilityEnabled(): Promise<boolean> {
+  if (!onPhone()) return false;
+  const status = await invoke<{ enabled: boolean }>('plugin:ultronphone|accessibilityStatus');
+  return status.enabled;
+}
+
+export async function openPhoneAccessibilitySettings(): Promise<void> {
+  await invoke('plugin:ultronphone|accessibilitySettings');
+}
+
+/** Coordinates are normalized to the current display (0..1), not raw pixels. */
+export const phoneTap = (x: number, y: number): Promise<void> =>
+  invoke('plugin:ultronphone|phoneTap', { x, y });
+export const phoneLongPress = (x: number, y: number, durationMs = 700): Promise<void> =>
+  invoke('plugin:ultronphone|phoneLongPress', { x, y, durationMs });
+export const phoneSwipe = (x: number, y: number, x2: number, y2: number, durationMs = 450): Promise<void> =>
+  invoke('plugin:ultronphone|phoneSwipe', { x, y, x2, y2, durationMs });
+export const phoneScroll = (direction: 'up' | 'down'): Promise<void> =>
+  invoke('plugin:ultronphone|phoneScroll', { direction });
+export const phoneSetText = (text: string): Promise<void> =>
+  invoke('plugin:ultronphone|phoneSetText', { text });
+export const phoneBack = (): Promise<void> => invoke('plugin:ultronphone|phoneBack');
+export const phoneOpenApp = (packageName: string): Promise<void> =>
+  invoke('plugin:ultronphone|phoneOpenApp', { packageName });
+export const phoneOpenUrl = (url: string): Promise<void> =>
+  invoke('plugin:ultronphone|phoneOpenUrl', { url });
 
 // ------------------------------------------------------------------- cameras
 export type Cam = 'back' | 'front' | 'both';
