@@ -41,11 +41,17 @@ class PhoneAccessibilityService : AccessibilityService() {
     }
 
     fun setFocusedText(value: String): Boolean {
-        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val root = rootInActiveWindow ?: return false
+        val node = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         return try {
-            val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value.take(8000)) }
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        } finally { node.recycle() }
+            if (node == null) false else {
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value.take(8000)) }
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            }
+        } finally {
+            node?.recycle()
+            root.recycle()
+        }
     }
 
     fun scroll(direction: String): Boolean {
@@ -81,7 +87,7 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     fun openUrl(raw: String): Boolean {
         val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return false
-        if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return false
+        if (raw.length > 2048 || uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) return false
         startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true
     }
