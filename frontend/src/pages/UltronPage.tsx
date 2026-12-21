@@ -338,6 +338,7 @@ export function UltronPage() {
         setWorkspaceWriteEnabledState(workspace.writeEnabled);
         if (sharing && !enabled) {
           screenSharingRef.current = false;
+          screenFrameRef.current = null;
           screenStartAtRef.current = 0;
           setScreenSharing(false);
           void stopPhoneScreenShare().catch(() => undefined);
