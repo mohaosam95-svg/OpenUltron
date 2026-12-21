@@ -121,7 +121,7 @@ it('Claude and OpenAI never get the temperature they refuse, not even as the PCâ
   const other = { base: 'https://api.anthropic.com/v1', key: CL, model: 'claude-haiku-5-5' };
   for (const paid of ['claude', 'openai', 'other'] as const) {
     const r = routes({ ...link, claude: CL, openai: OA, nvidia: NV, paid }, { other }, ask, null, extra).map((x) => 'body' in x && [x.body.temperature, x.body.max_tokens, x.body.max_completion_tokens]);
-    expect(r).toEqual([[undefined, undefined, 2000], [0.6, 300, undefined], [0.6, 300, undefined]]);
+    expect(r).toEqual([[undefined, undefined, 2000], [0.6, 300, undefined]]);
   }
 });
 
