@@ -16,7 +16,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { PhoneHud, useBack, type Sheet } from '../components/PhoneHud';
 import { LinkQr, PhoneLinkSettings, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
-import { answer, cloudNames, forgetPcKeys, gemmaState, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
+import { answer, cloudNames, forgetPcKeys, pcKeys, routes as phoneRoutes, why } from '../lib/brain';
 import { PhoneVision } from '../components/PhoneVision';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -272,7 +272,6 @@ export function UltronPage() {
   const [setup, setSetup] = useState<SetupStep | null>(() =>
     onPhone() && !localStorage.getItem('ultron.setup') && !loadLink().address && !cloudNames(loadLink()).length ? 'start' : null,
   );
-  const [local, setLocal] = useState(false); // Gemma, on this phone, is answering
   const closeSetup = () => (localStorage.setItem('ultron.setup', '1'), setSetup(null));
   // A thank-you note each time Ultron starts (a new window); one click closes it.
   const [support, setSupport] = useState(() => !onPhone() && !sessionStorage.getItem('ultron.support'));
@@ -965,11 +964,11 @@ export function UltronPage() {
 
       const alone = isSynced()
         ? []
-        : phoneRoutes(loadLink(), pcKeys(), messages, image, (await gemmaState()).state === 'ready', { temperature: body.temperature, max_tokens: body.max_tokens });
+        : phoneRoutes(loadLink(), pcKeys(), messages, image, false, { temperature: body.temperature, max_tokens: body.max_tokens });
       if (runId !== runIdRef.current) return;
       if (!isSynced() && !alone.length) {
         historyRef.current.pop();
-        say({ role: 'system', text: 'I need a brain first: link your PC, add a free AI key, or use Gemma on this phone.' });
+        say({ role: 'system', text: 'I need a brain first: link your PC or add a cloud AI key.' });
         setSetup('start');
         abortRef.current = null;
         return resume();
@@ -1055,11 +1054,8 @@ export function UltronPage() {
       // Phone without the PC: each of its brains in turn, until one answers.
       const reasons: string[] = [];
       for (const route of alone) {
-        setLocal(route.name === 'Gemma');
         try {
-          // Gemma gets the short rules and no worked example: every word costs it time.
-          const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) }, ...historyRef.current.slice(-HISTORY_LIMIT)] : messages;
-          for await (const delta of answer(route, asked, image, abort.signal)) {
+          for await (const delta of answer(route, messages, image, abort.signal)) {
             if (runId !== runIdRef.current) return;
             feed(delta);
           }
@@ -1315,14 +1311,6 @@ export function UltronPage() {
     saveLink(l);
     void relink();
   };
-  // Gemma takes a while to load: start that now if it is the one that will answer.
-  useEffect(() => {
-    if (link !== 'standalone' || setup) return;
-    const warm = () => void warmGemma(loadLink());
-    warm();
-    window.addEventListener('offline', warm);
-    return () => window.removeEventListener('offline', warm);
-  }, [link, setup]);
   useBack(onPhone() && (vision || !!sheet || showSettings || scan || !!setup), () =>
     scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? setShowSettings(false) : sheet ? setSheet(null) : setVision(false),
   );
@@ -1599,7 +1587,7 @@ export function UltronPage() {
         <PhoneHud
           phase={phase}
           linked={link === 'synced'}
-          local={local}
+          local={false}
           log={log}
           heard={heardLive}
           callMe={settings.callMe}
