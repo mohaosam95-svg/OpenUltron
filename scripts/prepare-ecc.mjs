@@ -11,15 +11,24 @@ const safeName = /^[a-z0-9][a-z0-9._-]*$/i;
 const entries = [];
 
 async function collectFlat(category, directory) {
-  let names;
-  try { names = await fs.readdir(directory, { withFileTypes: true }); }
-  catch (error) { if (error.code === 'ENOENT') return; throw error; }
-  for (const entry of names) {
-    if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md')) continue;
-    const name = entry.name.slice(0, -3);
-    if (!safeName.test(name)) continue;
-    await copyDocument(category, name, path.join(directory, entry.name));
+  async function walk(current, prefix = '') {
+    let names;
+    try { names = await fs.readdir(current, { withFileTypes: true }); }
+    catch (error) { if (error.code === 'ENOENT') return; throw error; }
+    for (const entry of names) {
+      if (entry.name.startsWith('.') || !safeName.test(entry.name.replace(/\.md$/i, ''))) continue;
+      const source = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        await walk(source, prefix ? prefix + '/' + entry.name : entry.name);
+        continue;
+      }
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md')) continue;
+      const base = entry.name.slice(0, -3);
+      const name = prefix ? prefix + '/' + base : base;
+      if (name.split('/').every((part) => safeName.test(part))) await copyDocument(category, name, source);
+    }
   }
+  await walk(directory);
 }
 
 async function collectSkills(category, directory) {
