@@ -3,7 +3,7 @@ import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
-import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
+import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { isBargeIn, isPastEcho } from '../lib/echo';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
@@ -292,6 +292,7 @@ export function UltronPage() {
   // Vision mode: the webcam fills the screen and each question carries one frame.
   const [vision, setVision] = useState(false);
   const [screenSharing, setScreenSharing] = useState(false);
+  const [accessibilityEnabled, setAccessibilityEnabled] = useState(false);
   const screenSharingRef = useRef(false);
   const screenFrameRef = useRef<string | null>(null);
   // Pilot mode: Ultron drives the PC; the server owns it, so this only mirrors and switches it.
@@ -318,6 +319,29 @@ export function UltronPage() {
   const visionRef = useRef(false);
   visionRef.current = vision;
   screenSharingRef.current = screenSharing;
+
+  useEffect(() => {
+    if (!onPhone()) return;
+    let active = true;
+    const refresh = () => {
+      void phoneAccessibilityEnabled().then((enabled) => {
+        if (active) setAccessibilityEnabled(enabled);
+      }).catch(() => {
+        if (active) setAccessibilityEnabled(false);
+      });
+    };
+    refresh();
+    const id = window.setInterval(refresh, 2500);
+    return () => { active = false; window.clearInterval(id); };
+  }, []);
+
+  const showAccessibilitySettings = useCallback(async () => {
+    try {
+      await openPhoneAccessibilitySettings();
+    } catch (e) {
+      say({ role: 'system', text: 'Could not open Android Accessibility settings: ' + (e as Error).message });
+    }
+  }, [say]);
   const [visionFloat, setVisionFloat] = useState<'none' | 'pip' | 'page' | 'app'>('none');
   const visionMini = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -1595,6 +1619,8 @@ export function UltronPage() {
           vision={vision}
           screenSharing={screenSharing}
           onScreenShare={() => void togglePhoneScreenShare()}
+          accessibilityEnabled={accessibilityEnabled}
+          onAccessibilitySettings={() => void showAccessibilitySettings()}
           draft={draft}
           sheet={sheet}
           onSheet={setSheet}
