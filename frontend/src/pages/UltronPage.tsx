@@ -659,7 +659,9 @@ export function UltronPage() {
       }
       return;
     }
-    if (!accessibilityEnabled) {
+    const accessibilityReady = await phoneAccessibilityEnabled();
+    setAccessibilityEnabled(accessibilityReady);
+    if (!accessibilityReady) {
       await showAccessibilitySettings();
       return;
     }
@@ -676,7 +678,7 @@ export function UltronPage() {
       setScreenSharing(false);
       say({ role: 'system', text: 'Screen sharing was not started: ' + (e as Error).message });
     }
-  }, [say, accessibilityEnabled, showAccessibilitySettings]);
+  }, [say, showAccessibilitySettings]);
 
   useEffect(() => () => {
     if (screenSharingRef.current) void stopPhoneScreenShare().catch(() => undefined);
