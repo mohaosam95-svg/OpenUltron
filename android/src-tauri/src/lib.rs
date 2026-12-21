@@ -15,7 +15,7 @@ fn voice<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-/// The phone's own brain: Gemma on the phone, and AI services a web page can't call.
+/// The phone's cloud-inference bridge for HTTPS providers a WebView cannot call directly.
 fn brain<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultronbrain")
         .setup(|_app, _api| {
