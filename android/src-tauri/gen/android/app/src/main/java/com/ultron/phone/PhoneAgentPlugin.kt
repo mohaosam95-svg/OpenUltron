@@ -3,6 +3,7 @@ package com.ultron.phone
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.media.projection.MediaProjectionManager
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
@@ -17,6 +18,9 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import androidx.documentfile.provider.DocumentFile
+import org.json.JSONArray
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -50,9 +54,22 @@ class UrlArgs { var url: String = "" }
 @InvokeArg
 class SecretArgs { var name: String = ""; var value: String = "" }
 
+@InvokeArg
+class WorkspacePathArgs { var path: String = "" }
+
+@InvokeArg
+class WorkspaceSearchArgs { var query: String = "" }
+
+@InvokeArg
+class WorkspaceWriteArgs { var path: String = ""; var content: String = "" }
+
+@InvokeArg
+class WorkspaceToggleArgs { var enabled: Boolean = false }
+
 @TauriPlugin
 class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     private var frameChannel: Channel? = null
+    @Volatile private var workspaceWriteEnabled = false
     private val frameListener: (String) -> Unit = { jpeg ->
         val out = JSObject().apply {
             put("jpegBase64", jpeg)
@@ -195,6 +212,198 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
 
+
+    @Command
+    fun workspacePick(invoke: Invoke) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(invoke, intent, "workspaceTreeResult")
+    }
+
+    @ActivityCallback
+    private fun workspaceTreeResult(invoke: Invoke, result: ActivityResult) {
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            invoke.reject("Workspace folder selection was cancelled")
+            return
+        }
+        try {
+            val flags = result.data?.flags ?: 0
+            activity.contentResolver.takePersistableUriPermission(
+                uri,
+                flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            )
+            activity.getSharedPreferences(WORKSPACE_PREFS, Context.MODE_PRIVATE).edit()
+                .putString(WORKSPACE_TREE, uri.toString()).apply()
+            workspaceWriteEnabled = false
+            invoke.resolve(JSObject().apply { put("selected", true) })
+        } catch (_: Exception) {
+            invoke.reject("Android could not retain access to that folder")
+        }
+    }
+
+    @Command
+    fun workspaceStatus(invoke: Invoke) {
+        val root = workspaceRoot()
+        invoke.resolve(JSObject().apply {
+            put("selected", root?.exists() == true)
+            put("name", root?.name ?: "")
+            put("writeEnabled", workspaceWriteEnabled)
+        })
+    }
+
+    @Command
+    fun workspaceSetWriteEnabled(invoke: Invoke) {
+        val args = invoke.parseArgs(WorkspaceToggleArgs::class.java)
+        if (args.enabled && workspaceRoot()?.canWrite() != true) return invoke.reject("Choose a writable workspace folder first")
+        workspaceWriteEnabled = args.enabled
+        invoke.resolve(JSObject().apply { put("writeEnabled", workspaceWriteEnabled) })
+    }
+
+    @Command
+    fun workspaceList(invoke: Invoke) {
+        val args = invoke.parseArgs(WorkspacePathArgs::class.java)
+        val directory = resolveWorkspace(args.path) ?: return invoke.reject("Workspace folder or path not found")
+        if (!directory.isDirectory) return invoke.reject("Workspace path is not a folder")
+        val results = JSONArray()
+        var count = 0
+        fun walk(folder: DocumentFile, prefix: String, depth: Int) {
+            if (depth > 4 || count >= 200) return
+            val children = runCatching { folder.listFiles() }.getOrDefault(emptyArray())
+            for (child in children) {
+                if (count >= 200) break
+                val name = child.name ?: continue
+                if (name.startsWith(".")) continue
+                val path = if (prefix.isEmpty()) name else prefix + "/" + name
+                results.put(JSONObject().put("path", path).put("name", name)
+                    .put("directory", child.isDirectory).put("size", child.length()).put("mimeType", child.type ?: ""))
+                count++
+                if (child.isDirectory) walk(child, path, depth + 1)
+            }
+        }
+        walk(directory, args.path.trim('/'), 0)
+        invoke.resolve(JSObject().apply { put("files", results); put("truncated", count >= 200) })
+    }
+
+    @Command
+    fun workspaceSearch(invoke: Invoke) {
+        val args = invoke.parseArgs(WorkspaceSearchArgs::class.java)
+        val query = args.query.trim().lowercase()
+        if (query.isEmpty() || query.length > 200) return invoke.reject("Search query is invalid")
+        val root = workspaceRoot() ?: return invoke.reject("Choose a workspace folder first")
+        val results = JSONArray()
+        var visited = 0
+        var totalBytes = 0L
+        fun walk(folder: DocumentFile, prefix: String, depth: Int) {
+            if (depth > 4 || visited >= 200 || results.length() >= 30 || totalBytes >= 3000000L) return
+            for (child in runCatching { folder.listFiles() }.getOrDefault(emptyArray())) {
+                if (visited >= 200 || results.length() >= 30 || totalBytes >= 3000000L) break
+                val name = child.name ?: continue
+                if (name.startsWith(".")) continue
+                val path = if (prefix.isEmpty()) name else prefix + "/" + name
+                if (child.isDirectory) {
+                    walk(child, path, depth + 1)
+                } else if (isWorkspaceTextFile(name) && child.length() in 1..262144L) {
+                    visited++
+                    val bytes = runCatching {
+                        activity.contentResolver.openInputStream(child.uri)?.use { it.readBytes() }
+                    }.getOrNull() ?: continue
+                    totalBytes += bytes.size
+                    val text = String(bytes, Charsets.UTF_8)
+                    val index = text.indexOf(query, ignoreCase = true)
+                    if (index >= 0) {
+                        val from = (index - 100).coerceAtLeast(0)
+                        val to = (index + query.length + 180).coerceAtMost(text.length)
+                        results.put(JSONObject().put("path", path).put("snippet", text.substring(from, to)))
+                    }
+                }
+            }
+        }
+        walk(root, "", 0)
+        invoke.resolve(JSObject().apply { put("matches", results); put("filesScanned", visited) })
+    }
+
+    @Command
+    fun workspaceRead(invoke: Invoke) {
+        val args = invoke.parseArgs(WorkspacePathArgs::class.java)
+        val file = resolveWorkspace(args.path) ?: return invoke.reject("Workspace file not found")
+        if (file.isDirectory || !isWorkspaceTextFile(file.name ?: "") || file.length() > MAX_WORKSPACE_FILE) {
+            return invoke.reject("Only supported text files up to 1 MB can be read")
+        }
+        try {
+            val bytes = activity.contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                ?: return invoke.reject("Android could not read this file")
+            if (bytes.size > MAX_WORKSPACE_FILE) return invoke.reject("File exceeds the 1 MB read limit")
+            invoke.resolve(JSObject().apply {
+                put("path", args.path)
+                put("text", String(bytes, Charsets.UTF_8))
+                put("bytes", bytes.size)
+            })
+        } catch (_: Exception) {
+            invoke.reject("Android could not read this file")
+        }
+    }
+
+    @Command
+    fun workspaceWrite(invoke: Invoke) {
+        if (!workspaceWriteEnabled) return invoke.reject("Workspace writes are disabled. Enable them from the folder control in Ultron first.")
+        val args = invoke.parseArgs(WorkspaceWriteArgs::class.java)
+        if (args.content.length > MAX_WORKSPACE_FILE || args.path.length > 1024) return invoke.reject("File is too large or path is invalid")
+        val parts = workspaceParts(args.path) ?: return invoke.reject("Workspace path is invalid")
+        if (parts.isEmpty()) return invoke.reject("A file name is required")
+        val fileName = parts.last()
+        if (!isWorkspaceTextFile(fileName)) return invoke.reject("Only supported text/code files can be written")
+        val parentPath = parts.dropLast(1).joinToString("/")
+        val parent = resolveWorkspace(parentPath) ?: return invoke.reject("Workspace parent folder not found")
+        if (!parent.isDirectory || !parent.canWrite()) return invoke.reject("Workspace parent folder is read-only")
+        try {
+            val existing = parent.findFile(fileName)
+            val target = when {
+                existing == null -> parent.createFile(mimeForWorkspaceFile(fileName), fileName)
+                existing.isDirectory -> null
+                existing.canWrite() -> existing
+                else -> null
+            } ?: return invoke.reject("Android could not create or update this file")
+            activity.contentResolver.openOutputStream(target.uri, "wt")?.use {
+                it.write(args.content.toByteArray(Charsets.UTF_8))
+                it.flush()
+            } ?: return invoke.reject("Android could not open this file for writing")
+            invoke.resolve(JSObject().apply { put("path", args.path); put("bytes", args.content.toByteArray(Charsets.UTF_8).size) })
+        } catch (_: Exception) {
+            invoke.reject("Android could not write this file")
+        }
+    }
+
+    private fun workspaceRoot(): DocumentFile? {
+        val raw = activity.getSharedPreferences(WORKSPACE_PREFS, Context.MODE_PRIVATE).getString(WORKSPACE_TREE, null) ?: return null
+        return runCatching { DocumentFile.fromTreeUri(activity, Uri.parse(raw)) }.getOrNull()
+    }
+
+    private fun workspaceParts(path: String): List<String>? {
+        if (path.length > 1024 || path.startsWith("/") || path.contains(92.toChar())) return null
+        if (path.isEmpty()) return emptyList()
+        val parts = path.split('/')
+        if (parts.any { it.isBlank() || it == "." || it == ".." || it.length > 255 }) return null
+        return parts
+    }
+
+    private fun resolveWorkspace(path: String): DocumentFile? {
+        var current = workspaceRoot() ?: return null
+        for (part in workspaceParts(path) ?: return null) {
+            current = current.findFile(part) ?: return null
+        }
+        return current
+    }
+
+    private fun isWorkspaceTextFile(name: String): Boolean {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        return extension in setOf("md", "txt", "json", "js", "jsx", "ts", "tsx", "kt", "java", "py", "html", "css", "xml", "yml", "yaml", "toml", "rs", "sh", "sql", "gradle", "properties", "c", "h", "cpp", "go", "swift", "rb", "php", "vue", "svelte")
+    }
+
+    private fun mimeForWorkspaceFile(name: String): String =
+        if (name.endsWith(".json", true)) "application/json" else "text/plain"
+
     @Command
     fun secureSet(invoke: Invoke) {
         val a = invoke.parseArgs(SecretArgs::class.java)
@@ -272,6 +481,9 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     private companion object {
         const val SECRET_ALIAS = "com.ultron.phone.secret-key.v1"
         const val SECRET_PREFS = "ultron_encrypted_secrets"
+        const val WORKSPACE_PREFS = "ultron_workspace"
+        const val WORKSPACE_TREE = "tree_uri"
+        const val MAX_WORKSPACE_FILE = 1_048_576
     }
 
     private fun valid(x: Float, y: Float): Boolean =
