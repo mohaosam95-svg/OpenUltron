@@ -81,10 +81,11 @@ class ScreenCaptureService : Service() {
             projection!!.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() { stopCapture(); stopSelf() }
             }, handler)
-            display = projection!!.createVirtualDisplay(
+            val createdDisplay = projection!!.createVirtualDisplay(
                 "UltronScreen", width, height, metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler
-            )
+            ) ?: throw IllegalStateException("Android could not create the virtual display")
+            display = createdDisplay
             isActive = true
             return START_NOT_STICKY
         } catch (_: SecurityException) {
