@@ -269,3 +269,4 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun valid(x: Float, y: Float): Boolean =
         x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f
+}
