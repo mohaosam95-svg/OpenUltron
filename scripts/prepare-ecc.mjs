@@ -43,7 +43,7 @@ async function copyDocument(category, name, source) {
   const destination = path.join(outputRoot, 'content', relative);
   await fs.mkdir(path.dirname(destination), { recursive: true });
   await fs.writeFile(destination, content, 'utf8');
-  const summary = content.replace(/^---[\\s\\S]*?---\\s*/, '').split(/\\r?\\n/).filter((line) => line.trim() && !line.trim().startsWith('#')).slice(0, 3).join(' ').replace(/\\s+/g, ' ').slice(0, 240);
+  const summary = content.replace(/^---[\s\S]*?---\s*/, '').split(/\r?\n/).filter((line) => line.trim() && !line.trim().startsWith('#')).slice(0, 3).join(' ').replace(/\s+/g, ' ').slice(0, 240);
   entries.push({ category, name, bytes: stat.size, url: '/ecc/content/' + relative, description: summary });
 }
 
