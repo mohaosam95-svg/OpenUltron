@@ -70,6 +70,7 @@ class WorkspaceToggleArgs { var enabled: Boolean = false }
 @TauriPlugin
 class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     @Volatile private var frameChannel: Channel? = null
+    @Volatile private var framePending = false
     @Volatile private var workspaceWriteEnabled = false
     private val frameListener: (String) -> Unit = { jpeg ->
         val out = JSObject().apply {
@@ -84,6 +85,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
         if (ScreenCaptureService.isActive) return invoke.reject("Screen sharing is already active")
         val args = invoke.parseArgs(ScreenShareArgs::class.java)
         frameChannel = args.onFrame
+        framePending = false
         val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(invoke, manager.createScreenCaptureIntent(), "screenPermissionResult")
     }
@@ -92,6 +94,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     private fun screenPermissionResult(invoke: Invoke, result: ActivityResult) {
         if (result.resultCode != Activity.RESULT_OK || result.data == null) {
             frameChannel = null
+            framePending = false
             invoke.reject("Screen sharing was cancelled")
             return
         }
@@ -115,7 +118,14 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     fun screenStop(invoke: Invoke) {
         ScreenCaptureService.listeners.remove(frameListener)
         frameChannel = null
+        framePending = false
         activity.stopService(Intent(activity, ScreenCaptureService::class.java))
+        invoke.resolve()
+    }
+
+    @Command
+    fun screenFrameAck(invoke: Invoke) {
+        framePending = false
         invoke.resolve()
     }
 
@@ -497,6 +507,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     override fun onDestroy() {
         ScreenCaptureService.listeners.remove(frameListener)
         frameChannel = null
+        framePending = false
         activity.stopService(Intent(activity, ScreenCaptureService::class.java))
         super.onDestroy()
     }
