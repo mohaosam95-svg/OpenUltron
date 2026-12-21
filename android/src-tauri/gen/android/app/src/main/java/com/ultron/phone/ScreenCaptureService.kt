@@ -45,7 +45,6 @@ class ScreenCaptureService : Service() {
         if (intent?.action == ACTION_STOP) {
             stopCapture()
             stopSelf()
-            isActive = true
             return START_NOT_STICKY
         }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT, 0) ?: 0
@@ -56,8 +55,8 @@ class ScreenCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        createNotification()
         try {
+            createNotification()
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
             val metrics = DisplayMetrics()
@@ -86,6 +85,7 @@ class ScreenCaptureService : Service() {
                 "UltronScreen", width, height, metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler
             )
+            isActive = true
             return START_NOT_STICKY
         } catch (_: SecurityException) {
             stopCapture()
