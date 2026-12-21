@@ -335,13 +335,6 @@ export function UltronPage() {
     return () => { active = false; window.clearInterval(id); };
   }, []);
 
-  const showAccessibilitySettings = useCallback(async () => {
-    try {
-      await openPhoneAccessibilitySettings();
-    } catch (e) {
-      say({ role: 'system', text: 'Could not open Android Accessibility settings: ' + (e as Error).message });
-    }
-  }, [say]);
   const [visionFloat, setVisionFloat] = useState<'none' | 'pip' | 'page' | 'app'>('none');
   const visionMini = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -579,6 +572,15 @@ export function UltronPage() {
   }, []);
 
   const say = useCallback((line: Line) => setLog((l) => [...l.slice(-60), line]), []);
+
+  const showAccessibilitySettings = useCallback(async () => {
+    try {
+      await openPhoneAccessibilitySettings();
+    } catch (e) {
+      say({ role: 'system', text: 'Could not open Android Accessibility settings: ' + (e as Error).message });
+    }
+  }, [say]);
+
 
   const togglePhoneScreenShare = useCallback(async () => {
     if (!onPhone()) return;
