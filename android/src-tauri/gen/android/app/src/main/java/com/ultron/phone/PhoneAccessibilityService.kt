@@ -25,9 +25,10 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     fun gesture(points: List<Pair<Float, Float>>, durationMs: Long): Boolean {
         if (points.isEmpty()) return false
+        val metrics = resources.displayMetrics
         val path = Path().apply {
-            moveTo(points.first().first, points.first().second)
-            points.drop(1).forEach { lineTo(it.first, it.second) }
+            moveTo(points.first().first * metrics.widthPixels, points.first().second * metrics.heightPixels)
+            points.drop(1).forEach { lineTo(it.first * metrics.widthPixels, it.second * metrics.heightPixels) }
         }
         val done = CountDownLatch(1)
         var success = false
