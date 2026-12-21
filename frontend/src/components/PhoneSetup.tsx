@@ -100,7 +100,7 @@ function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLink) => 
             {asking === b && (
               <div className="pu-cost" role="alertdialog" aria-label={`Use ${name}?`}>
                 <p><b>This will cost you money.</b> {name} is a paid API: every answer is charged to your account there. Make sure you have enough credits.</p>
-                <button className="jv-reset jv-go" onClick={() => void onSave({ ...link, paid: b as Paid }).then(() => setAsking(null))}>Yes, use {name}</button>
+                <button className="jv-reset jv-go" onClick={() => void Promise.resolve(onSave({ ...link, paid: b as Paid })).then(() => setAsking(null))}>Yes, use {name}</button>
                 <button className="jv-reset" onClick={() => setAsking(null)}>Keep it off</button>
               </div>
             )}
@@ -122,7 +122,7 @@ function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLink) => 
                   {key && <button className="jv-reset" disabled={busy}>Add</button>}
                 </form>
                 <p role="status">{note || 'The key stays on this phone and goes only to that service.'}</p>
-                {mine && <button className="jv-reset" onClick={() => void onSave({ ...link, [b]: '', paid: link.paid === b ? '' : link.paid }).then(() => show(null))}>Remove this key</button>}
+                {mine && <button className="jv-reset" onClick={() => void Promise.resolve(onSave({ ...link, [b]: '', paid: link.paid === b ? '' : link.paid })).then(() => show(null))}>Remove this key</button>}
               </>
             )}
           </section>
