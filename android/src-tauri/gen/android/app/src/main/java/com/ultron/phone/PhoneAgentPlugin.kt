@@ -339,7 +339,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
                         val path = if (prefix.isEmpty()) name else prefix + "/" + name
                         if (child.isDirectory) {
                             walk(child, path, depth + 1)
-                        } else if (isWorkspaceTextFile(name) && child.length() in 1..262144L) {
+                        } else if (isWorkspaceTextFile(name)) {
                             visited++
                             val bytes = readWorkspaceBytes(child.uri, 262144) ?: continue
                             totalBytes += bytes.size
