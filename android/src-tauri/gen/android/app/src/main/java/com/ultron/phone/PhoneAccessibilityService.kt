@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 class PhoneAccessibilityService : AccessibilityService() {
     @Volatile private var passwordBounds: List<Rect> = emptyList()
+    @Volatile private var privacyReady = false
     private var lastSensitiveRefreshAt = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -24,6 +25,7 @@ class PhoneAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        privacyReady = false
         passwordBounds = emptyList()
     }
 
@@ -34,6 +36,7 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        privacyReady = false
         passwordBounds = emptyList()
         super.onDestroy()
     }
@@ -44,6 +47,7 @@ class PhoneAccessibilityService : AccessibilityService() {
         if (now - lastSensitiveRefreshAt < 100L) return
         lastSensitiveRefreshAt = now
         val root = rootInActiveWindow ?: run {
+            privacyReady = false
             passwordBounds = emptyList()
             return
         }
@@ -68,10 +72,12 @@ class PhoneAccessibilityService : AccessibilityService() {
             root.recycle()
         }
         passwordBounds = found
+        privacyReady = true
     }
 
     /** Copies only cached bounds; safe for the screen-capture worker thread. */
     fun sensitiveBounds(): List<Rect> = passwordBounds.map { Rect(it) }
+    fun canMaskSensitiveFields(): Boolean = privacyReady
 
     fun gesture(points: List<Pair<Float, Float>>, durationMs: Long, onResult: (Boolean) -> Unit): Boolean {
         if (points.isEmpty()) return false
