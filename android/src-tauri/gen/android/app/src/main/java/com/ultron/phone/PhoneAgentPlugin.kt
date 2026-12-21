@@ -10,7 +10,7 @@ import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
-import app.tauri.plugin.ActivityResult
+import androidx.activity.result.ActivityResult
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
@@ -60,7 +60,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @ActivityCallback
-    private fun screenPermissionResult(result: ActivityResult, invoke: Invoke) {
+    private fun screenPermissionResult(invoke: Invoke, result: ActivityResult) {
         if (result.resultCode != Activity.RESULT_OK || result.data == null) {
             frameChannel = null
             invoke.reject("Screen sharing was cancelled")
