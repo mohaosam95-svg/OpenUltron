@@ -309,6 +309,25 @@ export const phoneOpenApp = (packageName: string): Promise<void> =>
 export const phoneOpenUrl = (url: string): Promise<void> =>
   invoke('plugin:ultronphone|phoneOpenUrl', { url });
 
+
+export type PhoneWorkspaceStatus = { selected: boolean; name: string; writeEnabled: boolean };
+export type PhoneWorkspaceFile = { path: string; name: string; directory: boolean; size: number; mimeType: string };
+
+export const pickPhoneWorkspace = (): Promise<{ selected: boolean }> =>
+  invoke('plugin:ultronphone|workspacePick');
+export const phoneWorkspaceStatus = (): Promise<PhoneWorkspaceStatus> =>
+  invoke('plugin:ultronphone|workspaceStatus');
+export const setPhoneWorkspaceWriteEnabled = (enabled: boolean): Promise<{ writeEnabled: boolean }> =>
+  invoke('plugin:ultronphone|workspaceSetWriteEnabled', { enabled });
+export const phoneWorkspaceList = (path = ''): Promise<{ files: PhoneWorkspaceFile[]; truncated: boolean }> =>
+  invoke('plugin:ultronphone|workspaceList', { path });
+export const phoneWorkspaceSearch = (query: string): Promise<{ matches: { path: string; snippet: string }[]; filesScanned: number }> =>
+  invoke('plugin:ultronphone|workspaceSearch', { query });
+export const phoneWorkspaceRead = (path: string): Promise<{ path: string; text: string; bytes: number }> =>
+  invoke('plugin:ultronphone|workspaceRead', { path });
+export const phoneWorkspaceWrite = (path: string, content: string): Promise<{ path: string; bytes: number }> =>
+  invoke('plugin:ultronphone|workspaceWrite', { path, content });
+
 // ------------------------------------------------------------------- cameras
 export type Cam = 'back' | 'front' | 'both';
 
