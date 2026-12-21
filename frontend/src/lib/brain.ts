@@ -271,17 +271,17 @@ async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: bo
       }
       case 'workspace_search': {
         if (typeof args.query !== 'string') throw new Error('query is required');
-        const found = await phoneActionTimeout(phoneWorkspaceSearch(args.query));
+        const found = await phoneActionTimeout(phoneWorkspaceSearch(args.query), 20000);
         return { ok: true, result: { matches: found.matches.slice(0, 20).map((item) => ({ path: item.path, snippet: item.snippet.slice(0, 500) })), filesScanned: found.filesScanned } };
       }
       case 'workspace_read': {
         if (typeof args.path !== 'string') throw new Error('path is required');
-        const file = await phoneActionTimeout(phoneWorkspaceRead(args.path));
+        const file = await phoneActionTimeout(phoneWorkspaceRead(args.path), 12000);
         return { ok: true, result: { path: file.path, bytes: file.bytes, truncated: file.text.length > 32000, text: file.text.slice(0, 32000) } };
       }
       case 'workspace_write': {
         if (typeof args.path !== 'string' || typeof args.content !== 'string') throw new Error('path and content are required');
-        const written = await phoneActionTimeout(phoneWorkspaceWrite(args.path, args.content));
+        const written = await phoneActionTimeout(phoneWorkspaceWrite(args.path, args.content), 15000);
         return { ok: true, result: written };
       }
       default:
