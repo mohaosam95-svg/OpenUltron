@@ -54,8 +54,12 @@ await collectFlat('agents', path.join(eccRoot, 'agents'));
 await collectFlat('rules', path.join(eccRoot, 'rules'));
 await collectSkills('core', coreRoot);
 
-if (!entries.length) {
-  throw new Error('No ECC references were found. Initialize the app/skills/ecc submodule before building.');
+const counts = Object.fromEntries(['skills', 'commands', 'agents', 'rules', 'core'].map((category) => [
+  category,
+  entries.filter((entry) => entry.category === category).length,
+]));
+if (counts.skills < 200 || counts.commands < 50 || counts.agents < 50 || counts.rules < 50 || counts.core < 4) {
+  throw new Error('ECC bundle is incomplete: ' + JSON.stringify(counts) + '. Initialize the pinned ECC submodule before building.');
 }
 entries.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 await fs.writeFile(path.join(outputRoot, 'index.json'), JSON.stringify({
@@ -64,4 +68,4 @@ await fs.writeFile(path.join(outputRoot, 'index.json'), JSON.stringify({
   count: entries.length,
   entries,
 }, null, 2) + '\n', 'utf8');
-console.log('Prepared ' + entries.length + ' bounded ECC reference documents for the Ultron HUD.');
+console.log('Prepared ' + entries.length + ' ECC documents: ' + JSON.stringify(counts) + '.');
