@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -16,6 +17,7 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 class PhoneAccessibilityService : AccessibilityService() {
     @Volatile private var passwordBounds: List<Rect> = emptyList()
+    private var lastSensitiveRefreshAt = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         refreshSensitiveBounds()
@@ -38,6 +40,9 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     /** Cache password-field bounds on the Accessibility callback thread. */
     private fun refreshSensitiveBounds() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastSensitiveRefreshAt < 100L) return
+        lastSensitiveRefreshAt = now
         val root = rootInActiveWindow ?: run {
             passwordBounds = emptyList()
             return
