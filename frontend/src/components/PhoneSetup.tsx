@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, Check, KeyRound, Monitor, X } from 'lucide-react';
 import { cloudNames, FREE, keyOwner, openKeyPage, pasteKey, pcKeys, tryKey, type Paid, type Provider } from '../lib/brain';
 import type { PhoneLink } from '../lib/phone';
