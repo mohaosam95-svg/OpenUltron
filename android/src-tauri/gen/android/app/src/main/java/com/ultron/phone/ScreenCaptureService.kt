@@ -142,11 +142,11 @@ class ScreenCaptureService : Service() {
                     quality -= 8
                     continue
                 }
-                if (working.width <= 480 || working.height <= 480) return
+                if (working.width <= 320 && working.height <= 320) return
                 val scaled = Bitmap.createScaledBitmap(
                     working,
-                    max(480, (working.width * 0.75f).toInt()),
-                    max(480, (working.height * 0.75f).toInt()),
+                    max(1, (working.width * 0.75f).toInt()),
+                    max(1, (working.height * 0.75f).toInt()),
                     true
                 )
                 if (working !== original) working.recycle()
