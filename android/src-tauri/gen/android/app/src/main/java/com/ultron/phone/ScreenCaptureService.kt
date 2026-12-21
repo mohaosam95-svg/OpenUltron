@@ -71,7 +71,7 @@ class ScreenCaptureService : Service() {
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader!!.setOnImageAvailableListener({ source ->
                 val now = System.currentTimeMillis()
-                if (now - lastSentAt < 240L) {
+                if (now - lastSentAt < 160L) {
                     source.acquireLatestImage()?.close()
                     return@setOnImageAvailableListener
                 }
@@ -123,22 +123,39 @@ class ScreenCaptureService : Service() {
         val full = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
         plane.buffer.rewind()
         full.copyPixelsFromBuffer(plane.buffer)
-        val frame = if (paddedWidth == image.width) full else Bitmap.createBitmap(full, 0, 0, image.width, image.height).also { full.recycle() }
+        val original = if (paddedWidth == image.width) full else Bitmap.createBitmap(full, 0, 0, image.width, image.height).also { full.recycle() }
+        var working = original
         try {
-            var quality = 68
-            var bytes: ByteArray
-            do {
+            var quality = 64
+            while (true) {
                 val out = ByteArrayOutputStream()
-                frame.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                bytes = out.toByteArray()
-                quality -= 8
-            } while (bytes.size > MAX_JPEG_BYTES && quality >= 36)
-            if (bytes.size <= MAX_JPEG_BYTES) {
-                val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                latestFrame = encoded
-                listeners.forEach { listener -> runCatching { listener(encoded) } }
+                working.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                val bytes = out.toByteArray()
+                if (bytes.size <= MAX_JPEG_BYTES) {
+                    val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    latestFrame = encoded
+                    listeners.forEach { listener -> runCatching { listener(encoded) } }
+                    return
+                }
+                if (quality > 40) {
+                    quality -= 8
+                    continue
+                }
+                if (working.width <= 480 || working.height <= 480) return
+                val scaled = Bitmap.createScaledBitmap(
+                    working,
+                    max(480, (working.width * 0.75f).toInt()),
+                    max(480, (working.height * 0.75f).toInt()),
+                    true
+                )
+                if (working !== original) working.recycle()
+                working = scaled
+                quality = 56
             }
-        } finally { frame.recycle() }
+        } finally {
+            if (working !== original) working.recycle()
+            original.recycle()
+        }
     }
 
     private fun stopCapture() {
