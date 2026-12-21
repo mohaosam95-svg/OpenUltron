@@ -117,6 +117,8 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (e: Exception) {
             ScreenCaptureService.listeners.remove(frameListener)
             frameChannel = null
+            framePending = false
+            activity.stopService(Intent(activity, ScreenCaptureService::class.java))
             invoke.reject("Could not start screen sharing: ${e.javaClass.simpleName}")
         }
     }
