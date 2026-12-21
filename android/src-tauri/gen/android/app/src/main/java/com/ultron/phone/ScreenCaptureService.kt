@@ -197,7 +197,7 @@ class ScreenCaptureService : Service() {
         latestFrame = null
         isActive = false
         listeners.clear()
-        if (Build.VERSION.SDK_INT >= 24) runCatching { stopForeground(STOP_FOREGROUND_REMOVE) } else runCatching { @Suppress("DEPRECATION") stopForeground(true) }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
     }
 
     override fun onDestroy() { stopCapture(); super.onDestroy() }
