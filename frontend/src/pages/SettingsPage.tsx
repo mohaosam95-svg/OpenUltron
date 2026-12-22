@@ -78,7 +78,8 @@ function ApiKeyInput({
   const [error, setError] = useState('');
   const desktopKeyStorage = isTauri();
   const serverToolStorage = !desktopKeyStorage && !!toolName;
-  const canManage = desktopKeyStorage || serverToolStorage;
+  const serverCloudStorage = !desktopKeyStorage && !toolName;
+  const canManage = desktopKeyStorage || serverToolStorage || serverCloudStorage;
 
   const refresh = useCallback(async () => {
     if (!canManage) {
@@ -86,7 +87,7 @@ function ApiKeyInput({
       return;
     }
     try {
-      const status = desktopKeyStorage
+      const status = desktopKeyStorage || serverCloudStorage
         ? await getCloudKeyStatus()
         : await fetchToolCredentialStatus(toolName!);
       setHasKey(!!status[keyName]);
@@ -111,7 +112,7 @@ function ApiKeyInput({
       } else if (toolName) {
         await saveToolCredentials(toolName, { [keyName]: next });
       } else {
-        return;
+        await saveCloudKey(keyName, next);
       }
       setValue('');
       setHasKey(true);
@@ -131,7 +132,7 @@ function ApiKeyInput({
       } else if (toolName) {
         await deleteToolCredential(toolName, keyName);
       } else {
-        return;
+        await saveCloudKey(keyName, '');
       }
       setValue('');
       setHasKey(false);
@@ -174,10 +175,6 @@ function CloudProviderStatus({ label, keyName }: { label: string; keyName: strin
   const desktopKeyStorage = isTauri();
 
   const refresh = useCallback(async () => {
-    if (!desktopKeyStorage) {
-      setHasKey(false);
-      return;
-    }
     try {
       const status = await getCloudKeyStatus();
       setHasKey(!!status[keyName]);
