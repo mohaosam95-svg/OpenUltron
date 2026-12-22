@@ -171,8 +171,9 @@ it('runs Android phone tools through cloud function calling, then continues with
   });
   vi.stubGlobal('fetch', fetcher);
   const route = routes(link, { openrouter: OR }, ask, null)[0];
+  const phoneAsk = [ask[0], { role: 'user', content: 'Press Back on my Android phone' }];
   const output: string[] = [];
-  for await (const part of answerWithPhoneTools(route, ask, null, new AbortController().signal)) output.push(part);
+  for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal)) output.push(part);
   expect(output.join('')).toBe('Done.');
   expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'phone_back')).toBe(true);
   expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'workspace_read')).toBe(true);
@@ -180,6 +181,23 @@ it('runs Android phone tools through cloud function calling, then continues with
   expect(requestBodies[0].tool_choice).toBe('auto');
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|phoneBack')).toBe(true);
   expect(requestBodies[1].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
+});
+
+it('does not send a shared screen or expose UI controls during autonomous work', async () => {
+  let requestBody: any;
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    requestBody = JSON.parse(String(init.body));
+    return new Response('data: [DONE]\\n\\n');
+  }));
+  const route = routes(link, { openrouter: OR }, ask, null)[0];
+  for await (const _part of answerWithPhoneTools(route, ask, 'data:image/jpeg;base64,private-screen', new AbortController().signal)) {
+    // No output expected.
+  }
+  const names = requestBody.tools.map((tool: any) => tool.function.name);
+  expect(names).toContain('workspace_read');
+  expect(names).not.toContain('phone_snapshot');
+  expect(names).not.toContain('phone_back');
+  expect(requestBody.messages[1].content).toBe('What is this?');
 });
 
 it('says what to do when it fails', async () => {
