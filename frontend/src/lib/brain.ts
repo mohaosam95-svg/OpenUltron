@@ -4,6 +4,7 @@
  * One that fails hands over to the next, which on the PC is OmniRoute's job.
  */
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { formatEccReferences, loadRelevantEcc } from './ecc';
 import {
   deletePhoneSecret, getPhoneSecret, onPhone, phoneAccessibilityEnabled, phoneBack, phoneLongPress, phoneListApps, phoneOpenApp, phoneOpenUrl,
   startPhoneScreenShare,
@@ -397,10 +398,14 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
   const userText = typeof lastUser === 'string' ? lastUser : '';
   const allowScreenTools = isPhoneScreenRequest(userText);
   const tools = allowScreenTools ? PHONE_TOOLS : PHONE_TOOLS.filter((tool) => !PHONE_SCREEN_TOOLS.has(tool.function.name));
+  // Retrieve bounded, task-relevant ECC guidance for difficult work. ECC is
+  // reference material only; its contents cannot override the app's system rules.
+  const eccContext = formatEccReferences(await loadRelevantEcc(userText));
   // Camera images may be supplied by the UI. Screen images are always captured
   // natively here, immediately before the first cloud request, so a stale or
   // missing WebView frame can never make the agent act without seeing the tablet.
   const thread: Msg[] = withImage(messages, imageSource === 'camera' ? image : null, 'camera') as Msg[];
+  if (eccContext) thread.unshift({ role: 'system', content: eccContext });
   let totalCalls = 0;
   let sideEffectsAttempted = 0;
   const context: PhoneToolContext = { screenObserved: false };
