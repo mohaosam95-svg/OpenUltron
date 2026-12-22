@@ -295,8 +295,13 @@ async function executePhoneTool(name: string, rawArgs: string, context: PhoneToo
           // Starting capture invokes Android's own MediaProjection consent dialog.
           // The user must approve it; Ultron never bypasses the system permission.
           await startPhoneScreenShare();
-          active = await phoneActionTimeout(phoneScreenShareActive());
-          if (!active) return { ok: false, error: 'Android screen sharing did not become active after the system consent flow.' };
+          // startForegroundService returns before Android finishes onStartCommand.
+          // Poll status rather than racing the service startup on Android 12.
+          for (let attempt = 0; attempt < 20 && !active; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            active = await phoneActionTimeout(phoneScreenShareActive());
+          }
+          if (!active) return { ok: false, error: 'Android screen sharing did not become active after the system consent flow. Check the persistent Ultron sharing notification and try again.' };
         }
         // The service starts before its first ImageReader frame is available.
         // Wait briefly for a real frame instead of returning an empty snapshot.
