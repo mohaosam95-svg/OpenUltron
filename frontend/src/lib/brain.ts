@@ -352,12 +352,12 @@ async function* phoneResponseEvents(route: Route, body: Record<string, unknown>,
   if (calls.size) yield { type: 'tools', calls: [...calls.values()].sort((a, b) => a.index - b.index) };
 }
 
-export async function* answerWithPhoneTools(route: Route, messages: Msg[], image: string | null, signal: AbortSignal): AsyncGenerator<string> {
+export async function* answerWithPhoneTools(route: Route, messages: Msg[], image: string | null, signal: AbortSignal, imageSource: 'screen' | 'camera' | null = null): AsyncGenerator<string> {
   const lastUser = [...messages].reverse().find((message) => message.role === 'user')?.content;
   const userText = typeof lastUser === 'string' ? lastUser : '';
   const allowScreenTools = isPhoneScreenRequest(userText);
   const tools = allowScreenTools ? PHONE_TOOLS : PHONE_TOOLS.filter((tool) => !PHONE_SCREEN_TOOLS.has(tool.function.name));
-  const thread: Msg[] = withImage(messages, allowScreenTools ? image : null) as Msg[];
+  const includeImage = imageSource === 'camera' || (imageSource === 'screen' && allowScreenTools);\n  const thread: Msg[] = withImage(messages, includeImage ? image : null) as Msg[];
   let totalCalls = 0;
   let sideEffectsAttempted = 0;
   for (let turn = 0; turn < 8; turn++) {
