@@ -222,9 +222,11 @@ it('automatically opens Android screen-capture consent when asked to inspect the
     choices: [{ delta: { tool_calls: [{ index: 0, id: 'auto_snapshot', type: 'function', function: { name: 'phone_snapshot', arguments: '{}' } }] } }],
   }) + '\n\n' + 'data: [DONE]\n\n';
   const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I can see the screen.' } }] }) + '\n\n' + 'data: [DONE]\n\n';
+  let screenActive = false;
   native.reply = (command) => {
     if (command.endsWith('|accessibilityStatus')) return { enabled: true };
-    if (command.endsWith('|screenStatus')) return { active: true };
+    if (command.endsWith('|screenStart')) { screenActive = true; return undefined; }
+    if (command.endsWith('|screenStatus')) return { active: screenActive };
     if (command.endsWith('|screenSnapshot')) return { jpegBase64: 'c2NyZWVu', capturedAt: Date.now() };
     return undefined;
   };
