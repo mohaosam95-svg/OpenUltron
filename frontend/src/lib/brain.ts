@@ -6,6 +6,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import {
   deletePhoneSecret, getPhoneSecret, onPhone, phoneAccessibilityEnabled, phoneBack, phoneLongPress, phoneListApps, phoneOpenApp, phoneOpenUrl,
+  startPhoneScreenShare,
   phoneScreenShareActive, phoneScreenSnapshot, phoneScroll, phoneSetText, phoneSwipe, phoneTap, setPhoneSecret,
   phoneWorkspaceList, phoneWorkspaceRead, phoneWorkspaceSearch, phoneWorkspaceStatus, phoneWorkspaceWrite,
   withImage, type PhoneLink,
@@ -236,7 +237,7 @@ export function isPhoneWorkspaceRequest(text: string): boolean {
 
 const PHONE_TOOLS = [
   { type: 'function', function: { name: 'phone_status', description: 'Check whether Ultron phone control and user-started screen sharing are enabled.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
-  { type: 'function', function: { name: 'phone_snapshot', description: 'Get the latest frame from the screen-sharing session the user has already started.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
+  { type: 'function', function: { name: 'phone_snapshot', description: 'Get a current Android screen frame. If screen sharing is not active, start Android’s system screen-capture consent flow automatically; do not ask the user to press an in-app share button. If Accessibility is not enabled, tell the user to enable it in Android Settings.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_tap', description: 'Tap the Android screen at normalized coordinates from 0 to 1. Use only when the user requested the action.', parameters: { type: 'object', properties: { x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 } }, required: ['x', 'y'], additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_long_press', description: 'Long-press the Android screen at normalized coordinates from 0 to 1.', parameters: { type: 'object', properties: { x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 }, duration_ms: { type: 'integer', minimum: 500, maximum: 1800 } }, required: ['x', 'y'], additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_swipe', description: 'Swipe between normalized Android screen coordinates from 0 to 1.', parameters: { type: 'object', properties: { x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 }, x2: { type: 'number', minimum: 0, maximum: 1 }, y2: { type: 'number', minimum: 0, maximum: 1 }, duration_ms: { type: 'integer', minimum: 40, maximum: 1800 } }, required: ['x', 'y', 'x2', 'y2'], additionalProperties: false } } },
@@ -285,11 +286,28 @@ async function executePhoneTool(name: string, rawArgs: string, context: PhoneToo
       case 'phone_status':
         return { ok: true, result: { accessibilityEnabled: await phoneActionTimeout(phoneAccessibilityEnabled()), screenSharingActive: await phoneActionTimeout(phoneScreenShareActive()) } };
       case 'phone_snapshot': {
-        if (!(await phoneActionTimeout(phoneScreenShareActive()))) return { ok: false, error: 'The user has not started screen sharing. Ask them to tap the screen-share control in Ultron.' };
-        const image = await phoneActionTimeout(phoneScreenSnapshot());
-        if (!image) return { ok: false, error: 'No screen frame is available yet.' };
+        let active = await phoneActionTimeout(phoneScreenShareActive());
+        if (!active) {
+          const accessibility = await phoneActionTimeout(phoneAccessibilityEnabled());
+          if (!accessibility) {
+            return { ok: false, error: 'Enable Ultron in Android Accessibility settings first. Android requires this permission for safe screen sharing and touch control.' };
+          }
+          // Starting capture invokes Android's own MediaProjection consent dialog.
+          // The user must approve it; Ultron never bypasses the system permission.
+          await startPhoneScreenShare();
+          active = await phoneActionTimeout(phoneScreenShareActive());
+          if (!active) return { ok: false, error: 'Android screen sharing did not become active after the system consent flow.' };
+        }
+        // The service starts before its first ImageReader frame is available.
+        // Wait briefly for a real frame instead of returning an empty snapshot.
+        let image: string | null = null;
+        for (let attempt = 0; attempt < 20 && !image; attempt++) {
+          image = await phoneActionTimeout(phoneScreenSnapshot());
+          if (!image) await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        if (!image) return { ok: false, error: 'Screen sharing is active, but Android has not produced a frame yet. Try asking Ultron to look again.' };
         context.screenObserved = true;
-        return { ok: true, result: 'Latest screen frame attached below.', image };
+        return { ok: true, result: 'Latest Android screen frame attached below.', image };
       }
       case 'phone_tap':
         await phoneActionTimeout(phoneTap(Number(args.x), Number(args.y))); return { ok: true, result: 'Tap completed.' };
