@@ -30,15 +30,15 @@
     {
       "lockfile": "uv.lock",
       "package": "orjson",
-      "version": "3.11.7",
+      "version": "3.13.0",
       "advisories": [
         "PYSEC-2026-4403",
         "PYSEC-2026-4405",
         "PYSEC-2026-4406"
       ],
-      "reason": "No fixed orjson release exists: every release through 3.13.0, the latest, carries these advisories, and 3.12+ adds one more, so an update cannot clear them. Ultron does not import orjson; it is locked only through the optional learning-dspy extra (DSPy 3.5.0) and the optional openhands extra (openhands-sdk via lmnr tracing), so the core install does not include it. The serializer overflow is still reachable when those extras serialize untrusted model output, so this short exception must be removed as soon as a patched release ships.",
-      "upstream": "https://pypi.org/pypi/orjson/3.11.7/json",
-      "expires": "2027-01-11"
+      "reason": "The refreshed lock resolves orjson 3.13.0, the latest version selected by uv, but upstream advisories still cover it and no patched release is available in the index. It is pulled only by optional learning-dspy and openhands extras; the core install does not include orjson. Keep this narrowly scoped exception until upstream publishes a fixed release, then remove it immediately.",
+      "upstream": "https://pypi.org/pypi/orjson/3.13.0/json",
+      "expires": "2027-03-10"
     },
     {
       "lockfile": "uv.lock",
