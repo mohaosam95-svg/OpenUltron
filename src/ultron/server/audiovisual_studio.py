@@ -78,6 +78,7 @@ class ProjectCreate(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     category_id: str = Field(min_length=1, max_length=80)
     prompt: str = Field(default="", max_length=8000)
+    script: str = Field(default="", max_length=24000)
     format: str = Field(default="vertical", pattern=r"^(vertical|horizontal|square)$")
     duration_minutes: int = Field(default=1, ge=1, le=90)
     language: str = Field(default="es", min_length=2, max_length=12)
