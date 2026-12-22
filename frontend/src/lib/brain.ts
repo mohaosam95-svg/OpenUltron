@@ -122,7 +122,12 @@ export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: stri
   const free = FREE.filter((p) => !link.off.includes(p));
   for (const p of link.paid && link.paid !== 'other' ? [link.paid, ...free] : free) {
     const key = link[p] || pc[p];
-    if (key) for (const model of image ? CLOUDS[p].sees : CLOUDS[p].text) add(CLOUDS[p].name, { base: CLOUDS[p].base, key, model }, CLOUDS[p].more);
+    if (key) for (const model of image ? CLOUDS[p].sees : CLOUDS[p].text) {
+      // GLM-5.3 requires reasoning and accepts only low/high/max. Sending
+      // reasoning_effort=none makes the OpenRouter fallback reject the request.
+      const more = p === 'openrouter' && model.startsWith('z-ai/glm-5.3') ? {} : CLOUDS[p].more;
+      add(CLOUDS[p].name, { base: CLOUDS[p].base, key, model }, more);
+    }
   }
   return cloud;
 }
