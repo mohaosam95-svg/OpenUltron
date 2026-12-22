@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { ArrowLeft, ArrowUpRight, Clapperboard, FolderPlus, Film, Instagram, Layers3, Loader2, Plus, Send, Settings2, Sparkles, Youtube } from 'lucide-react';
+import { apiFetch } from '../lib/api';
+
+type Category = { id: string; name: string; description: string; color: string };
+type Project = { id: string; title: string; category_id: string; prompt: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
+type PublishJob = { id: string; project_id: string; platforms: string[]; status: string; detail: string };
+type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
+
+const panel = 'rounded-[26px] border p-5 sm:p-6';
+const field = 'w-full rounded-2xl border px-4 py-3 text-sm outline-none transition focus:ring-2';
+const fieldStyle = { background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)', color: 'var(--color-text)' };
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch('/v1/studio' + path, init);
+  if (!response.ok) {
+    let message = 'No se pudo completar la operación';
+    try { const body = await response.json(); message = body.detail || message; } catch {}
+    throw new Error(message);
+  }
+  return response.json();
+}
+
+export function StudioPage() {
+  const navigate = useNavigate();
+  const [data, setData] = useState<StudioData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [categoryName, setCategoryName] = useState('');
+  const [categoryDescription, setCategoryDescription] = useState('');
+  const [title, setTitle] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [categoryId, setCategoryId] = useState('islamic');
+  const [format, setFormat] = useState('vertical');
+  const [duration, setDuration] = useState(1);
+  const [selectedProject, setSelectedProject] = useState('');
+  const [caption, setCaption] = useState('');
+  const [platforms, setPlatforms] = useState<string[]>(['youtube']);
+
+  const refresh = useCallback(async () => {
+    try { setData(await request<StudioData>('')); setError(''); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const createProject = async () => {
+    if (!title.trim() || !data?.categories.length) return;
+    setBusy(true); setError('');
+    try {
+      await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
+      setTitle(''); setPrompt(''); await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
+  const createCategory = async () => {
+    if (!categoryName.trim()) return;
+    setBusy(true); setError('');
+    try {
+      const item = await request<Category>('/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: categoryName.trim(), description: categoryDescription }) });
+      setCategoryName(''); setCategoryDescription(''); await refresh(); setCategoryId(item.id);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
+  const publish = async () => {
+    if (!selectedProject || !platforms.length) return;
+    setBusy(true); setError('');
+    try {
+      await request<PublishJob>('/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: selectedProject, platforms, caption }) });
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
+  const togglePlatform = (id: string) => setPlatforms(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="max-w-6xl mx-auto px-4 sm:px-7 py-6 sm:py-9 space-y-7">
+        <header className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <button onClick={() => navigate('/')} className="inline-flex items-center gap-2 text-xs mb-5 hover:opacity-70" style={{ color: 'var(--color-text-secondary)' }}><ArrowLeft size={14}/> Volver a Ultron</button>
+            <div className="flex items-center gap-3 mb-2"><div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}><Clapperboard size={20}/></div><span className="text-xs tracking-[0.18em] uppercase" style={{ color: 'var(--color-text-tertiary)' }}>Ultron Studio</span></div>
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>Tu estudio creativo.</h1>
+            <p className="mt-2 text-sm sm:text-base" style={{ color: 'var(--color-text-secondary)' }}>Ideas, vídeos y publicaciones en un solo lugar.</p>
+          </div>
+          <button onClick={() => navigate('/settings')} className="shrink-0 rounded-full p-3 border hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }} title="Configurar IA"><Settings2 size={18}/></button>
+        </header>
+
+        {error && <div role="alert" className="rounded-2xl px-4 py-3 text-sm border" style={{ color: 'var(--color-error)', borderColor: 'var(--color-error)', background: 'color-mix(in srgb, var(--color-error) 7%, transparent)' }}>{error}</div>}
+
+        <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <div className="flex items-center justify-between gap-3 mb-5">
+            <div><p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Biblioteca de contenido</p><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Organiza tus canales por temática.</p></div>
+            <span className="text-xs rounded-full px-3 py-1.5" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{data?.categories.length ?? '—'} categorías</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {(data?.categories ?? []).map(category => <button key={category.id} onClick={() => setCategoryId(category.id)} className="text-left rounded-2xl p-4 border transition hover:-translate-y-0.5" style={{ borderColor: categoryId === category.id ? category.color : 'var(--color-border)', background: categoryId === category.id ? 'color-mix(in srgb, ' + category.color + ' 8%, var(--color-bg-secondary))' : 'var(--color-bg-secondary)' }}><div className="flex items-center justify-between"><span className="w-2 h-2 rounded-full" style={{ background: category.color }}/><Layers3 size={16} style={{ color: 'var(--color-text-tertiary)' }}/></div><p className="font-medium mt-4 text-sm" style={{ color: 'var(--color-text)' }}>{category.name}</p><p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--color-text-secondary)' }}>{category.description}</p></button>)}
+          </div>
+          <div className="grid sm:grid-cols-[1fr_1.5fr_auto] gap-2 mt-4">
+            <input className={field} style={fieldStyle} placeholder="Nueva categoría" value={categoryName} onChange={e => setCategoryName(e.target.value)}/>
+            <input className={field} style={fieldStyle} placeholder="Descripción (opcional)" value={categoryDescription} onChange={e => setCategoryDescription(e.target.value)}/>
+            <button disabled={busy || !categoryName.trim()} onClick={() => void createCategory()} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}><FolderPlus size={16}/> Crear</button>
+          </div>
+        </section>
+
+        <section className="grid lg:grid-cols-[1.05fr_.95fr] gap-5">
+          <div className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+            <div className="flex items-center gap-2 mb-5"><Sparkles size={17} style={{ color: 'var(--color-accent)' }}/><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Crear un vídeo</h2></div>
+            <div className="space-y-3">
+              <input className={field} style={fieldStyle} placeholder="Título del vídeo" value={title} onChange={e => setTitle(e.target.value)}/>
+              <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Categoría<select className={field} style={fieldStyle} value={categoryId} onChange={e => setCategoryId(e.target.value)}>{data?.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+                <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Formato<select className={field} style={fieldStyle} value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="horizontal">Horizontal · 16:9</option><option value="square">Cuadrado · 1:1</option></select></label>
+              </div>
+              <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Duración objetivo · {duration} min<input type="range" min="1" max="90" value={duration} onChange={e => setDuration(Number(e.target.value))} className="w-full accent-current"/></label>
+              <button disabled={busy || !title.trim() || loading} onClick={() => void createProject()} className="w-full rounded-2xl px-4 py-3.5 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Plus size={17}/> Crear proyecto</button>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Se guarda como borrador. La generación de guion, voz, escenas y render se incorporará al flujo de producción.</p>
+            </div>
+          </div>
+
+          <div className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+            <div className="flex items-center justify-between mb-5"><div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Publicación automática</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Prepara destinos y programación.</p></div><Send size={17} style={{ color: 'var(--color-accent)' }}/></div>
+            <div className="space-y-2 mb-4">
+              {(data?.platforms ?? []).map(p => <button key={p.id} onClick={() => togglePlatform(p.id)} className="w-full flex items-center gap-3 rounded-2xl border p-3 text-left" style={{ borderColor: platforms.includes(p.id) ? 'var(--color-accent)' : 'var(--color-border)', background: platforms.includes(p.id) ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)' }}><span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}>{p.id === 'youtube' ? <Youtube size={17}/> : p.id === 'instagram' ? <Instagram size={17}/> : <ArrowUpRight size={17}/>}</span><span className="flex-1"><span className="block text-sm font-medium" style={{ color: 'var(--color-text)' }}>{p.name}</span><span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>{p.connected ? 'Conectada' : 'Requiere autorización oficial'}</span></span><span className="text-[10px] rounded-full px-2 py-1" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}>{p.connected ? 'Lista' : 'OAuth'}</span></button>)}
+            </div>
+            <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => setSelectedProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
+            <textarea className={field + ' min-h-20 mb-3 resize-y'} style={fieldStyle} placeholder="Texto de la publicación y hashtags" value={caption} onChange={e => setCaption(e.target.value)}/>
+            <button disabled={busy || !selectedProject || !platforms.length} onClick={() => void publish()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>Preparar publicación</button>
+            <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>No se publicará nada hasta completar la conexión oficial de cada cuenta y validar el vídeo.</p>
+          </div>
+        </section>
+
+        <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <div className="flex items-center justify-between mb-4"><div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Tus proyectos</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Borradores y trabajos recientes.</p></div><Film size={17} style={{ color: 'var(--color-text-tertiary)' }}/></div>
+          {loading ? <div className="flex items-center gap-2 text-sm py-8 justify-center" style={{ color: 'var(--color-text-secondary)' }}><Loader2 size={16} className="animate-spin"/> Cargando estudio…</div> : !data?.projects.length ? <div className="text-center py-9"><Clapperboard size={26} className="mx-auto mb-2" style={{ color: 'var(--color-text-tertiary)' }}/><p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>Todavía no hay proyectos. Crea el primero arriba.</p></div> : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{data.projects.map(project => <button key={project.id} onClick={() => setSelectedProject(project.id)} className="rounded-2xl border p-4 text-left hover:-translate-y-0.5 transition" style={{ borderColor: selectedProject === project.id ? 'var(--color-accent)' : 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><span className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--color-text-tertiary)' }}>{data.categories.find(c => c.id === project.category_id)?.name ?? 'Sin categoría'}</span><p className="font-medium text-sm mt-2" style={{ color: 'var(--color-text)' }}>{project.title}</p><p className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{project.format === 'vertical' ? '9:16' : project.format === 'horizontal' ? '16:9' : '1:1'} · {project.duration_minutes} min · Borrador</p></button>)}</div>}
+        </section>
+        {!!data?.publishing.length && <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}><h2 className="font-semibold text-sm mb-3" style={{ color: 'var(--color-text)' }}>Cola de publicación</h2>{data.publishing.map(job => <div key={job.id} className="py-3 border-t first:border-0" style={{ borderColor: 'var(--color-border)' }}><p className="text-sm" style={{ color: 'var(--color-text)' }}>{job.platforms.join(' · ')} — {job.status}</p><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>{job.detail}</p></div>)}</section>}
+        <footer className="text-center text-[11px] pb-5" style={{ color: 'var(--color-text-tertiary)' }}>Ultron Studio · Tus proyectos permanecen en este dispositivo.</footer>
+      </div>
+    </div>
+  );
+}
