@@ -39,7 +39,10 @@ type MirrorFile = {
 };
 type StoredObject = { name: string; metadata?: { size?: number; mimetype?: string }; created_at?: string };
 
-const PROJECT_URL = (SUPABASE_URL || 'https://faqfipofrexhbyhycjfq.supabase.co').replace(/\/+$/, '');
+const DEFAULT_PROJECT_URL = 'https://faqfipofrexhbyhycjfq.supabase.co';
+const PROJECT_URL = (SUPABASE_URL || DEFAULT_PROJECT_URL).replace(/\/+$/, '');
+// Supabase publishable keys are intended for browser use; RLS and Edge Functions enforce authorization.
+const STUDIO_PUBLIC_KEY = STUDIO_PUBLIC_KEY || (PROJECT_URL === DEFAULT_PROJECT_URL ? 'sb_publishable_ZWcnDolwodCyaJ6hm7EuqQ_Y3HMJcJf' : '');
 const SESSION_KEY = 'ultron.studio.supabase.session';
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 
@@ -68,7 +71,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
     if (current.expires_at * 1000 > Date.now() + 60_000) return current;
     const response = await fetch(PROJECT_URL + '/auth/v1/token?grant_type=refresh_token', {
       method: 'POST',
-      headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      headers: { apikey: STUDIO_PUBLIC_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: current.refresh_token }),
     });
     const body = await response.json();
@@ -79,12 +82,12 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
   }, [saveSession]);
 
   const load = useCallback(async (current: Session) => {
-    if (!current || !SUPABASE_ANON_KEY) return;
+    if (!current || !STUDIO_PUBLIC_KEY) return;
     setLoading(true);
     setError('');
     try {
       const fresh = await withFreshSession(current);
-      const headers = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + fresh.access_token };
+      const headers = { apikey: STUDIO_PUBLIC_KEY, Authorization: 'Bearer ' + fresh.access_token };
       const [accountResponse, mirrorResponse, objectResponse] = await Promise.all([
         fetch(PROJECT_URL + '/rest/v1/external_storage_connections?select=provider,status,connected_account,total_bytes,used_bytes,remaining_bytes,quota_state,last_error&order=provider.asc', { headers }),
         fetch(PROJECT_URL + '/rest/v1/storage_mirror_files?select=id,file_name,mime_type,size_bytes,source_object_name,google_status,assigned_provider,google_web_view_link,last_error&source_bucket=eq.reciter-media&order=created_at.desc&limit=100', { headers }),
@@ -144,15 +147,15 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
   }, [load, saveSession]);
 
   const signIn = async () => {
-    if (!SUPABASE_ANON_KEY) {
-      setError('Falta VITE_SUPABASE_ANON_KEY en la compilación de Ultron. No introduzcas aquí una clave secreta.');
+    if (!STUDIO_PUBLIC_KEY) {
+      setError('Falta VITE_STUDIO_PUBLIC_KEY en la compilación de Ultron. No introduzcas aquí una clave secreta.');
       return;
     }
     setLoading(true); setError(''); setNotice('');
     try {
       const response = await fetch(PROJECT_URL + '/auth/v1/token?grant_type=password', {
         method: 'POST',
-        headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+        headers: { apikey: STUDIO_PUBLIC_KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim(), password }),
       });
       const body = await response.json();
@@ -168,7 +171,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
 
   const signOut = async () => {
     if (session) {
-      try { await fetch(PROJECT_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + session.access_token } }); } catch {}
+      try { await fetch(PROJECT_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: STUDIO_PUBLIC_KEY, Authorization: 'Bearer ' + session.access_token } }); } catch {}
     }
     saveSession(null); setAccounts([]); setFiles([]); setNotice('Sesión cerrada.');
   };
@@ -180,7 +183,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       const fresh = await withFreshSession(session);
       const response = await fetch(PROJECT_URL + '/functions/v1/google-drive-oauth-start', {
         method: 'POST',
-        headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + fresh.access_token, 'Content-Type': 'application/json' },
+        headers: { apikey: STUDIO_PUBLIC_KEY, Authorization: 'Bearer ' + fresh.access_token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ slot }),
       });
       const body = await response.json();
@@ -207,7 +210,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       const fresh = await withFreshSession(session);
       const safeName = file.name.normalize('NFKC').replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 150) || 'video.mp4';
       const path = fresh.user.id + '/studio/' + crypto.randomUUID() + '-' + safeName;
-      const headers = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + fresh.access_token };
+      const headers = { apikey: STUDIO_PUBLIC_KEY, Authorization: 'Bearer ' + fresh.access_token };
       const upload = await fetch(PROJECT_URL + '/storage/v1/object/reciter-media/' + path.split('/').map(encodeURIComponent).join('/'), {
         method: 'POST',
         headers: { ...headers, 'Content-Type': file.type, 'x-upsert': 'false' },
@@ -282,7 +285,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       {!!notice && <p className="text-xs mt-3" style={{ color: 'var(--color-success)' }}>{notice}</p>}
       {!!error && <p role="alert" className="text-xs mt-3" style={{ color: 'var(--color-error)' }}>{error}</p>}
       {!!localAssets.length && <div className="mt-5 pt-4 border-t" style={{ borderColor: 'var(--color-border)' }}><p className="text-xs font-medium mb-2" style={{ color: 'var(--color-text-secondary)' }}>Archivos locales de proyectos</p><div className="grid sm:grid-cols-2 gap-2">{localAssets.map(asset => <a key={asset.id} href={asset.url} target="_blank" rel="noreferrer" className="rounded-xl border p-3 text-xs truncate" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>{asset.filename} · {asset.project_title} / {asset.category_name}</a>)}</div></div>}
-      {!SUPABASE_ANON_KEY && <p className="text-[10px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>La integración de Drive necesita VITE_SUPABASE_ANON_KEY configurada en la compilación de Ultron.</p>}
+      {!STUDIO_PUBLIC_KEY && <p className="text-[10px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>La integración de Drive necesita VITE_STUDIO_PUBLIC_KEY configurada en la compilación de Ultron.</p>}
       <p className="text-[10px] mt-3 flex items-center gap-1" style={{ color: 'var(--color-text-tertiary)' }}><Cloud size={12}/> El original queda en Supabase; el sistema elige una de las cuatro cuentas de Drive con más espacio libre.</p>
     </section>
   );
