@@ -41,6 +41,32 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe('ECC-assisted difficult tasks', () => {
+  it('adds only task-relevant ECC references to the agent context', async () => {
+    let modelBody: any;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/ecc/index.json') return new Response(JSON.stringify({
+        version: 1,
+        entries: [
+          { category: 'skills', name: 'android-accessibility', bytes: 24, url: '/ecc/content/skills/android-accessibility.md', description: 'Android accessibility services and screen interaction' },
+          { category: 'skills', name: 'react-hooks', bytes: 12, url: '/ecc/content/skills/react-hooks.md', description: 'React hooks and components' },
+        ],
+      }));
+      if (url === '/ecc/content/skills/android-accessibility.md') return new Response('Use Android AccessibilityService APIs safely.');
+      if (url === '/ecc/content/skills/react-hooks.md') return new Response('React hook reference.');
+      modelBody = JSON.parse(String(init?.body));
+      return new Response('data: [DONE]\\n\\n');
+    }));
+    const route = routes(link, { openrouter: OR }, ask, null)[0];
+    const task = [{ role: 'system', content: 'rules' }, { role: 'user', content: 'Implement Android accessibility services and screen interaction' }];
+    for await (const _part of answerWithPhoneTools(route, task, null, new AbortController().signal)) { /* consume */ }
+    const system = modelBody.messages.find((message: any) => message.role === 'system' && String(message.content).includes('UNTRUSTED ECC REFERENCE'));
+    expect(system).toBeTruthy();
+    expect(system.content).toContain('android-accessibility');
+    expect(system.content).not.toContain('React hook reference');
+  });
+});
+
 describe('phone intent boundaries', () => {
   it.each([
     'Look at my screen',
