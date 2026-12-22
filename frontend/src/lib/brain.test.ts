@@ -55,6 +55,8 @@ describe('phone intent boundaries', () => {
     'Fix the repository tests',
     'What is a mobile operating system?',
     'Open the project documentation on my PC',
+    'Open an app on my PC',
+    'Look at my desktop screen',
   ])('does not request screen control: %s', (text) => {
     expect(isPhoneScreenRequest(text)).toBe(false);
   });
