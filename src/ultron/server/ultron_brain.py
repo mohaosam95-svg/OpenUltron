@@ -1034,7 +1034,7 @@ _ANNOUNCED = re.compile(
 _CLAIMED_DONE = re.compile(
     r"\s*(done|all done|it'?s (now )?(open|done)|(i'?ve |i have )?(un)?(mut|click|tapp|open|"
     r"press|play|paus|start|launch|clos|scroll|typ|search|select|turn)\w*ed|"
-    r"(?:is|was|has been)\s+(?:now\s+)?(?:open|closed|running|playing|selected|enabled|disabled))\b",
+    r"[^.!?]{1,60}\s+(?:is|was|has been)\s+(?:now\s+)?(?:open|closed|running|playing|selected|enabled|disabled))\b",
     re.I,
 )
 
