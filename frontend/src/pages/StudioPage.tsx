@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowLeft, ArrowUpRight, Camera, Clapperboard, FolderPlus, Film, Layers3, Loader2, Plus, Send, Settings2, Sparkles, Video } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
 type Category = { id: string; name: string; description: string; color: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
@@ -166,13 +167,6 @@ export function StudioPage() {
           <p className="text-[11px] mt-4" style={{ color: 'var(--color-text-tertiary)' }}>Las cuatro cuentas se muestran como destinos de almacenamiento. Solo aparecerán como conectadas cuando exista una autorización OAuth válida; los archivos originales continúan en el almacenamiento local de Ultron.</p>
         </section>
 
-        <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-          <div className="flex items-center justify-between mb-4"><div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Tus proyectos</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Borradores y trabajos recientes.</p></div><Film size={17} style={{ color: 'var(--color-text-tertiary)' }}/></div>
-          {loading ? <div className="flex items-center gap-2 text-sm py-8 justify-center" style={{ color: 'var(--color-text-secondary)' }}><Loader2 size={16} className="animate-spin"/> Cargando estudio…</div> : !data?.projects.length ? <div className="text-center py-9"><Clapperboard size={26} className="mx-auto mb-2" style={{ color: 'var(--color-text-tertiary)' }}/><p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>Todavía no hay proyectos. Crea el primero arriba.</p></div> : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{data.projects.map(project => <button key={project.id} onClick={() => setSelectedProject(project.id)} className="rounded-2xl border p-4 text-left hover:-translate-y-0.5 transition" style={{ borderColor: selectedProject === project.id ? 'var(--color-accent)' : 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><span className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--color-text-tertiary)' }}>{data.categories.find(c => c.id === project.category_id)?.name ?? 'Sin categoría'}</span><p className="font-medium text-sm mt-2" style={{ color: 'var(--color-text)' }}>{project.title}</p><p className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{project.format === 'vertical' ? '9:16' : project.format === 'horizontal' ? '16:9' : '1:1'} · {project.duration_minutes} min · Borrador</p></button>)}</div>}
-        </section>
-        {!!data?.publishing.length && <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}><h2 className="font-semibold text-sm mb-3" style={{ color: 'var(--color-text)' }}>Cola de publicación</h2>{data.publishing.map(job => <div key={job.id} className="py-3 border-t first:border-0" style={{ borderColor: 'var(--color-border)' }}><p className="text-sm" style={{ color: 'var(--color-text)' }}>{job.platforms.join(' · ')} — {job.status}</p><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>{job.detail}</p></div>)}</section>}
-        <footer className="text-center text-[11px] pb-5" style={{ color: 'var(--color-text-tertiary)' }}>Ultron Studio · Tus proyectos permanecen en este dispositivo.</footer>
-      </div>
-    </div>
-  );
-}
+        <DriveLibraryPanel localAssets={data?.library ?? []}/>
+
+
