@@ -288,10 +288,8 @@ async function executePhoneTool(name: string, rawArgs: string, context: PhoneToo
       case 'phone_snapshot': {
         let active = await phoneActionTimeout(phoneScreenShareActive());
         if (!active) {
-          const accessibility = await phoneActionTimeout(phoneAccessibilityEnabled());
-          if (!accessibility) {
-            return { ok: false, error: 'Enable Ultron in Android Accessibility settings first. Android requires this permission for safe screen sharing and touch control.' };
-          }
+          // Screen viewing uses Android MediaProjection consent only. Accessibility
+          // is a separate permission required later for taps, swipes and typing.
           // Starting capture invokes Android's own MediaProjection consent dialog.
           // The user must approve it; Ultron never bypasses the system permission.
           await startPhoneScreenShare();
