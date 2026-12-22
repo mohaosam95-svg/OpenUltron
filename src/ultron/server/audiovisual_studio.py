@@ -17,7 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio"])
@@ -152,6 +153,56 @@ async def create_project(body: ProjectCreate):
         data["projects"].insert(0, project)
         _write(data)
     return project
+
+
+@router.post("/projects/{project_id}/assets")
+async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
+    allowed = {".mp4", ".mov", ".webm", ".mkv", ".jpg", ".jpeg", ".png", ".webp", ".mp3", ".wav"}
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in allowed:
+        raise HTTPException(status_code=415, detail="Formato no admitido")
+    with _lock:
+        data = _read()
+        project = next((p for p in data["projects"] if p["id"] == project_id), None)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+        asset_id = uuid.uuid4().hex
+        media_dir = _data_dir() / "media"
+        media_dir.mkdir(parents=True, exist_ok=True)
+        target = media_dir / f"{asset_id}{suffix}"
+        size = 0
+        try:
+            with target.open("wb") as output:
+                while chunk := await file.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > 512 * 1024 * 1024:
+                        raise HTTPException(status_code=413, detail="El archivo supera el límite de 512 MB")
+                    output.write(chunk)
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        asset = {
+            "id": asset_id, "filename": Path(file.filename or f"asset{suffix}").name,
+            "path": str(target), "size_bytes": size,
+            "content_type": file.content_type or "application/octet-stream",
+            "created_at": _now(),
+        }
+        project.setdefault("assets", []).append(asset)
+        project["updated_at"] = _now()
+        _write(data)
+    return {k: v for k, v in asset.items() if k != "path"}
+
+@router.get("/assets/{asset_id}")
+async def get_project_asset(asset_id: str):
+    with _lock:
+        data = _read()
+        asset = next((a for p in data["projects"] for a in p.get("assets", []) if a["id"] == asset_id), None)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Archivo no encontrado")
+    path = Path(asset["path"]).resolve()
+    if path.parent != (_data_dir() / "media").resolve() or not path.is_file():
+        raise HTTPException(status_code=404, detail="Archivo no disponible")
+    return FileResponse(path, media_type=asset.get("content_type", "application/octet-stream"), filename=asset.get("filename"))
 
 @router.delete("/projects/{project_id}")
 async def delete_project(project_id: str):
