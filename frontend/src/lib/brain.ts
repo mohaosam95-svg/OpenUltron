@@ -201,6 +201,28 @@ async function* web(url: string, key: string, body: string, signal: AbortSignal)
 type PhoneToolCall = { id: string; name: string; arguments: string; index: number };
 type PhoneEvent = { type: 'text'; text: string } | { type: 'tools'; calls: PhoneToolCall[] };
 
+const PHONE_SCREEN_TOOLS = new Set([
+  'phone_snapshot', 'phone_tap', 'phone_long_press', 'phone_swipe', 'phone_scroll',
+  'phone_set_text', 'phone_back', 'phone_list_apps', 'phone_open_app', 'phone_open_url',
+]);
+
+/** Require an explicit phone/screen action before exposing Android UI controls. */
+export function isPhoneScreenRequest(text: string): boolean {
+  const value = String(text || '');
+  if (/\\b(screen|pantalla|screenshot|captura(?: de pantalla)?|screen\\s*share|compartir pantalla)\\b/i.test(value)) return true;
+  const action = /\\b(tap|click|press|long[ -]?press|swipe|scroll|type|write|open|launch|close|back|browse|navigate|visit|search|toca|pulsa|mant[eé]n pulsado|desliza|desplaza|escribe|abre|abrir|cierra|vuelve atrás|navega|visita|busca)\\b/i;
+  const device = /\\b(phone|mobile|android|app|application|móvil|movil|tel[eé]fono|aplicaci[oó]n|c[aá]mara|camera|whatsapp)\\b/i;
+  return action.test(value) && device.test(value);
+}
+
+/** Phone workspace access is separate from controlling the visible Android UI. */
+export function isPhoneWorkspaceRequest(text: string): boolean {
+  const value = String(text || '');
+  const device = /\\b(phone|mobile|android|móvil|movil|tel[eé]fono)\\b/i;
+  const files = /\\b(files?|folders?|workspace|carpeta|carpetas|archivos?)\\b/i;
+  return (device.test(value) && files.test(value)) || /\\b(selected folder|carpeta seleccionada|workspace del teléfono|archivos del móvil)\\b/i.test(value);
+}
+
 const PHONE_TOOLS = [
   { type: 'function', function: { name: 'phone_status', description: 'Check whether Ultron phone control and user-started screen sharing are enabled.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
   { type: 'function', function: { name: 'phone_snapshot', description: 'Get the latest frame from the screen-sharing session the user has already started.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
@@ -297,8 +319,8 @@ async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: bo
   }
 }
 
-async function* phoneResponseEvents(route: Route, body: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<PhoneEvent> {
-  const request = JSON.stringify({ ...route.body, ...body, tools: PHONE_TOOLS, tool_choice: 'auto', parallel_tool_calls: false, stream: true });
+async function* phoneResponseEvents(route: Route, body: Record<string, unknown>, signal: AbortSignal, tools: readonly unknown[]): AsyncGenerator<PhoneEvent> {
+  const request = JSON.stringify({ ...route.body, ...body, tools, tool_choice: 'auto', parallel_tool_calls: false, stream: true });
   const lines = NO_CORS.test(route.url)
     ? native('cloud', { url: route.url, key: route.key, body: request }, signal)
     : web(route.url, route.key, request, signal);
@@ -325,7 +347,11 @@ async function* phoneResponseEvents(route: Route, body: Record<string, unknown>,
 }
 
 export async function* answerWithPhoneTools(route: Route, messages: Msg[], image: string | null, signal: AbortSignal): AsyncGenerator<string> {
-  const thread: Msg[] = withImage(messages, image) as Msg[];
+  const lastUser = [...messages].reverse().find((message) => message.role === 'user')?.content;
+  const userText = typeof lastUser === 'string' ? lastUser : '';
+  const allowScreenTools = isPhoneScreenRequest(userText);
+  const tools = allowScreenTools ? PHONE_TOOLS : PHONE_TOOLS.filter((tool) => !PHONE_SCREEN_TOOLS.has(tool.function.name));
+  const thread: Msg[] = withImage(messages, allowScreenTools ? image : null) as Msg[];
   let totalCalls = 0;
   let sideEffectsAttempted = 0;
   for (let turn = 0; turn < 8; turn++) {
@@ -333,7 +359,7 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
     let calls: PhoneToolCall[] = [];
     const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
     try {
-      for await (const event of phoneResponseEvents(route, { messages: thread }, requestSignal)) {
+      for await (const event of phoneResponseEvents(route, { messages: thread }, requestSignal, tools)) {
         if (event.type === 'text') yield event.text;
         else calls = event.calls;
       }
