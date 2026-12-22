@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowLeft, ArrowUpRight, Clapperboard, FolderPlus, Film, Instagram, Layers3, Loader2, Plus, Send, Settings2, Sparkles, Youtube } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Camera, Clapperboard, FolderPlus, Film, Layers3, Loader2, Plus, Send, Settings2, Sparkles, Video } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
 type Category = { id: string; name: string; description: string; color: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
-type PublishJob = { id: string; project_id: string; platforms: string[]; status: string; detail: string };
-type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
+type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
+type LibraryAsset = { id: string; filename: string; size_bytes: number; project_id: string; project_title: string; category_name: string; url: string };
+type StorageAccount = { id: string; label: string; email: string; connected: boolean; status: string };
+type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; storage_accounts: StorageAccount[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 const field = 'w-full rounded-2xl border px-4 py-3 text-sm outline-none transition focus:ring-2';
@@ -39,6 +41,7 @@ export function StudioPage() {
   const [selectedProject, setSelectedProject] = useState('');
   const [caption, setCaption] = useState('');
   const [platforms, setPlatforms] = useState<string[]>(['youtube']);
+  const [accountCount, setAccountCount] = useState(1);
 
   const refresh = useCallback(async () => {
     try { setData(await request<StudioData>('')); setError(''); }
@@ -83,7 +86,7 @@ export function StudioPage() {
     if (!selectedProject || !platforms.length) return;
     setBusy(true); setError('');
     try {
-      await request<PublishJob>('/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: selectedProject, platforms, caption }) });
+      await request<PublishJob>('/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: selectedProject, platforms, accounts_per_platform: Object.fromEntries(platforms.map(id => [id, accountCount])), caption }) });
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
@@ -140,8 +143,9 @@ export function StudioPage() {
           <div className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
             <div className="flex items-center justify-between mb-5"><div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Publicación automática</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Prepara destinos y programación.</p></div><Send size={17} style={{ color: 'var(--color-accent)' }}/></div>
             <div className="space-y-2 mb-4">
-              {(data?.platforms ?? []).map(p => <button key={p.id} onClick={() => togglePlatform(p.id)} className="w-full flex items-center gap-3 rounded-2xl border p-3 text-left" style={{ borderColor: platforms.includes(p.id) ? 'var(--color-accent)' : 'var(--color-border)', background: platforms.includes(p.id) ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)' }}><span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}>{p.id === 'youtube' ? <Youtube size={17}/> : p.id === 'instagram' ? <Instagram size={17}/> : <ArrowUpRight size={17}/>}</span><span className="flex-1"><span className="block text-sm font-medium" style={{ color: 'var(--color-text)' }}>{p.name}</span><span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>{p.connected ? 'Conectada' : 'Requiere autorización oficial'}</span></span><span className="text-[10px] rounded-full px-2 py-1" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}>{p.connected ? 'Lista' : 'OAuth'}</span></button>)}
+              {(data?.platforms ?? []).map(p => <button key={p.id} onClick={() => togglePlatform(p.id)} className="w-full flex items-center gap-3 rounded-2xl border p-3 text-left" style={{ borderColor: platforms.includes(p.id) ? 'var(--color-accent)' : 'var(--color-border)', background: platforms.includes(p.id) ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)' }}><span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}>{p.id === 'youtube' ? <Video size={17}/> : p.id === 'instagram' ? <Camera size={17}/> : <ArrowUpRight size={17}/>}</span><span className="flex-1"><span className="block text-sm font-medium" style={{ color: 'var(--color-text)' }}>{p.name}</span><span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>{p.connected ? 'Conectada' : 'Requiere autorización oficial'}</span></span><span className="text-[10px] rounded-full px-2 py-1" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}>{p.connected ? 'Lista' : 'OAuth'}</span></button>)}
             </div>
+            <label className="block text-xs space-y-2 mb-3" style={{ color: 'var(--color-text-secondary)' }}>Número de cuentas de destino por red · {accountCount}<select className={field} style={fieldStyle} value={accountCount} onChange={e => setAccountCount(Number(e.target.value))}>{[1,2,3,4].map(n => <option key={n} value={n}>{n} cuenta{n > 1 ? 's' : ''}</option>)}</select></label>
             <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => setSelectedProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
             <label className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 mb-3 text-xs cursor-pointer hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
@@ -151,6 +155,15 @@ export function StudioPage() {
             <button disabled={busy || !selectedProject || !platforms.length} onClick={() => void publish()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>Preparar publicación</button>
             <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>No se publicará nada hasta completar la conexión oficial de cada cuenta y validar el vídeo.</p>
           </div>
+        </section>
+
+        <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <div className="flex items-center justify-between gap-3 mb-4"><div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Biblioteca de vídeos</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Todos tus archivos, organizados por proyecto y categoría.</p></div><span className="text-xs rounded-full px-3 py-1.5" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{data?.library.length ?? 0} archivos</span></div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+            {(data?.storage_accounts ?? []).map(account => <div key={account.id} className="rounded-2xl border p-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><div className="flex items-center justify-between gap-2"><span className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>{account.label}</span><span className="w-2 h-2 rounded-full" style={{ background: account.connected ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}/></div><p className="text-[11px] mt-2 truncate" style={{ color: 'var(--color-text-secondary)' }}>{account.email || 'Sin cuenta autorizada'}</p><p className="text-[10px] mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{account.connected ? 'Conectada' : 'Pendiente de OAuth'}</p></div>)}
+          </div>
+          {!data?.library.length ? <div className="text-center py-7"><Film size={24} className="mx-auto mb-2" style={{ color: 'var(--color-text-tertiary)' }}/><p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>La biblioteca aparecerá aquí cuando añadas vídeos o recursos a tus proyectos.</p></div> : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{data.library.map(asset => <a key={asset.id} href={asset.url} target="_blank" rel="noreferrer" className="rounded-2xl border p-3 flex items-center gap-3 hover:opacity-80" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}><Film size={19}/></div><span className="min-w-0"><span className="block text-sm font-medium truncate" style={{ color: 'var(--color-text)' }}>{asset.filename}</span><span className="block text-[11px] truncate mt-1" style={{ color: 'var(--color-text-secondary)' }}>{asset.project_title} · {asset.category_name}</span><span className="block text-[10px] mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{(asset.size_bytes / 1048576).toFixed(1)} MB</span></span></a>)}</div>}
+          <p className="text-[11px] mt-4" style={{ color: 'var(--color-text-tertiary)' }}>Las cuatro cuentas se muestran como destinos de almacenamiento. Solo aparecerán como conectadas cuando exista una autorización OAuth válida; los archivos originales continúan en el almacenamiento local de Ultron.</p>
         </section>
 
         <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
