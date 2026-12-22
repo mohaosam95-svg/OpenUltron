@@ -172,8 +172,6 @@ function ApiKeyInput({
 
 function CloudProviderStatus({ label, keyName }: { label: string; keyName: string }) {
   const [hasKey, setHasKey] = useState(false);
-  const desktopKeyStorage = isTauri();
-
   const refresh = useCallback(async () => {
     try {
       const status = await getCloudKeyStatus();
@@ -181,7 +179,7 @@ function CloudProviderStatus({ label, keyName }: { label: string; keyName: strin
     } catch {
       setHasKey(false);
     }
-  }, [desktopKeyStorage, keyName]);
+  }, [keyName]);
 
   useEffect(() => {
     void refresh();
