@@ -6,7 +6,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (c: string, a: Record<string, unknown>) => (native.calls.push([c, a]), native.reply(c, a)),
 }));
 
-import { answer, answerWithPhoneTools, copyPcKeys, isPhoneScreenRequest, isPhoneWorkspaceRequest, keyOwner, pcKeys, routes, sseText, tryKey, why, type Route } from './brain';
+import { answer, answerWithPhoneTools, copyPcKeys, isPhoneScreenRequest, isPhoneVisionRequest, isPhoneWorkspaceRequest, keyOwner, pcKeys, routes, sseText, tryKey, why, type Route } from './brain';
 import { loadLink } from './phone';
 
 const NV = `nvapi-${'a'.repeat(40)}`;
@@ -65,6 +65,13 @@ describe('phone intent boundaries', () => {
     expect(isPhoneWorkspaceRequest('Read the files in my Android folder')).toBe(true);
     expect(isPhoneWorkspaceRequest('Search the project files')).toBe(false);
     expect(isPhoneWorkspaceRequest('Open the phone screen')).toBe(false);
+  });
+
+  it('sends camera frames only for explicit visual questions', () => {
+    expect(isPhoneVisionRequest('What is this?')).toBe(true);
+    expect(isPhoneVisionRequest('Describe esto')).toBe(true);
+    expect(isPhoneVisionRequest('Research Android security news')).toBe(false);
+    expect(isPhoneVisionRequest('Fix the repository tests')).toBe(false);
   });
 });
 
