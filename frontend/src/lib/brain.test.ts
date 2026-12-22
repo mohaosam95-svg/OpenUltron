@@ -209,7 +209,7 @@ it('runs Android phone tools through cloud function calling and verifies every s
   expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'workspace_read')).toBe(true);
   expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'phone_list_apps')).toBe(true);
   expect(requestBodies[0].tool_choice).toBe('auto');
-  expect(requestBodies[0].messages[1].content[0].text).toContain('screenshot of my Android phone display');
+  expect(requestBodies[0].messages.some((message: any) => message.role === 'user' && typeof message.content === 'string' && message.content.includes('Press Back on my Android phone'))).toBe(true);
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenSnapshot')).toBe(true);
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|phoneBack')).toBe(true);
   expect(requestBodies[2].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
@@ -218,7 +218,7 @@ it('runs Android phone tools through cloud function calling and verifies every s
 it('captures a fresh native Android screen before asking the cloud model to inspect it', async () => {
   useAndroidNativeRuntime();
   const requestBodies: any[] = [];
-  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I can see the screen.' } }] }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I can see the screen.' } }] }) + '\n\n' + 'data: [DONE]\n\n';
   let screenActive = false;
   native.reply = (command) => {
     if (command.endsWith('|accessibilityStatus')) return { enabled: true };
