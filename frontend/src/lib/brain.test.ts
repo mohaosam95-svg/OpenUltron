@@ -221,7 +221,7 @@ it('captures a fresh native Android screen before asking the cloud model to insp
   const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I can see the screen.' } }] }) + '\n\n' + 'data: [DONE]\n\n';
   let screenActive = false;
   native.reply = (command) => {
-    if (command.endsWith('|accessibilityStatus')) return { enabled: true };
+    if (command.endsWith('|accessibilityStatus')) return { enabled: false };
     if (command.endsWith('|screenStart')) { screenActive = true; return undefined; }
     if (command.endsWith('|screenStatus')) return { active: screenActive };
     if (command.endsWith('|screenSnapshot')) return { jpegBase64: 'c2NyZWVu', capturedAt: Date.now() };
@@ -236,6 +236,7 @@ it('captures a fresh native Android screen before asking the cloud model to insp
   const output: string[] = [];
   for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal, 'screen')) output.push(part);
   expect(output.join('')).toBe('I can see the screen.');
+  expect(native.calls.some(([name]) => name === 'plugin:ultronphone|accessibilityStatus')).toBe(false);
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenStart')).toBe(true);
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenSnapshot')).toBe(true);
   expect(requestBodies).toHaveLength(1);
