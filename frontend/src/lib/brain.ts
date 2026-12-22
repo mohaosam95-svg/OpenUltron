@@ -363,7 +363,7 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
   const allowScreenTools = isPhoneScreenRequest(userText);
   const tools = allowScreenTools ? PHONE_TOOLS : PHONE_TOOLS.filter((tool) => !PHONE_SCREEN_TOOLS.has(tool.function.name));
   const includeImage = imageSource === 'camera' || (imageSource === 'screen' && allowScreenTools);
-  const thread: Msg[] = withImage(messages, includeImage ? image : null) as Msg[];
+  const thread: Msg[] = withImage(messages, includeImage ? image : null, imageSource === 'screen' ? 'screen' : 'camera') as Msg[];
   let totalCalls = 0;
   let sideEffectsAttempted = 0;
   for (let turn = 0; turn < 8; turn++) {
