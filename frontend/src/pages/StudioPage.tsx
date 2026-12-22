@@ -46,7 +46,7 @@ export function StudioPage() {
   const [selectedProject, setSelectedProject] = useState('');
   const [caption, setCaption] = useState('');
   const [platforms, setPlatforms] = useState<string[]>(['youtube']);
-  const [accountCount, setAccountCount] = useState(1);
+  const [accountsPerPlatform, setAccountsPerPlatform] = useState<Record<string, number>>({ youtube: 1, instagram: 1, tiktok: 1, facebook: 1 });
 
   const refresh = useCallback(async () => {
     try { setData(await request<StudioData>('')); setError(''); }
@@ -121,7 +121,7 @@ export function StudioPage() {
     if (!selectedProject || !platforms.length) return;
     setBusy(true); setError('');
     try {
-      await request<PublishJob>('/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: selectedProject, platforms, accounts_per_platform: Object.fromEntries(platforms.map(id => [id, accountCount])), caption }) });
+      await request<PublishJob>('/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: selectedProject, platforms, accounts_per_platform: Object.fromEntries(platforms.map(id => [id, accountsPerPlatform[id] ?? 1])), caption }) });
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
@@ -182,7 +182,7 @@ export function StudioPage() {
             <div className="space-y-2 mb-4">
               {(data?.platforms ?? []).map(p => <button key={p.id} onClick={() => togglePlatform(p.id)} className="w-full flex items-center gap-3 rounded-2xl border p-3 text-left" style={{ borderColor: platforms.includes(p.id) ? 'var(--color-accent)' : 'var(--color-border)', background: platforms.includes(p.id) ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)' }}><span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}>{p.id === 'youtube' ? <Video size={17}/> : p.id === 'instagram' ? <Camera size={17}/> : <ArrowUpRight size={17}/>}</span><span className="flex-1"><span className="block text-sm font-medium" style={{ color: 'var(--color-text)' }}>{p.name}</span><span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>{p.connected ? 'Conectada' : 'Requiere autorización oficial'}</span></span><span className="text-[10px] rounded-full px-2 py-1" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}>{p.connected ? 'Lista' : 'OAuth'}</span></button>)}
             </div>
-            <label className="block text-xs space-y-2 mb-3" style={{ color: 'var(--color-text-secondary)' }}>Número de cuentas de destino por red · {accountCount}<select className={field} style={fieldStyle} value={accountCount} onChange={e => setAccountCount(Number(e.target.value))}>{Array.from({ length: 10 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} cuenta{n > 1 ? 's' : ''}</option>)}</select></label>
+            <div className="space-y-2 mb-3">{(data?.platforms ?? []).filter(p => platforms.includes(p.id)).map(p => <label key={p.id} className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{p.name}<select className="rounded-lg border px-2 py-1.5" style={fieldStyle} value={accountsPerPlatform[p.id] ?? 1} onChange={e => setAccountsPerPlatform(current => ({ ...current, [p.id]: Number(e.target.value) }))}>{Array.from({ length: 10 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} cuenta{n > 1 ? 's' : ''}</option>)}</select></label>)}</div>
             <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => setSelectedProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
             <label className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 mb-3 text-xs cursor-pointer hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
