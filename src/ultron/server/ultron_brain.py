@@ -1703,6 +1703,8 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
     # with none, the model took #1 (the site logo) on Amazon 5/5; "low" on the first
     # round only fixed that (4/5) without slowing the clicks that follow.
     page_task = bool(live) and "page open in the user's" in live
+    # Hold action-task narration until a tool call proves the action happened.
+    defer_text = bool(_PC_TASK.search(last))
     for _ in range(
         12
     ):  # bounded tool rounds (the model often does one click per round)
@@ -1724,7 +1726,8 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
                 ):  # a text tool call started mid-answer: hide it
                     muted = True
                     continue
-                yield delta
+                if not defer_text:
+                    yield delta
                 continue
             buf += delta
             # Hold a round that starts with "<" or a bare tool name: a call written as
@@ -1745,8 +1748,9 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
                 )
             ):
                 live = True
-                yield (" " if shown else "") + buf.lstrip()
-                shown = True
+                if not defer_text:
+                    yield (" " if shown else "") + buf.lstrip()
+                    shown = True
         content = msg.get("content") or ""
         calls = (
             msg.get("tool_calls") or _text_tool_calls(content) or _bare_call(content)
@@ -1767,13 +1771,11 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
                 continue
             # 'desktop_click {"id": 15} Done.': never speak a call written as text.
             text = re.sub(r"\b[a-z]+_[a-z_]+\s*\{[^{}]*\}\s*", "", text).strip()
-            if not live and text and not text.startswith("<"):
-                yield (" " if shown else "") + text
-                shown = True
-            # The model sometimes only *announces* an action ("Opening GitHub now",
-            # "Done." with no tool used) and stops. Tell it once to actually do it.
+            # Hold action claims until a tool call proves the action happened.
+            # Nudge once if the model only announces the action, then refuse to
+            # repeat an unverified claim as if it were complete.
             if not nudged and (
-                not text  # an empty reply: the user would hear nothing
+                not text
                 or _ANNOUNCED.search(text)
                 or (rounds == 0 and _CLAIMED_DONE.match(text))
             ):
@@ -1786,6 +1788,14 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
                     },
                 ]
                 continue
+            if nudged and (
+                not text or _ANNOUNCED.search(text) or _CLAIMED_DONE.match(text)
+            ):
+                yield "I couldn't verify or complete that action: no tool confirmed it, so I won't claim it is done."
+                return
+            if not shown and text and not text.startswith("<"):
+                yield (" " if shown else "") + text
+                shown = True
             return
         convo.append(
             {
