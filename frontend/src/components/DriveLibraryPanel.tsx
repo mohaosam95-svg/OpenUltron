@@ -78,8 +78,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
     return next;
   }, [saveSession]);
 
-  const load = useCallback(async (provided?: Session) => {
-    const current = provided || session;
+  const load = useCallback(async (current: Session) => {
     if (!current || !SUPABASE_ANON_KEY) return;
     setLoading(true);
     setError('');
@@ -127,7 +126,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
     } finally {
       setLoading(false);
     }
-  }, [session, withFreshSession, saveSession]);
+  }, [withFreshSession, saveSession]);
 
   useEffect(() => {
     try {
@@ -242,7 +241,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
     <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <div className="flex items-center justify-between gap-3 mb-4">
         <div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Biblioteca de vídeos · Google Drive</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Una biblioteca central con reparto automático entre tus cuatro cuentas.</p></div>
-        <div className="flex items-center gap-2"><span className="text-xs rounded-full px-3 py-1.5" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{connected}/4 conectadas</span>{session && <button onClick={() => void load()} className="p-2 rounded-xl border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }} title="Actualizar"><RefreshCw size={15}/></button>}</div>
+        <div className="flex items-center gap-2"><span className="text-xs rounded-full px-3 py-1.5" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{connected}/4 conectadas</span>{session && <button onClick={() => session && void load(session)} className="p-2 rounded-xl border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }} title="Actualizar"><RefreshCw size={15}/></button>}</div>
       </div>
       {!session ? (
         <div className="rounded-2xl p-4 space-y-3" style={{ background: 'var(--color-bg-secondary)' }}>
