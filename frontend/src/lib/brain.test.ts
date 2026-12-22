@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => ({ calls: [] as [string, Record<string, unknown>][], reply: (_c: string, _a: Record<string, unknown>): unknown => undefined }));
+const originalTauriDescriptor = Object.getOwnPropertyDescriptor(window, '__TAURI_INTERNALS__');
+const originalUserAgentDescriptor = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+const useAndroidNativeRuntime = () => {
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 12)' });
+};
+
 vi.mock('@tauri-apps/api/core', () => ({
   Channel: class { onmessage = (_: unknown) => {}; },
   invoke: async (c: string, a: Record<string, unknown>) => (native.calls.push([c, a]), native.reply(c, a)),
@@ -34,7 +41,12 @@ beforeEach(() => {
   native.calls = [];
   native.reply = () => undefined;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  if (originalTauriDescriptor) Object.defineProperty(window, '__TAURI_INTERNALS__', originalTauriDescriptor);
+  else delete (window as any).__TAURI_INTERNALS__;
+  if (originalUserAgentDescriptor) Object.defineProperty(navigator, 'userAgent', originalUserAgentDescriptor);
+});
 
 describe('phone intent boundaries', () => {
   it.each([
@@ -172,6 +184,7 @@ it('Claude and OpenAI never get the temperature they refuse, not even as the PCâ
 
 
 it('runs Android phone tools through cloud function calling and verifies every screen action', async () => {
+  useAndroidNativeRuntime();
   const requestBodies: any[] = [];
   const toolEvent = (id: string, name: string) => 'data: ' + JSON.stringify({
     choices: [{ delta: { tool_calls: [{ index: 0, id, type: 'function', function: { name, arguments: '{}' } }] } }],
@@ -210,6 +223,7 @@ it('runs Android phone tools through cloud function calling and verifies every s
 });
 
 it('does not execute a screen action from the same model turn as its snapshot', async () => {
+  useAndroidNativeRuntime();
   const requestBodies: any[] = [];
   native.reply = (command) => {
     if (command.endsWith('|screenStatus')) return { active: true };
