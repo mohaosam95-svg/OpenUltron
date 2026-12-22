@@ -260,7 +260,16 @@ function phoneActionTimeout<T>(promise: Promise<T>, ms = 8000): Promise<T> {
   });
 }
 
-type PhoneToolContext = { screenObserved: boolean };\n\nasync function requireFreshScreen(context: PhoneToolContext): Promise<void> {\n  if (!context.screenObserved) throw new Error('Take a fresh phone_snapshot before changing the Android screen.');\n  if (!(await phoneActionTimeout(phoneScreenShareActive()))) throw new Error('Screen sharing stopped. Ask the user to start it again.');\n  if (!(await phoneActionTimeout(phoneAccessibilityEnabled()))) throw new Error('Enable Ultron in Android Accessibility settings before screen interaction.');\n  context.screenObserved = false;\n}\n\nasync function executePhoneTool(name: string, rawArgs: string, context: PhoneToolContext): Promise<{ ok: boolean; result?: unknown; error?: string; image?: string }> {
+type PhoneToolContext = { screenObserved: boolean };
+
+async function requireFreshScreen(context: PhoneToolContext): Promise<void> {
+  if (!context.screenObserved) throw new Error('Take a fresh phone_snapshot before changing the Android screen.');
+  if (!(await phoneActionTimeout(phoneScreenShareActive()))) throw new Error('Screen sharing stopped. Ask the user to start it again.');
+  if (!(await phoneActionTimeout(phoneAccessibilityEnabled()))) throw new Error('Enable Ultron in Android Accessibility settings before screen interaction.');
+  context.screenObserved = false;
+}
+
+async function executePhoneTool(name: string, rawArgs: string, context: PhoneToolContext): Promise<{ ok: boolean; result?: unknown; error?: string; image?: string }> {
   let args: Record<string, unknown>;
   try {
     args = JSON.parse(rawArgs || '{}');
