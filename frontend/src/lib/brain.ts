@@ -252,7 +252,7 @@ function phoneActionTimeout<T>(promise: Promise<T>, ms = 8000): Promise<T> {
   });
 }
 
-async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: boolean; result?: unknown; error?: string; image?: string }> {
+type PhoneToolContext = { screenObserved: boolean };\n\nasync function requireFreshScreen(context: PhoneToolContext): Promise<void> {\n  if (!context.screenObserved) throw new Error('Take a fresh phone_snapshot before changing the Android screen.');\n  if (!(await phoneActionTimeout(phoneScreenShareActive()))) throw new Error('Screen sharing stopped. Ask the user to start it again.');\n  if (!(await phoneActionTimeout(phoneAccessibilityEnabled()))) throw new Error('Enable Ultron in Android Accessibility settings before screen interaction.');\n  context.screenObserved = false;\n}\n\nasync function executePhoneTool(name: string, rawArgs: string, context: PhoneToolContext): Promise<{ ok: boolean; result?: unknown; error?: string; image?: string }> {
   let args: Record<string, unknown>;
   try {
     args = JSON.parse(rawArgs || '{}');
@@ -289,10 +289,10 @@ async function executePhoneTool(name: string, rawArgs: string): Promise<{ ok: bo
       }
       case 'phone_open_app':
         if (typeof args.package_name !== 'string') throw new Error('package_name is required');
-        await phoneActionTimeout(phoneOpenApp(args.package_name)); return { ok: true, result: 'App opened.' };
+        await phoneActionTimeout(phoneOpenApp(args.package_name)); context.screenObserved = false; return { ok: true, result: 'App opened.' };
       case 'phone_open_url':
         if (typeof args.url !== 'string' || !(args.url.startsWith('https://') || args.url.startsWith('http://'))) throw new Error('Only HTTP(S) URLs are allowed.');
-        await phoneActionTimeout(phoneOpenUrl(args.url)); return { ok: true, result: 'URL opened.' };
+        await phoneActionTimeout(phoneOpenUrl(args.url)); context.screenObserved = false; return { ok: true, result: 'URL opened.' };
       case 'workspace_status':
         return { ok: true, result: await phoneActionTimeout(phoneWorkspaceStatus()) };
       case 'workspace_list': {
@@ -388,7 +388,7 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
       totalCalls += 1;
       signal.throwIfAborted();
       if (['phone_tap', 'phone_long_press', 'phone_swipe', 'phone_scroll', 'phone_set_text', 'phone_back', 'phone_open_app', 'phone_open_url', 'workspace_write'].includes(call.name)) sideEffectsAttempted += 1;
-      const result = await executePhoneTool(call.name, call.arguments);
+      const result = await executePhoneTool(call.name, call.arguments, context);
       thread.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ ok: result.ok, result: result.result, error: result.error }) });
       if (result.image) {
         thread.push({ role: 'user', content: [
