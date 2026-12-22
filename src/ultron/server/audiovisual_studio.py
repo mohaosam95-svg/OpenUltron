@@ -87,13 +87,49 @@ class PublishRequest(BaseModel):
     platforms: list[str] = Field(min_length=1, max_length=5)
     caption: str = Field(default="", max_length=2200)
     scheduled_at: str | None = None
+    accounts_per_platform: dict[str, int] = Field(default_factory=dict)
 
 @router.get("")
 async def get_studio(request: Request):
     with _lock:
         data = _read()
+    library = []
+    for project in data["projects"]:
+        category = next((c["name"] for c in data["categories"] if c["id"] == project.get("category_id")), "Sin categoría")
+        for asset in project.get("assets", []):
+            library.append({
+                **{k: v for k, v in asset.items() if k != "path"},
+                "project_id": project["id"],
+                "project_title": project["title"],
+                "category_id": project.get("category_id"),
+                "category_name": category,
+                "url": f"/v1/studio/assets/{asset['id']}",
+            })
+    raw_accounts = os.environ.get("OPENJARVIS_STUDIO_DRIVE_ACCOUNTS", "").strip()
+    configured_accounts = []
+    if raw_accounts:
+        try:
+            parsed_accounts = json.loads(raw_accounts)
+            if isinstance(parsed_accounts, list):
+                for index, account in enumerate(parsed_accounts[:4], start=1):
+                    if isinstance(account, dict):
+                        connected = bool(account.get("connected")) and bool(account.get("email"))
+                        configured_accounts.append({
+                            "id": str(account.get("id") or f"drive-{index}"),
+                            "label": str(account.get("label") or f"Cuenta Google {index}"),
+                            "email": str(account.get("email") or ""),
+                            "connected": connected,
+                            "status": "connected" if connected else "needs_oauth",
+                        })
+        except (TypeError, ValueError):
+            configured_accounts = []
+    while len(configured_accounts) < 4:
+        index = len(configured_accounts) + 1
+        configured_accounts.append({"id": f"drive-{index}", "label": f"Cuenta Google {index}", "email": "", "connected": False, "status": "needs_oauth"})
     return {
         **data,
+        "library": library,
+        "storage_accounts": configured_accounts,
         "ai": {"configured": getattr(request.app.state, "engine", None) is not None, "mode": getattr(request.app.state, "engine_name", "") or "ultron-engine", "model": getattr(request.app.state, "model", "")},
         "platforms": [
             {"id": "youtube", "name": "YouTube", "connected": False, "status": "oauth_required"},
@@ -231,6 +267,7 @@ async def queue_publish(body: PublishRequest):
             "id": uuid.uuid4().hex,
             "project_id": body.project_id,
             "platforms": body.platforms,
+            "accounts_per_platform": {p: max(1, min(4, int(body.accounts_per_platform.get(p, 1)))) for p in body.platforms},
             "caption": body.caption,
             "scheduled_at": body.scheduled_at,
             "status": "needs_connection",
