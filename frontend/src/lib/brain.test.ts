@@ -196,13 +196,14 @@ it('runs Android phone tools through cloud function calling and verifies every s
   const route = routes(link, { openrouter: OR }, ask, null)[0];
   const phoneAsk = [ask[0], { role: 'user', content: 'Press Back on my Android phone' }];
   const output: string[] = [];
-  for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal)) output.push(part);
+  for await (const part of answerWithPhoneTools(route, phoneAsk, 'data:image/jpeg;base64,screen-frame', new AbortController().signal, 'screen')) output.push(part);
   expect(output.join('')).toBe('Done.');
   expect(requestBodies).toHaveLength(4);
   expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'phone_back')).toBe(true);
   expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'workspace_read')).toBe(true);
   expect(requestBodies[0].tools.some((tool: any) => tool.function.name === 'phone_list_apps')).toBe(true);
   expect(requestBodies[0].tool_choice).toBe('auto');
+  expect(requestBodies[0].messages[1].content[0].text).toContain('screenshot of my Android phone display');
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenSnapshot')).toBe(true);
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|phoneBack')).toBe(true);
   expect(requestBodies[2].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
@@ -247,6 +248,7 @@ it('keeps an explicitly requested camera image without enabling screen controls'
     // No output expected.
   }
   expect(requestBody.messages[1].content[1].image_url.url).toBe('data:image/jpeg;base64,camera-frame');
+  expect(requestBody.messages[1].content[0].text).toContain('what my phone camera sees');
   const names = requestBody.tools.map((tool: any) => tool.function.name);
   expect(names).not.toContain('phone_snapshot');
   expect(names).toContain('workspace_read');
