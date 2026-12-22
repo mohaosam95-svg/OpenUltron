@@ -39,6 +39,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('phone intent boundaries', () => {
   it.each([
     'Look at my screen',
+    'What is on my screen?',
     'Mira la pantalla del teléfono',
     'Abre WhatsApp en mi móvil',
     'Tap the Android screen',
@@ -49,6 +50,7 @@ describe('phone intent boundaries', () => {
 
   it.each([
     'Research the latest Android security news',
+    'How does screen resolution work?',
     'Fix the repository tests',
     'What is a mobile operating system?',
     'Open the project documentation on my PC',
