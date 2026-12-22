@@ -2,14 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowLeft, ArrowUpRight, Camera, Clapperboard, FolderPlus, Film, Layers3, Loader2, Plus, Send, Settings2, Sparkles, Video } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
 type Category = { id: string; name: string; description: string; color: string };
-type Project = { id: string; title: string; category_id: string; prompt: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
+type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; project_id: string; project_title: string; category_name: string; url: string };
-type StorageAccount = { id: string; label: string; email: string; connected: boolean; status: string };
-type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; storage_accounts: StorageAccount[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
+type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 const field = 'w-full rounded-2xl border px-4 py-3 text-sm outline-none transition focus:ring-2';
@@ -36,6 +36,10 @@ export function StudioPage() {
   const [categoryDescription, setCategoryDescription] = useState('');
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
+  const [script, setScript] = useState('');
+  const [generatingScript, setGeneratingScript] = useState(false);
+  const selectedModel = useAppStore(s => s.selectedModel);
+  const models = useAppStore(s => s.models);
   const [categoryId, setCategoryId] = useState('islamic');
   const [format, setFormat] = useState('vertical');
   const [duration, setDuration] = useState(1);
@@ -55,10 +59,40 @@ export function StudioPage() {
     if (!title.trim() || !data?.categories.length) return;
     setBusy(true); setError('');
     try {
-      await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
-      setTitle(''); setPrompt(''); await refresh();
+      await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, script, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
+      setTitle(''); setPrompt(''); setScript(''); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
+  };
+
+  const generateScript = async () => {
+    if (!prompt.trim()) return;
+    setGeneratingScript(true); setError('');
+    try {
+      const categoryName = data?.categories.find(c => c.id === categoryId)?.name ?? 'General';
+      const response = await apiFetch('/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: selectedModel || models[0]?.id || 'default',
+          temperature: 0.65,
+          max_tokens: 4096,
+          messages: [
+            { role: 'system', content: 'Eres director creativo, guionista, investigador y productor audiovisual. Escribe en español. Entrega un guion listo para producir, con gancho inicial, narración completa, escenas numeradas con duración aproximada, indicaciones visuales, texto en pantalla, música/sonido y cierre con llamada a la acción. Respeta el formato y la duración solicitados. No inventes datos, citas, fuentes ni estadísticas. Si el tema es islámico, no inventes ayat ni hadices: incluye referencias verificables cuando las conozcas y marca explícitamente lo que deba verificarse antes de publicar.' },
+            { role: 'user', content: 'Crea el guion de este vídeo. Título: ' + (title.trim() || 'Por definir') + '. Categoría: ' + categoryName + '. Formato: ' + format + '. Duración objetivo: ' + duration + ' minutos. Brief del usuario: ' + prompt.trim() + '. Devuelve el guion estructurado y las escenas.' }
+          ]
+        })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.detail || body.error?.message || body.error || 'El motor de IA no pudo generar el guion.');
+      const generated = body.choices?.[0]?.message?.content;
+      if (!generated) throw new Error('El motor no devolvió texto para el guion.');
+      setScript(generated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGeneratingScript(false);
+    }
   };
 
   const createCategory = async () => {
@@ -131,13 +165,15 @@ export function StudioPage() {
             <div className="space-y-3">
               <input className={field} style={fieldStyle} placeholder="Título del vídeo" value={title} onChange={e => setTitle(e.target.value)}/>
               <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
+              <button disabled={generatingScript || !prompt.trim()} onClick={() => void generateScript()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Sparkles size={16}/>{generatingScript ? 'La IA está escribiendo…' : 'Generar guion con IA'}</button>
+              <textarea className={field + ' min-h-44 resize-y'} style={fieldStyle} placeholder="El guion generado aparecerá aquí. Puedes revisarlo y editarlo antes de guardar el proyecto." value={script} onChange={e => setScript(e.target.value)}/>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Categoría<select className={field} style={fieldStyle} value={categoryId} onChange={e => setCategoryId(e.target.value)}>{data?.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
                 <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Formato<select className={field} style={fieldStyle} value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="horizontal">Horizontal · 16:9</option><option value="square">Cuadrado · 1:1</option></select></label>
               </div>
               <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Duración objetivo · {duration} min<input type="range" min="1" max="90" value={duration} onChange={e => setDuration(Number(e.target.value))} className="w-full accent-current"/></label>
               <button disabled={busy || !title.trim() || loading} onClick={() => void createProject()} className="w-full rounded-2xl px-4 py-3.5 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Plus size={17}/> Crear proyecto</button>
-              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Se guarda como borrador. La generación de guion, voz, escenas y render se incorporará al flujo de producción.</p>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion se genera con el motor y modelo activos de Ultron. Revísalo antes de guardar; voz, montaje y render siguen en desarrollo.</p>
             </div>
           </div>
 
