@@ -42,7 +42,7 @@ type StoredObject = { name: string; metadata?: { size?: number; mimetype?: strin
 const DEFAULT_PROJECT_URL = 'https://faqfipofrexhbyhycjfq.supabase.co';
 const PROJECT_URL = (SUPABASE_URL || DEFAULT_PROJECT_URL).replace(/\/+$/, '');
 // Supabase publishable keys are intended for browser use; RLS and Edge Functions enforce authorization.
-const STUDIO_PUBLIC_KEY = STUDIO_PUBLIC_KEY || (PROJECT_URL === DEFAULT_PROJECT_URL ? 'sb_publishable_ZWcnDolwodCyaJ6hm7EuqQ_Y3HMJcJf' : '');
+const STUDIO_PUBLIC_KEY = SUPABASE_ANON_KEY || (PROJECT_URL === DEFAULT_PROJECT_URL ? 'sb_publishable_ZWcnDolwodCyaJ6hm7EuqQ_Y3HMJcJf' : '');
 const SESSION_KEY = 'ultron.studio.supabase.session';
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 
