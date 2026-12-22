@@ -284,7 +284,9 @@ async function executePhoneTool(name: string, rawArgs: string, context: PhoneToo
       case 'phone_snapshot': {
         if (!(await phoneActionTimeout(phoneScreenShareActive()))) return { ok: false, error: 'The user has not started screen sharing. Ask them to tap the screen-share control in Ultron.' };
         const image = await phoneActionTimeout(phoneScreenSnapshot());
-        return image ? { ok: true, result: 'Latest screen frame attached below.', image } : { ok: false, error: 'No screen frame is available yet.' };
+        if (!image) return { ok: false, error: 'No screen frame is available yet.' };
+        context.screenObserved = true;
+        return { ok: true, result: 'Latest screen frame attached below.', image };
       }
       case 'phone_tap':
         await phoneActionTimeout(phoneTap(Number(args.x), Number(args.y))); return { ok: true, result: 'Tap completed.' };
@@ -375,6 +377,8 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
   const thread: Msg[] = withImage(messages, includeImage ? image : null, imageSource === 'screen' ? 'screen' : 'camera') as Msg[];
   let totalCalls = 0;
   let sideEffectsAttempted = 0;
+  // The initial frame is safe to act on only when it was explicitly supplied as a screen image.
+  const context: PhoneToolContext = { screenObserved: includeImage && Boolean(image) };
   for (let turn = 0; turn < 8; turn++) {
     signal.throwIfAborted();
     let calls: PhoneToolCall[] = [];
