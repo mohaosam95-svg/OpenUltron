@@ -161,7 +161,7 @@ export function StudioPage() {
 
         <section className="grid lg:grid-cols-[1.05fr_.95fr] gap-5">
           <div className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-            <div className="flex items-center gap-2 mb-5"><Sparkles size={17} style={{ color: 'var(--color-accent)' }}/><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Crear un vídeo</h2></div>
+            <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-2"><Sparkles size={17} style={{ color: 'var(--color-accent)' }}/><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Crear un vídeo</h2></div><span className="text-[10px]" style={{ color: data?.ai.configured ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>{data?.ai.configured ? 'IA activa · ' + data.ai.mode : 'Configura IA en Ajustes'}</span></div>
             <div className="space-y-3">
               <input className={field} style={fieldStyle} placeholder="Título del vídeo" value={title} onChange={e => setTitle(e.target.value)}/>
               <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
