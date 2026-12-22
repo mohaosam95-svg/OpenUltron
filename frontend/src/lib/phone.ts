@@ -355,12 +355,13 @@ export function cameraCommand(said: string, now: Cam): Cam | 'on' | 'off' | null
 
 type Msg = { role: string; content: string };
 /** Standalone phone: put the camera picture into the last question (OpenAI image format). */
-export function withImage(messages: Msg[], image: string | null): object[] {
+export function withImage(messages: Msg[], image: string | null, source: 'screen' | 'camera' = 'camera'): object[] {
   if (!image || !messages.length) return messages;
   const last = messages[messages.length - 1];
-  const text =
-    `${last.content}\n\n(This picture is what my phone camera sees right now. Answer from it. Name things exactly, ` +
-    'read any text, and say so if you cannot tell. If two pictures are side by side, they are my back and front cameras.)';
+  const guidance = source === 'screen'
+    ? 'This is a current screenshot of my Android phone display. Read the visible interface and text; distinguish UI elements from the wallpaper.'
+    : 'This picture is what my phone camera sees right now. Answer from it, name things exactly, read any text, and say so if you cannot tell. If two pictures are side by side, they are my back and front cameras.';
+  const text = `${last.content}\n\n(${guidance})`;
   return [...messages.slice(0, -1), { role: last.role, content: [{ type: 'text', text }, { type: 'image_url', image_url: { url: image } }] }];
 }
 
