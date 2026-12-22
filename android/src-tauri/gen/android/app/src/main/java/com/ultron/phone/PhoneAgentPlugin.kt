@@ -221,8 +221,20 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun phoneOpenApp(invoke: Invoke) {
         val a = invoke.parseArgs(PackageArgs::class.java)
-        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
-        if (service.openApp(a.packageName)) invoke.resolve() else invoke.reject("App not found or could not be opened")
+        if (a.packageName.isBlank() || a.packageName.length > 255) {
+            return invoke.reject("Invalid Android package name")
+        }
+        // Launching an app is an ordinary Android activity action; it must not
+        // depend on Accessibility, which is needed only for screen interaction.
+        val launch = runCatching { activity.packageManager.getLaunchIntentForPackage(a.packageName) }.getOrNull()
+            ?: return invoke.reject("App not found or could not be opened")
+        try {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(launch)
+            invoke.resolve()
+        } catch (_: Exception) {
+            invoke.reject("App not found or could not be opened")
+        }
     }
 
     @Command
