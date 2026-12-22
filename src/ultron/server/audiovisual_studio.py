@@ -106,31 +106,9 @@ async def get_studio(request: Request):
                 "category_name": category,
                 "url": f"/v1/studio/assets/{asset['id']}",
             })
-    raw_accounts = os.environ.get("OPENJARVIS_STUDIO_DRIVE_ACCOUNTS", "").strip()
-    configured_accounts = []
-    if raw_accounts:
-        try:
-            parsed_accounts = json.loads(raw_accounts)
-            if isinstance(parsed_accounts, list):
-                for index, account in enumerate(parsed_accounts[:4], start=1):
-                    if isinstance(account, dict):
-                        connected = bool(account.get("connected")) and bool(account.get("email"))
-                        configured_accounts.append({
-                            "id": str(account.get("id") or f"drive-{index}"),
-                            "label": str(account.get("label") or f"Cuenta Google {index}"),
-                            "email": str(account.get("email") or ""),
-                            "connected": connected,
-                            "status": "connected" if connected else "needs_oauth",
-                        })
-        except (TypeError, ValueError):
-            configured_accounts = []
-    while len(configured_accounts) < 4:
-        index = len(configured_accounts) + 1
-        configured_accounts.append({"id": f"drive-{index}", "label": f"Cuenta Google {index}", "email": "", "connected": False, "status": "needs_oauth"})
     return {
         **data,
         "library": library,
-        "storage_accounts": configured_accounts,
         "ai": {"configured": getattr(request.app.state, "engine", None) is not None, "mode": getattr(request.app.state, "engine_name", "") or "ultron-engine", "model": getattr(request.app.state, "model", "")},
         "platforms": [
             {"id": "youtube", "name": "YouTube", "connected": False, "status": "oauth_required"},
