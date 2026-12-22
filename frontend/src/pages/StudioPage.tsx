@@ -27,6 +27,7 @@ export function StudioPage() {
   const [data, setData] = useState<StudioData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [categoryName, setCategoryName] = useState('');
   const [categoryDescription, setCategoryDescription] = useState('');
@@ -64,6 +65,18 @@ export function StudioPage() {
       setCategoryName(''); setCategoryDescription(''); await refresh(); setCategoryId(item.id);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
+  };
+
+  const uploadAsset = async (file?: File) => {
+    if (!file || !selectedProject) return;
+    setUploading(true); setError('');
+    try {
+      const form = new FormData(); form.append('file', file);
+      const response = await apiFetch('/v1/studio/projects/' + encodeURIComponent(selectedProject) + '/assets', { method: 'POST', body: form });
+      if (!response.ok) { let message = 'No se pudo subir el archivo'; try { const body = await response.json(); message = body.detail || message; } catch {} throw new Error(message); }
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setUploading(false); }
   };
 
   const publish = async () => {
@@ -130,6 +143,10 @@ export function StudioPage() {
               {(data?.platforms ?? []).map(p => <button key={p.id} onClick={() => togglePlatform(p.id)} className="w-full flex items-center gap-3 rounded-2xl border p-3 text-left" style={{ borderColor: platforms.includes(p.id) ? 'var(--color-accent)' : 'var(--color-border)', background: platforms.includes(p.id) ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)' }}><span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}>{p.id === 'youtube' ? <Youtube size={17}/> : p.id === 'instagram' ? <Instagram size={17}/> : <ArrowUpRight size={17}/>}</span><span className="flex-1"><span className="block text-sm font-medium" style={{ color: 'var(--color-text)' }}>{p.name}</span><span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>{p.connected ? 'Conectada' : 'Requiere autorización oficial'}</span></span><span className="text-[10px] rounded-full px-2 py-1" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}>{p.connected ? 'Lista' : 'OAuth'}</span></button>)}
             </div>
             <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => setSelectedProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
+            <label className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 mb-3 text-xs cursor-pointer hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
+              <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
+              <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
+            </label>
             <textarea className={field + ' min-h-20 mb-3 resize-y'} style={fieldStyle} placeholder="Texto de la publicación y hashtags" value={caption} onChange={e => setCaption(e.target.value)}/>
             <button disabled={busy || !selectedProject || !platforms.length} onClick={() => void publish()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>Preparar publicación</button>
             <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>No se publicará nada hasta completar la conexión oficial de cada cuenta y validar el vídeo.</p>
