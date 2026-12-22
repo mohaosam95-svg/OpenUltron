@@ -215,13 +215,10 @@ it('runs Android phone tools through cloud function calling and verifies every s
   expect(requestBodies[2].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
 });
 
-it('automatically opens Android screen-capture consent when asked to inspect the screen', async () => {
+it('captures a fresh native Android screen before asking the cloud model to inspect it', async () => {
   useAndroidNativeRuntime();
   const requestBodies: any[] = [];
-  const snapshotEvent = 'data: ' + JSON.stringify({
-    choices: [{ delta: { tool_calls: [{ index: 0, id: 'auto_snapshot', type: 'function', function: { name: 'phone_snapshot', arguments: '{}' } }] } }],
-  }) + '\n\n' + 'data: [DONE]\n\n';
-  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I can see the screen.' } }] }) + '\n\n' + 'data: [DONE]\n\n';
+  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I can see the screen.' } }] }) + '\\n\\n' + 'data: [DONE]\\n\\n';
   let screenActive = false;
   native.reply = (command) => {
     if (command.endsWith('|accessibilityStatus')) return { enabled: true };
@@ -232,16 +229,17 @@ it('automatically opens Android screen-capture consent when asked to inspect the
   };
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
     requestBodies.push(JSON.parse(String(init.body)));
-    return new Response(requestBodies.length === 1 ? snapshotEvent : finalEvent);
+    return new Response(finalEvent);
   }));
   const route = routes(link, { openrouter: OR }, ask, null)[0];
   const phoneAsk = [ask[0], { role: 'user' as const, content: 'Mira la pantalla de mi tablet Android' }];
   const output: string[] = [];
-  for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal)) output.push(part);
+  for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal, 'screen')) output.push(part);
   expect(output.join('')).toBe('I can see the screen.');
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenStart')).toBe(true);
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenSnapshot')).toBe(true);
-  expect(requestBodies[1].messages.some((message: any) => message.role === 'user' && Array.isArray(message.content) && message.content.some((part: any) => part.type === 'image_url' && part.image_url.url === 'data:image/jpeg;base64,c2NyZWVu'))).toBe(true);
+  expect(requestBodies).toHaveLength(1);
+  expect(requestBodies[0].messages.some((message: any) => message.role === 'user' && Array.isArray(message.content) && message.content.some((part: any) => part.type === 'image_url' && part.image_url.url === 'data:image/jpeg;base64,c2NyZWVu'))).toBe(true);
 });
 
 it('does not execute a screen action from the same model turn as its snapshot', async () => {
