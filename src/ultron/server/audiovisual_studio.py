@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio"])
@@ -88,12 +88,12 @@ class PublishRequest(BaseModel):
     scheduled_at: str | None = None
 
 @router.get("")
-async def get_studio():
+async def get_studio(request: Request):
     with _lock:
         data = _read()
     return {
         **data,
-        "ai": {"configured": bool(getattr(_engine(), "complete", None)), "mode": "ultron-engine"},
+        "ai": {"configured": getattr(request.app.state, "engine", None) is not None, "mode": getattr(request.app.state, "engine_name", "") or "ultron-engine", "model": getattr(request.app.state, "model", "")},
         "platforms": [
             {"id": "youtube", "name": "YouTube", "connected": False, "status": "oauth_required"},
             {"id": "instagram", "name": "Instagram", "connected": False, "status": "oauth_required"},
