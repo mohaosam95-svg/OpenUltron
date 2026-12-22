@@ -36,7 +36,10 @@
         "GHSA-gxwc-9pfr-x84p",
         "GHSA-x24x-6cph-g679",
         "GHSA-xx49-6mph-j9xm",
-        "PYSEC-2026-4404"
+        "PYSEC-2026-4403",
+        "PYSEC-2026-4404",
+        "PYSEC-2026-4405",
+        "PYSEC-2026-4406"
       ],
       "reason": "The refreshed lock resolves orjson 3.13.0, the latest version selected by uv, but upstream advisories still cover it and no patched release is available in the index. It is pulled only by optional learning-dspy and openhands extras; the core install does not include orjson. Keep this narrowly scoped exception until upstream publishes a fixed release, then remove it immediately.",
       "upstream": "https://pypi.org/pypi/orjson/3.13.0/json",
