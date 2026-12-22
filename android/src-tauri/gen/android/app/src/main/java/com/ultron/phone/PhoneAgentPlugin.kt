@@ -88,8 +88,9 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun screenStart(invoke: Invoke) {
-        val accessibility = PhoneAccessibilityService.instance
-        if (accessibility == null || !accessibility.canMaskSensitiveFields()) return invoke.reject("Unlock the phone and enable Ultron in Android Accessibility settings before sharing the screen")
+        // MediaProjection screen capture and Accessibility gestures are separate
+        // Android permissions. Always let Android show its native sharing-consent
+        // dialog here; Accessibility is checked only when a gesture is requested.
         if (ScreenCaptureService.isActive) return invoke.reject("Screen sharing is already active")
         val args = invoke.parseArgs(ScreenShareArgs::class.java)
         frameChannel = args.onFrame
