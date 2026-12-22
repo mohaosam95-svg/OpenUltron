@@ -217,7 +217,7 @@ export function isPhoneScreenRequest(text: string): boolean {
   const screenAction = /\b(look|inspect|read|check|view|describe|show|capture|share|tap|click|press|swipe|scroll|type|mira|revisa|lee|comprueba|enseña|compartir|toca|pulsa|desliza|escribe)\b|\bwhat(?:'s| is) (?:on|in)\b|\bqu[eé] hay en\b/i;
   if (screen.test(value) && screenAction.test(value)) return true;
   const action = /\b(tap|click|press|long[ -]?press|swipe|scroll|type|write|read|check|send|message|call|install|settings|list|show|open|launch|close|back|browse|navigate|visit|search|toca|pulsa|mant[eé]n pulsado|desliza|desplaza|escribe|lee|leer|revisa|comprueba|manda|enviar|abre|abrir|cierra|vuelve atrás|navega|visita|busca)\b/i;
-  const device = /\b(phone|mobile|apps?|application|móvil|movil|tel[eé]fono|aplicaci[oó]n|c[aá]mara|camera|whatsapp)\b/i;
+  const device = /\b(phone|mobile|apps?|application|móvil|movil|tel[eé]fono|aplicaci[oó]n|c[aá]mara|camera|whatsapp|google|chrome|navegador|browser|tablet)\b/i;
   return action.test(value) && device.test(value);
 }
 
