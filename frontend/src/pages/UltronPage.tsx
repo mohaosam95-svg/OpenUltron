@@ -64,7 +64,7 @@ const KOKORO_VOICES = [
 type Settings = {
   accent: Accent;
   ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
-  lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR';
+  lang: 'es-ES' | 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR';
   engine: 'ultron' | 'browser' | 'kokoro';
   browserVoice: string; // '' = best British voice available
   kokoroVoice: string;
@@ -84,14 +84,14 @@ type Settings = {
 const DEFAULTS: Settings = {
   accent: 'ultron',
   ears: 'browser',
-  lang: 'en-IN',
+  lang: 'es-ES',
   engine: 'ultron',
   browserVoice: '',
   kokoroVoice: 'bm_george',
   rate: 1.05,
   model: 'ultron-free',
   replyStyle: 'short',
-  callMe: 'sir',
+  callMe: 'señor',
   creator: '',
   autoListen: false,
   wakeWord: false,
@@ -155,6 +155,8 @@ function systemPrompt(s: Settings, brief = false): string {
   const language =
     s.lang === 'pt-BR'
       ? 'Always reply in Brazilian Portuguese, whatever language the request is in. Address the user as "senhor".'
+      : s.lang === 'es-ES'
+      ? 'Responde siempre en español de España, con naturalidad y claridad. Háblale al usuario en español incluso si te habla en otro idioma, salvo que te pida expresamente cambiar. Usa español hablado, no traducciones literales.'
       : s.lang === 'hi-IN'
       ? 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).'
       : // Hindi in Latin letters ("haan sir") goes to the English voice and comes out mangled.
@@ -164,7 +166,7 @@ function systemPrompt(s: Settings, brief = false): string {
     return (
       'You are Ultron, a calm, precise personal AI assistant speaking out loud. ' +
       'Asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. Never call yourself Gemma. ' +
-      `${s.lang === 'hi-IN' ? language : 'Reply in English, or in Devanagari if the user speaks Hindi.'} ${length} No markdown, lists or emoji. ` +
+      `${s.lang === 'hi-IN' || s.lang === 'es-ES' ? language : 'Reply in English, or in Devanagari if the user speaks Hindi.'} ${length} No markdown, lists or emoji. ` +
       (s.callMe ? `Call the user "${s.callMe}" sometimes. ` : '') +
       `It is ${new Date().toLocaleString()}.`
     );
@@ -252,7 +254,9 @@ async function ultronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
 function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
   const voices = speechSynthesis.getVoices();
   if (name) return voices.find((v) => v.name === name);
-  // Edge ships natural neural voices; prefer a British male, then any en-GB.
+  // Prefer a natural voice matching the selected spoken language.
+  const lang = settingsRef.current.lang;
+  if (lang === 'es-ES') return voices.find((v) => /^es-ES/i.test(v.lang) && /Natural|Neural/i.test(v.name)) || voices.find((v) => /^es-ES/i.test(v.lang)) || voices.find((v) => /^es/i.test(v.lang));
   return (
     voices.find((v) => /Ryan.*Natural|Thomas.*Natural/i.test(v.name)) ||
     voices.find((v) => /en-GB/i.test(v.lang) && /Natural/i.test(v.name)) ||
@@ -1059,6 +1063,31 @@ export function UltronPage() {
       let image: string | null = null;
       if (phoneScreenTask) {
         imageSource = 'screen';
+        // Start screen capture automatically when the user explicitly asks Ultron
+        // to look at or operate the tablet. Android still displays its mandatory
+        // MediaProjection consent dialog; capture is never silently enabled.
+        if (!screenSharingRef.current) {
+          try {
+            const accessibilityReady = await phoneAccessibilityEnabled();
+            setAccessibilityEnabled(accessibilityReady);
+            if (!accessibilityReady) {
+              say({ role: 'system', text: 'Para controlar la tablet, primero activa el servicio de accesibilidad de Ultron en los ajustes de Android. Después vuelve y pídeme que mire la pantalla.' });
+            } else {
+              screenStartAtRef.current = Date.now();
+              await startPhoneScreenShare((frame) => { screenFrameRef.current = frame; });
+              screenStartAtRef.current = Date.now();
+              screenSharingRef.current = true;
+              setScreenSharing(true);
+              say({ role: 'system', text: 'Android ha autorizado la captura. Ya puedo ver la pantalla mientras dure esta sesión.' });
+            }
+          } catch (e) {
+            screenFrameRef.current = null;
+            screenSharingRef.current = false;
+            screenStartAtRef.current = 0;
+            setScreenSharing(false);
+            say({ role: 'system', text: 'Android no ha iniciado la pantalla compartida: ' + (e as Error).message });
+          }
+        }
         if (screenSharingRef.current) image = screenFrameRef.current || getLatestPhoneScreenFrame();
       } else if (cameraTask) {
         imageSource = 'camera';
@@ -2214,6 +2243,7 @@ export function UltronPage() {
             <label>
               Language you speak
               <select value={settings.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
+                <option value="es-ES">Español (España)</option>
                 <option value="en-IN">English (India)</option>
                 <option value="en-GB">English (UK)</option>
                 <option value="en-US">English (US)</option>
@@ -2235,9 +2265,9 @@ export function UltronPage() {
               <label>
                 Voice
                 <select value={settings.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
-                  <option value="">Auto (best British voice)</option>
+                  <option value="">Auto (voz natural en el idioma seleccionado)</option>
                   {voices
-                    .filter((v) => /^en/i.test(v.lang))
+                    .filter((v) => v.lang.toLowerCase().startsWith(settings.lang.split('-')[0].toLowerCase()))
                     .map((v) => (
                       <option key={v.name} value={v.name}>
                         {v.name.replace(/^Microsoft /, '')} · {v.lang}
