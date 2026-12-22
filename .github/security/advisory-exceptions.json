@@ -32,9 +32,11 @@
       "package": "orjson",
       "version": "3.13.0",
       "advisories": [
-        "PYSEC-2026-4403",
-        "PYSEC-2026-4405",
-        "PYSEC-2026-4406"
+        "GHSA-8w9h-qcf8-jg86",
+        "GHSA-gxwc-9pfr-x84p",
+        "GHSA-x24x-6cph-g679",
+        "GHSA-xx49-6mph-j9xm",
+        "PYSEC-2026-4404"
       ],
       "reason": "The refreshed lock resolves orjson 3.13.0, the latest version selected by uv, but upstream advisories still cover it and no patched release is available in the index. It is pulled only by optional learning-dspy and openhands extras; the core install does not include orjson. Keep this narrowly scoped exception until upstream publishes a fixed release, then remove it immediately.",
       "upstream": "https://pypi.org/pypi/orjson/3.13.0/json",
@@ -95,6 +97,28 @@
       ],
       "reason": "zbus 5 and zbus 4, still required by the latest Tauri notification and single-instance plugins and by the keyring 3 credential backend, use these standalone derive macros. This is a maintenance-only migration notice, not a vulnerability; changing the backend requires separate credential persistence validation.",
       "upstream": "https://rustsec.org/advisories/RUSTSEC-2026-0372.html",
+      "expires": "2027-03-10"
+    },
+    {
+      "lockfile": "uv.lock",
+      "package": "pillow",
+      "version": "13.0.0",
+      "advisories": [
+        "GHSA-rr9w-vmjp-9cg9"
+      ],
+      "reason": "The refreshed resolver still selects Pillow 13.0.0; the advisory's fixed release 13.0.1 is not yet available from the configured package index. Pillow is only pulled by the optional ultron-desktop extra, not the core server install. Keep this exact-version exception short-lived and remove it as soon as 13.0.1 is published and resolved.",
+      "upstream": "https://github.com/advisories/GHSA-rr9w-vmjp-9cg9",
+      "expires": "2027-03-10"
+    },
+    {
+      "lockfile": "uv.lock",
+      "package": "transformers",
+      "version": "5.19.0",
+      "advisories": [
+        "GHSA-p9cj-vqc4-6qf6"
+      ],
+      "reason": "The current vLLM 0.32.0 GPU backend requires transformers >=5.16.1,<5.20.0, while the advisory fix is in 5.25.0. Raising Transformers alone would break the locked vLLM backend; upgrading vLLM and its Torch/CUDA stack needs separate platform build validation. This is an optional inference extra, not the default web/cloud inference path. Re-review when the GPU stack is upgraded.",
+      "upstream": "https://github.com/advisories/GHSA-p9cj-vqc4-6qf6",
       "expires": "2027-03-10"
     }
   ]
