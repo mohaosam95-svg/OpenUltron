@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -60,9 +59,9 @@ def _write_file_keys(values: dict[str, str]) -> None:
         except (AttributeError, OSError):
             pass
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            for name in _KEY_NAMES:
-                value = values.get(name, "")
-                if value:
+            for name in sorted(values):
+                value = values[name]
+                if name.isidentifier() and value:
                     handle.write(f"{name}={value}\n")
             handle.flush()
             os.fsync(handle.fileno())
