@@ -198,6 +198,34 @@ it('runs Android phone tools through cloud function calling and verifies every s
   expect(requestBodies[2].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
 });
 
+it('does not execute a screen action from the same model turn as its snapshot', async () => {
+  const requestBodies: any[] = [];
+  native.reply = (command) => {
+    if (command.endsWith('|screenStatus')) return { active: true };
+    if (command.endsWith('|screenSnapshot')) return { jpegBase64: 'dGVzdA==', capturedAt: 1 };
+    return undefined;
+  };
+  const combined = 'data: ' + JSON.stringify({
+    choices: [{ delta: { tool_calls: [
+      { index: 0, id: 'same_turn_snapshot', type: 'function', function: { name: 'phone_snapshot', arguments: '{}' } },
+      { index: 1, id: 'same_turn_back', type: 'function', function: { name: 'phone_back', arguments: '{}' } },
+    ] } }],
+  }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I inspected the screen first.' } }] }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    requestBodies.push(JSON.parse(String(init.body)));
+    return new Response(requestBodies.length === 1 ? combined : finalEvent);
+  }));
+  const route = routes(link, { openrouter: OR }, ask, null)[0];
+  const phoneAsk = [ask[0], { role: 'user', content: 'Look at my Android screen and then press Back' }];
+  const output: string[] = [];
+  for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal)) output.push(part);
+  expect(output.join('')).toBe('I inspected the screen first.');
+  expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenSnapshot')).toBe(true);
+  expect(native.calls.some(([name]) => name === 'plugin:ultronphone|phoneBack')).toBe(false);
+  expect(requestBodies[1].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'same_turn_back' && String(message.content).includes('Inspect it in a new turn'))).toBe(true);
+});
+
 it('rejects a blind screen action until a fresh snapshot is taken', async () => {
   const requestBodies: any[] = [];
   const toolEvent = 'data: ' + JSON.stringify({
