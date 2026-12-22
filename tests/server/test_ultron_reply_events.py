@@ -72,6 +72,25 @@ def test_effort_grows_with_tool_rounds(brain, monkeypatch, rounds, levels):
     )
 
 
+def test_pc_action_claim_is_withheld_until_a_tool_confirms_it(brain, monkeypatch):
+    calls = 0
+
+    def unverified_reply(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        if False:
+            yield ""
+        return {"content": "The calculator is open."}
+
+    monkeypatch.setattr(brain, "_chat_stream", unverified_reply)
+    items = list(brain.reply_events("t", MSGS))
+    answer = "".join(item for item in items if isinstance(item, str))
+
+    assert calls == 2  # one correction attempt, then a truthful refusal
+    assert "couldn't verify" in answer
+    assert "The calculator is open" not in answer
+
+
 def test_reply_stream_is_text_only(brain, monkeypatch):
     monkeypatch.setattr(brain, "_chat_stream", _script(2))
     parts = list(brain.reply_stream("t", MSGS))
