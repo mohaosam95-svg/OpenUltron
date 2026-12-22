@@ -110,7 +110,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
           const href = mirror?.google_web_view_link || PROJECT_URL + '/storage/v1/object/public/reciter-media/' + path.split('/').map(encodeURIComponent).join('/');
           return {
             id: mirror?.id || path,
-            name: row.name,
+            name: mirror?.file_name || row.name,
             size: Number(row.metadata?.size || 0),
             status: mirror?.google_status || 'pending',
             href,
