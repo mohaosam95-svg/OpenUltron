@@ -17,7 +17,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { PhoneHud, useBack, type Sheet } from '../components/PhoneHud';
 import { LinkQr, PhoneLinkSettings, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
-import { answer, answerWithPhoneTools, cloudNames, forgetPcKeys, isPhoneScreenRequest, isPhoneWorkspaceRequest, pcKeys, routes as phoneRoutes, why } from '../lib/brain';
+import { answer, answerWithPhoneTools, cloudNames, forgetPcKeys, isPhoneScreenRequest, isPhoneVisionRequest, isPhoneWorkspaceRequest, pcKeys, routes as phoneRoutes, why } from '../lib/brain';
 import { PhoneVision } from '../components/PhoneVision';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -1051,15 +1051,26 @@ export function UltronPage() {
 
       const phoneScreenTask = onPhone() && isPhoneScreenRequest(text);
       const phoneWorkspaceTask = onPhone() && isPhoneWorkspaceRequest(text);
-      const phoneAgentTask = phoneScreenTask || phoneWorkspaceTask;
-      // A shared display is not sent to the model during ordinary autonomous work.
-      // It is attached only when the user explicitly asks to operate/inspect the phone.
-      let image = (visionRef.current && visionFrame.grab()) || (phoneScreenTask && screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null);
-      // A phone camera or explicitly requested live screen can take a moment to produce a frame.
-      for (let i = 0; i < 50 && !image && onPhone() && (visionRef.current || (phoneScreenTask && screenSharingRef.current)); i++) {
+      const cameraTask = Boolean(visionRef.current) && isPhoneVisionRequest(text);
+      const phoneAgentTask = phoneScreenTask || phoneWorkspaceTask || (onPhone() && cameraTask);
+      // Never attach a live display during ordinary autonomous work. Camera
+      // frames are also attached only for an explicit visual question.
+      let imageSource: 'screen' | 'camera' | null = null;
+      let image: string | null = null;
+      if (phoneScreenTask) {
+        imageSource = 'screen';
+        if (screenSharingRef.current) image = screenFrameRef.current || getLatestPhoneScreenFrame();
+      } else if (cameraTask) {
+        imageSource = 'camera';
+        image = visionFrame.grab();
+      }
+      // Wait briefly for the explicitly requested source, never for a background screen share.
+      for (let i = 0; i < 50 && !image && (imageSource === 'screen' ? screenSharingRef.current : imageSource === 'camera' && visionRef.current); i++) {
         await new Promise((r) => setTimeout(r, 200));
         if (runId !== runIdRef.current) return;
-        image = (visionRef.current && visionFrame.grab()) || (phoneScreenTask && screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null);
+        image = imageSource === 'screen'
+          ? (screenFrameRef.current || getLatestPhoneScreenFrame())
+          : imageSource === 'camera' ? visionFrame.grab() : null;
       }
       const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
       const routes: Array<[string, object, HeadersInit]> = onPhone() || !isSynced()
@@ -1167,7 +1178,7 @@ export function UltronPage() {
       const reasons: string[] = [];
       for (const route of alone) {
         try {
-          const stream = onPhone() ? answerWithPhoneTools(route, messages, image, abort.signal) : answer(route, messages, image, abort.signal);
+          const stream = onPhone() ? answerWithPhoneTools(route, messages, image, abort.signal, imageSource) : answer(route, messages, image, abort.signal);
           for await (const delta of stream) {
             if (runId !== runIdRef.current) return;
             feed(delta);
