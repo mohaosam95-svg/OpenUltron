@@ -198,6 +198,25 @@ it('runs Android phone tools through cloud function calling and verifies every s
   expect(requestBodies[2].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
 });
 
+it('rejects a blind screen action until a fresh snapshot is taken', async () => {
+  const requestBodies: any[] = [];
+  const toolEvent = 'data: ' + JSON.stringify({
+    choices: [{ delta: { tool_calls: [{ index: 0, id: 'blind_back', type: 'function', function: { name: 'phone_back', arguments: '{}' } }] } }],
+  }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I need to inspect the screen first.' } }] }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    requestBodies.push(JSON.parse(String(init.body)));
+    return new Response(requestBodies.length === 1 ? toolEvent : finalEvent);
+  }));
+  const route = routes(link, { openrouter: OR }, ask, null)[0];
+  const phoneAsk = [ask[0], { role: 'user', content: 'Press Back on my Android phone' }];
+  const output: string[] = [];
+  for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal)) output.push(part);
+  expect(output.join('')).toBe('I need to inspect the screen first.');
+  expect(native.calls.some(([name]) => name === 'plugin:ultronphone|phoneBack')).toBe(false);
+  expect(requestBodies[1].messages.some((message: any) => message.role === 'tool' && String(message.content).includes('fresh phone_snapshot'))).toBe(true);
+});
+
 it('does not send a shared screen or expose UI controls during autonomous work', async () => {
   let requestBody: any;
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
