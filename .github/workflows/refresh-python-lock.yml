@@ -1,0 +1,38 @@
+name: Refresh targeted Python dependency lock
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths:
+      - "uv.lock"
+      - "pyproject.toml"
+      - ".github/workflows/refresh-python-lock.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: latest
+      - name: Upgrade only vulnerable locked packages
+        run: uv lock --upgrade-package docutils --upgrade-package orjson --upgrade-package pillow --upgrade-package transformers
+      - name: Audit updated lock
+        continue-on-error: true
+        run: python scripts/security/audit_dependencies.py python --lockfile uv.lock --output python-lock-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-lock-refresh
+          path: |
+            uv.lock
+            python-lock-audit.json
+          if-no-files-found: warn
