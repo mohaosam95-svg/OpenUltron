@@ -399,12 +399,24 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
   const userText = typeof lastUser === 'string' ? lastUser : '';
   const allowScreenTools = isPhoneScreenRequest(userText);
   const tools = allowScreenTools ? PHONE_TOOLS : PHONE_TOOLS.filter((tool) => !PHONE_SCREEN_TOOLS.has(tool.function.name));
-  const includeImage = imageSource === 'camera' || (imageSource === 'screen' && allowScreenTools);
-  const thread: Msg[] = withImage(messages, includeImage ? image : null, imageSource === 'screen' ? 'screen' : 'camera') as Msg[];
+  // Camera images may be supplied by the UI. Screen images are always captured
+  // natively here, immediately before the first cloud request, so a stale or
+  // missing WebView frame can never make the agent act without seeing the tablet.
+  const thread: Msg[] = withImage(messages, imageSource === 'camera' ? image : null, 'camera') as Msg[];
   let totalCalls = 0;
   let sideEffectsAttempted = 0;
-  // The initial frame is safe to act on only when it was explicitly supplied as a screen image.
-  const context: PhoneToolContext = { screenObserved: includeImage && Boolean(image) };
+  const context: PhoneToolContext = { screenObserved: false };
+  if (allowScreenTools && imageSource === 'screen') {
+    const snapshot = await executePhoneTool('phone_snapshot', '{}', context);
+    if (!snapshot.ok || !snapshot.image) {
+      yield `No puedo ver la pantalla de Android: ${snapshot.error ?? 'no se ha recibido una captura real'}`;
+      return;
+    }
+    thread.push({ role: 'user', content: [
+      { type: 'text', text: 'Esta es una captura nativa y reciente de la pantalla Android. Examínala antes de decidir cualquier acción.' },
+      { type: 'image_url', image_url: { url: snapshot.image } },
+    ] });
+  }
   for (let turn = 0; turn < 8; turn++) {
     signal.throwIfAborted();
     let calls: PhoneToolCall[] = [];
