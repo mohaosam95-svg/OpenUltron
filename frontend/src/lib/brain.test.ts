@@ -175,12 +175,12 @@ it('runs Android phone tools through cloud function calling and verifies every s
   const requestBodies: any[] = [];
   const toolEvent = (id: string, name: string) => 'data: ' + JSON.stringify({
     choices: [{ delta: { tool_calls: [{ index: 0, id, type: 'function', function: { name, arguments: '{}' } }] } }],
-  }) + '\\n\\n';
+  }) + '\n\n';
   const responses = [
-    toolEvent('call_snapshot_1', 'phone_snapshot') + 'data: [DONE]\\n\\n',
-    toolEvent('call_back_1', 'phone_back') + 'data: [DONE]\\n\\n',
-    toolEvent('call_snapshot_2', 'phone_snapshot') + 'data: [DONE]\\n\\n',
-    'data: ' + JSON.stringify({ choices: [{ delta: { content: 'Done.' } }] }) + '\\n\\n' + 'data: [DONE]\\n\\n',
+    toolEvent('call_snapshot_1', 'phone_snapshot') + 'data: [DONE]\n\n',
+    toolEvent('call_back_1', 'phone_back') + 'data: [DONE]\n\n',
+    toolEvent('call_snapshot_2', 'phone_snapshot') + 'data: [DONE]\n\n',
+    'data: ' + JSON.stringify({ choices: [{ delta: { content: 'Done.' } }] }) + '\n\n' + 'data: [DONE]\n\n',
   ];
   native.reply = (command) => {
     if (command.endsWith('|screenStatus')) return { active: true };
@@ -221,8 +221,8 @@ it('does not execute a screen action from the same model turn as its snapshot', 
       { index: 0, id: 'same_turn_snapshot', type: 'function', function: { name: 'phone_snapshot', arguments: '{}' } },
       { index: 1, id: 'same_turn_back', type: 'function', function: { name: 'phone_back', arguments: '{}' } },
     ] } }],
-  }) + '\\n\\n' + 'data: [DONE]\\n\\n';
-  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I inspected the screen first.' } }] }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  }) + '\n\n' + 'data: [DONE]\n\n';
+  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I inspected the screen first.' } }] }) + '\n\n' + 'data: [DONE]\n\n';
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
     requestBodies.push(JSON.parse(String(init.body)));
     return new Response(requestBodies.length === 1 ? combined : finalEvent);
@@ -241,7 +241,7 @@ it('keeps an explicitly requested camera image without enabling screen controls'
   let requestBody: any;
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
     requestBody = JSON.parse(String(init.body));
-    return new Response('data: [DONE]\\n\\n');
+    return new Response('data: [DONE]\n\n');
   }));
   const route = routes(link, { openrouter: OR }, ask, null)[0];
   for await (const _part of answerWithPhoneTools(route, ask, 'data:image/jpeg;base64,camera-frame', new AbortController().signal, 'camera')) {
@@ -258,8 +258,8 @@ it('rejects a blind screen action until a fresh snapshot is taken', async () => 
   const requestBodies: any[] = [];
   const toolEvent = 'data: ' + JSON.stringify({
     choices: [{ delta: { tool_calls: [{ index: 0, id: 'blind_back', type: 'function', function: { name: 'phone_back', arguments: '{}' } }] } }],
-  }) + '\\n\\n' + 'data: [DONE]\\n\\n';
-  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I need to inspect the screen first.' } }] }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  }) + '\n\n' + 'data: [DONE]\n\n';
+  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I need to inspect the screen first.' } }] }) + '\n\n' + 'data: [DONE]\n\n';
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
     requestBodies.push(JSON.parse(String(init.body)));
     return new Response(requestBodies.length === 1 ? toolEvent : finalEvent);
@@ -277,7 +277,7 @@ it('does not send a shared screen or expose UI controls during autonomous work',
   let requestBody: any;
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
     requestBody = JSON.parse(String(init.body));
-    return new Response('data: [DONE]\\n\\n');
+    return new Response('data: [DONE]\n\n');
   }));
   const route = routes(link, { openrouter: OR }, ask, null)[0];
   for await (const _part of answerWithPhoneTools(route, ask, 'data:image/jpeg;base64,private-screen', new AbortController().signal, 'screen')) {
