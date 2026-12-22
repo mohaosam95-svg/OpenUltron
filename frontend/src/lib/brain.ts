@@ -209,24 +209,24 @@ const PHONE_SCREEN_TOOLS = new Set([
 /** Require an explicit phone/screen action before exposing Android UI controls. */
 export function isPhoneScreenRequest(text: string): boolean {
   const value = String(text || '');
-  const explicitPc = /\\b(pc|computer|desktop|laptop|windows|mac)\\b/i.test(value);
-  const explicitPhone = /\\b(phone|mobile|móvil|movil|tel[eé]fono|android)\\b/i.test(value);
+  const explicitPc = /\b(pc|computer|desktop|laptop|windows|mac)\b/i.test(value);
+  const explicitPhone = /\b(phone|mobile|móvil|movil|tel[eé]fono|android)\b/i.test(value);
   if (explicitPc && !explicitPhone) return false;
-  if (/\\b(screenshot|captura(?: de pantalla)?)\\b/i.test(value)) return true;
-  const screen = /\\b(screen|pantalla|display)\\b/i;
-  const screenAction = /\\b(look|inspect|read|check|view|describe|show|capture|share|tap|click|press|swipe|scroll|type|mira|revisa|lee|comprueba|enseña|compartir|toca|pulsa|desliza|escribe)\\b|\\bwhat(?:'s| is) (?:on|in)\\b|\\bqu[eé] hay en\\b/i;
+  if (/\b(screenshot|captura(?: de pantalla)?)\b/i.test(value)) return true;
+  const screen = /\b(screen|pantalla|display)\b/i;
+  const screenAction = /\b(look|inspect|read|check|view|describe|show|capture|share|tap|click|press|swipe|scroll|type|mira|revisa|lee|comprueba|enseña|compartir|toca|pulsa|desliza|escribe)\b|\bwhat(?:'s| is) (?:on|in)\b|\bqu[eé] hay en\b/i;
   if (screen.test(value) && screenAction.test(value)) return true;
-  const action = /\\b(tap|click|press|long[ -]?press|swipe|scroll|type|write|read|check|send|message|call|install|settings|list|show|open|launch|close|back|browse|navigate|visit|search|toca|pulsa|mant[eé]n pulsado|desliza|desplaza|escribe|lee|leer|revisa|comprueba|manda|enviar|abre|abrir|cierra|vuelve atrás|navega|visita|busca)\\b/i;
-  const device = /\\b(phone|mobile|apps?|application|móvil|movil|tel[eé]fono|aplicaci[oó]n|c[aá]mara|camera|whatsapp)\\b/i;
+  const action = /\b(tap|click|press|long[ -]?press|swipe|scroll|type|write|read|check|send|message|call|install|settings|list|show|open|launch|close|back|browse|navigate|visit|search|toca|pulsa|mant[eé]n pulsado|desliza|desplaza|escribe|lee|leer|revisa|comprueba|manda|enviar|abre|abrir|cierra|vuelve atrás|navega|visita|busca)\b/i;
+  const device = /\b(phone|mobile|apps?|application|móvil|movil|tel[eé]fono|aplicaci[oó]n|c[aá]mara|camera|whatsapp)\b/i;
   return action.test(value) && device.test(value);
 }
 
 /** Phone workspace access is separate from controlling the visible Android UI. */
 export function isPhoneWorkspaceRequest(text: string): boolean {
   const value = String(text || '');
-  const device = /\\b(phone|mobile|android|móvil|movil|tel[eé]fono)\\b/i;
-  const files = /\\b(files?|folders?|workspace|carpeta|carpetas|archivos?)\\b/i;
-  return (device.test(value) && files.test(value)) || /\\b(selected folder|carpeta seleccionada|workspace del teléfono|archivos del móvil)\\b/i.test(value);
+  const device = /\b(phone|mobile|android|móvil|movil|tel[eé]fono)\b/i;
+  const files = /\b(files?|folders?|workspace|carpeta|carpetas|archivos?)\b/i;
+  return (device.test(value) && files.test(value)) || /\b(selected folder|carpeta seleccionada|workspace del teléfono|archivos del móvil)\b/i.test(value);
 }
 
 const PHONE_TOOLS = [
