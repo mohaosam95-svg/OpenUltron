@@ -62,3 +62,48 @@ def test_seed_categories_cannot_be_deleted(monkeypatch, tmp_path):
         assert getattr(exc, "status_code", None) == 400
     else:
         raise AssertionError("Seed categories must remain available")
+
+
+def test_publish_persists_requested_account_count(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "project-2", "title": "Multi account", "category_id": "interesting"
+    })
+    studio._write(state)
+    result = asyncio.run(studio.queue_publish(studio.PublishRequest(
+        project_id="project-2",
+        platforms=["youtube", "instagram"],
+        accounts_per_platform={"youtube": 3, "instagram": 2},
+    )))
+    assert result["accounts_per_platform"] == {"youtube": 3, "instagram": 2}
+
+
+def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "project-library",
+        "title": "Vídeo biblioteca",
+        "category_id": "islamic",
+        "assets": [{
+            "id": "asset-1",
+            "filename": "nasheed.mp4",
+            "path": str(tmp_path / "secret" / "nasheed.mp4"),
+            "size_bytes": 1234,
+            "content_type": "video/mp4",
+        }],
+    })
+    studio._write(state)
+    monkeypatch.delenv("OPENJARVIS_STUDIO_DRIVE_ACCOUNTS", raising=False)
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        engine=None, engine_name="test", model="test-model"
+    )))
+    result = asyncio.run(studio.get_studio(request))
+    assert len(result["library"]) == 1
+    assert result["library"][0]["filename"] == "nasheed.mp4"
+    assert "path" not in result["library"][0]
+    assert len(result["storage_accounts"]) == 4
+    assert not any(account["connected"] for account in result["storage_accounts"])
