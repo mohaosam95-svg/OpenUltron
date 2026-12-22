@@ -11,6 +11,14 @@ on:
       - 'frontend/src/lib/api.ts'
       - 'frontend/src/pages/UltronPage.tsx'
       - 'src/ultron/server/ultron_brain.py'
+      - 'src/ultron/server/ecc.py'
+      - 'src/ultron/server/agent_manager_routes.py'
+      - 'src/ultron/agents/_stubs.py'
+      - 'src/ultron/agents/operative.py'
+      - 'src/ultron/agents/monitor_operative.py'
+      - 'tests/server/test_ecc.py'
+      - 'tests/server/test_mcp_tools_cache.py'
+      - 'tests/agents/test_base_agent.py'
       - 'src/ultron/phone_link.py'
       - 'tests/test_phone_link.py'
       - 'tests/server/test_ultron_reply_events.py'
@@ -26,6 +34,14 @@ on:
       - 'frontend/src/lib/api.ts'
       - 'frontend/src/pages/UltronPage.tsx'
       - 'src/ultron/server/ultron_brain.py'
+      - 'src/ultron/server/ecc.py'
+      - 'src/ultron/server/agent_manager_routes.py'
+      - 'src/ultron/agents/_stubs.py'
+      - 'src/ultron/agents/operative.py'
+      - 'src/ultron/agents/monitor_operative.py'
+      - 'tests/server/test_ecc.py'
+      - 'tests/server/test_mcp_tools_cache.py'
+      - 'tests/agents/test_base_agent.py'
       - 'src/ultron/phone_link.py'
       - 'tests/test_phone_link.py'
       - 'tests/server/test_ultron_reply_events.py'
@@ -53,4 +69,4 @@ jobs:
       - name: Install the server and cloud test dependencies
         run: uv sync --extra dev --extra server --extra inference-cloud
       - name: Verify phone pairing, remote brain access, and bounded agent loops
-        run: uv run pytest tests/test_phone_link.py tests/server/test_ultron_reply_events.py tests/server/test_ultron_brain_local.py -q
+        run: uv run pytest tests/test_phone_link.py tests/server/test_ultron_reply_events.py tests/server/test_ultron_brain_local.py tests/server/test_ecc.py tests/server/test_mcp_tools_cache.py tests/agents/test_base_agent.py -q
