@@ -194,7 +194,7 @@ it('runs Android phone tools through cloud function calling and verifies every s
   });
   vi.stubGlobal('fetch', fetcher);
   const route = routes(link, { openrouter: OR }, ask, null)[0];
-  const phoneAsk = [ask[0], { role: 'user', content: 'Press Back on my Android phone' }];
+  const phoneAsk = [ask[0], { role: 'user' as const, content: 'Press Back on my Android phone' }];
   const output: string[] = [];
   for await (const part of answerWithPhoneTools(route, phoneAsk, 'data:image/jpeg;base64,screen-frame', new AbortController().signal, 'screen')) output.push(part);
   expect(output.join('')).toBe('Done.');
@@ -228,7 +228,7 @@ it('does not execute a screen action from the same model turn as its snapshot', 
     return new Response(requestBodies.length === 1 ? combined : finalEvent);
   }));
   const route = routes(link, { openrouter: OR }, ask, null)[0];
-  const phoneAsk = [ask[0], { role: 'user', content: 'Look at my Android screen and then press Back' }];
+  const phoneAsk = [ask[0], { role: 'user' as const, content: 'Look at my Android screen and then press Back' }];
   const output: string[] = [];
   for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal)) output.push(part);
   expect(output.join('')).toBe('I inspected the screen first.');
@@ -265,7 +265,7 @@ it('rejects a blind screen action until a fresh snapshot is taken', async () => 
     return new Response(requestBodies.length === 1 ? toolEvent : finalEvent);
   }));
   const route = routes(link, { openrouter: OR }, ask, null)[0];
-  const phoneAsk = [ask[0], { role: 'user', content: 'Press Back on my Android phone' }];
+  const phoneAsk = [ask[0], { role: 'user' as const, content: 'Press Back on my Android phone' }];
   const output: string[] = [];
   for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal)) output.push(part);
   expect(output.join('')).toBe('I need to inspect the screen first.');
