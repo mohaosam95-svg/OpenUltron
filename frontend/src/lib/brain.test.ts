@@ -44,6 +44,7 @@ describe('phone intent boundaries', () => {
     'Abre WhatsApp en mi móvil',
     'Tap the Android screen',
     'Desliza hacia abajo en mi teléfono',
+    'List the installed apps on my phone',
   ])('recognizes explicit screen work: %s', (text) => {
     expect(isPhoneScreenRequest(text)).toBe(true);
   });
