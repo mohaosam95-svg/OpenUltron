@@ -17,7 +17,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { PhoneHud, useBack, type Sheet } from '../components/PhoneHud';
 import { LinkQr, PhoneLinkSettings, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
-import { answer, answerWithPhoneTools, cloudNames, forgetPcKeys, pcKeys, routes as phoneRoutes, why } from '../lib/brain';
+import { answer, answerWithPhoneTools, cloudNames, forgetPcKeys, isPhoneScreenRequest, isPhoneWorkspaceRequest, pcKeys, routes as phoneRoutes, why } from '../lib/brain';
 import { PhoneVision } from '../components/PhoneVision';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -1049,12 +1049,17 @@ export function UltronPage() {
         });
       };
 
-      let image = (visionRef.current && visionFrame.grab()) || (onPhone() && screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null); // user-consented camera or live display frame
-      // A phone's camera takes a moment to start: wait for it rather than answer without looking.
-      for (let i = 0; i < 50 && !image && onPhone() && (visionRef.current || screenSharingRef.current); i++) {
+      const phoneScreenTask = onPhone() && isPhoneScreenRequest(text);
+      const phoneWorkspaceTask = onPhone() && isPhoneWorkspaceRequest(text);
+      const phoneAgentTask = phoneScreenTask || phoneWorkspaceTask;
+      // A shared display is not sent to the model during ordinary autonomous work.
+      // It is attached only when the user explicitly asks to operate/inspect the phone.
+      let image = (visionRef.current && visionFrame.grab()) || (phoneScreenTask && screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null);
+      // A phone camera or explicitly requested live screen can take a moment to produce a frame.
+      for (let i = 0; i < 50 && !image && onPhone() && (visionRef.current || (phoneScreenTask && screenSharingRef.current)); i++) {
         await new Promise((r) => setTimeout(r, 200));
         if (runId !== runIdRef.current) return;
-        image = (visionRef.current && visionFrame.grab()) || (screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null);
+        image = (visionRef.current && visionFrame.grab()) || (phoneScreenTask && screenSharingRef.current ? (screenFrameRef.current || getLatestPhoneScreenFrame()) : null);
       }
       const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
       const routes: Array<[string, object, HeadersInit]> = onPhone() || !isSynced()
@@ -1101,7 +1106,7 @@ export function UltronPage() {
       // The brain adds live data, Gmail, PC control, memory and reminders,
       // streamed so speech starts on the first sentence. If it fails before
       // answering, we fall back to plain streaming chat below.
-      if (isSynced() && (onPhone() || s.model !== LOCAL_MODEL)) {
+      if (isSynced() && (!onPhone() || !phoneAgentTask) && (onPhone() || s.model !== LOCAL_MODEL)) {
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
             method: 'POST',
