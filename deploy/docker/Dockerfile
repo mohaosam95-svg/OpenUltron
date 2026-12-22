@@ -8,12 +8,15 @@ FROM node:22.23.0-slim@sha256:d9f850096136edbc402debdd8729579a288aac64574ada0ff4
 # the image's leaderboard stays disabled (#589). Pass --build-arg to enable.
 ARG OPENJARVIS_LEADERBOARD_PUBLIC_ANON=
 
-WORKDIR /frontend
-COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
-RUN npm install --global "$(node -p 'require("./package.json").packageManager')" && \
+WORKDIR /workspace
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./frontend/
+RUN cd frontend && npm install --global "$(node -p 'require("./package.json").packageManager')" && \
     npm ci --ignore-scripts
-COPY frontend/ .
-RUN VITE_SUPABASE_ANON_KEY="${OPENJARVIS_LEADERBOARD_PUBLIC_ANON}" npm run build
+COPY frontend/ ./frontend/
+COPY scripts/prepare-ecc.mjs ./scripts/prepare-ecc.mjs
+COPY app/skills/ecc/ ./app/skills/ecc/
+COPY app/skills/core/ ./app/skills/core/
+RUN cd frontend && VITE_SUPABASE_ANON_KEY="${OPENJARVIS_LEADERBOARD_PUBLIC_ANON}" npm run build
 
 # Stage 2: Build Python package
 FROM python:3.12.16-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS builder
@@ -50,7 +53,7 @@ COPY scripts/install scripts/install
 COPY configs/ultron/examples configs/ultron/examples
 
 # Copy built frontend into the server static directory
-COPY --from=frontend /src/ultron/server/static src/ultron/server/static/
+COPY --from=frontend /workspace/src/ultron/server/static src/ultron/server/static/
 
 # Install the project itself without re-resolving dependencies.
 RUN uv pip install --system --no-deps . && \

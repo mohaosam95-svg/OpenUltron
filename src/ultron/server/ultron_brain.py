@@ -1629,6 +1629,11 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
         "role": "system",
         "content": f"{_guard_prompt()}{memory}{_self_awareness()}{_recent_steps()} Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}.",
     }
+    try:
+        from ultron.server.ecc import append_relevant_ecc
+        guard["content"] = append_relevant_ecc(guard["content"], str(last))
+    except Exception:
+        logger.debug("ECC enrichment unavailable for Ultron brain", exc_info=True)
     said_before = [
         m["content"]
         for m in messages[:-1]

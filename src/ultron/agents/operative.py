@@ -101,7 +101,7 @@ class OperativeAgent(ToolUsingAgent):
         system_prompt = "\n\n".join(sys_parts) if sys_parts else None
         # Honor SOUL.md / MEMORY.md / USER.md persona files like `ultron ask`,
         # appended so the operative's own instructions are preserved (#376).
-        system_prompt = self._apply_persona(system_prompt)
+        system_prompt = self._apply_persona(system_prompt, task=input)
 
         # 3. Load session history
         session_messages = self._load_session()
