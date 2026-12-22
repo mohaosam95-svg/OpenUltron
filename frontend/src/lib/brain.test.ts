@@ -46,6 +46,12 @@ describe('which brain answers', () => {
     const model = (img: string | null) => routes(link, { openrouter: OR }, ask, img).map((x) => 'body' in x && x.body.model)[0];
     expect(model('data:image/jpeg;base64,x')).not.toBe(model(null));
   });
+
+  it('does not send an unsupported reasoning level to the GLM-5.3 fallback', () => {
+    const [, glm] = routes(link, { openrouter: OR }, ask, null);
+    expect(glm.body.model).toBe('z-ai/glm-5.3:free');
+    expect(glm.body).not.toHaveProperty('reasoning_effort');
+  });
 });
 
 it.each([[NV, 'nvidia'], [` ${OR}\n`, 'openrouter'], [GO, 'google'], [`AIza${'d'.repeat(35)}`, 'google'], [CL, 'claude'], [OA, 'openai'], [`sk-ant-admin01-${'e'.repeat(40)}`, null], ['sk-proj-123', null], ['hello', null], ['', null]])('knows whose key it is: %s', (k, want) =>
