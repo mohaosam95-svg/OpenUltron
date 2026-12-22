@@ -241,7 +241,7 @@ it('automatically opens Android screen-capture consent when asked to inspect the
   expect(output.join('')).toBe('I can see the screen.');
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenStart')).toBe(true);
   expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenSnapshot')).toBe(true);
-  expect(requestBodies[1].messages[1].content[1].image_url.url).toBe('data:image/jpeg;base64,c2NyZWVu');
+  expect(requestBodies[1].messages.some((message: any) => message.role === 'user' && Array.isArray(message.content) && message.content.some((part: any) => part.type === 'image_url' && part.image_url.url === 'data:image/jpeg;base64,c2NyZWVu'))).toBe(true);
 });
 
 it('does not execute a screen action from the same model turn as its snapshot', async () => {
