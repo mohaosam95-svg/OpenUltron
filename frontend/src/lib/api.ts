@@ -17,7 +17,11 @@ export const isTauri = () => typeof window !== 'undefined' && !!window.__TAURI_I
 export type CloudKeyStatus = Record<string, boolean>;
 
 export async function getCloudKeyStatus(): Promise<CloudKeyStatus> {
-  if (!isTauri()) return {};
+  if (!isTauri()) {
+    const response = await apiFetch('/v1/cloud-keys/status');
+    if (!response.ok) throw new Error(`Failed to read cloud key status: ${response.status}`);
+    return await response.json();
+  }
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     const rows = await invoke<Array<{ key: string; set: boolean }>>('get_cloud_key_status');
@@ -29,7 +33,19 @@ export async function getCloudKeyStatus(): Promise<CloudKeyStatus> {
 
 export async function saveCloudKey(keyName: string, keyValue: string): Promise<void> {
   if (!isTauri()) {
-    throw new Error('Cloud API keys can be saved in the desktop app only.');
+    const response = keyValue
+      ? await apiFetch('/v1/cloud-keys', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key_name: keyName, key_value: keyValue }),
+        })
+      : await apiFetch(`/v1/cloud-keys/${encodeURIComponent(keyName)}`, { method: 'DELETE' });
+    if (!response.ok) {
+      let detail = `Failed to save cloud API key: ${response.status}`;
+      try { const body = await response.json(); detail = body.detail || detail; } catch {}
+      throw new Error(detail);
+    }
+    return;
   }
   try {
     const { invoke } = await import('@tauri-apps/api/core');
