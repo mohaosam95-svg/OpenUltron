@@ -12,6 +12,7 @@
  */
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { authHeaders, isTauri } from './api';
+import { deleteCachedPhoneSecret, getCachedPhoneSecret, setCachedPhoneSecret } from './phone-secret';
 import { copyPcKeys, type Paid, type Provider } from './brain';
 
 export type PhoneLink = {
@@ -34,7 +35,6 @@ const LINK = 'ultron.phone';
 const QUEUE = 'ultron.phone.queue';
 const SECRET_FIELDS = ['key', 'cloudKey', 'nvidia', 'openrouter', 'google', 'claude', 'openai'] as const;
 const LEGACY_PC_KEYS = 'ultron.phone.pckeys';
-const secretCache: Record<string, string> = {};
 const DEFAULTS: PhoneLink = {
   address: '',
   key: '',
@@ -56,7 +56,7 @@ export const onPhone = (): boolean => isTauri() && /Android/i.test(navigator.use
 export function loadLink(): PhoneLink {
   try {
     const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LINK) || '{}') } as PhoneLink;
-    if (onPhone()) for (const field of SECRET_FIELDS) saved[field] = secretCache['link.' + field] ?? saved[field] ?? '';
+    if (onPhone()) for (const field of SECRET_FIELDS) saved[field] = getCachedPhoneSecret('link.' + field) || saved[field] || '';
     return saved;
   } catch {
     return { ...DEFAULTS };
@@ -74,7 +74,7 @@ export async function hydratePhoneSecrets(): Promise<void> {
       const stored = await invoke<{ value?: string }>('plugin:ultronphone|secureGet', { name });
       const value = stored?.value || (typeof legacy[field] === 'string' ? legacy[field] as string : '');
       if (value) {
-        secretCache[name] = value;
+        setCachedPhoneSecret(name, value);
         if (!stored?.value) await invoke('plugin:ultronphone|secureSet', { name, value });
       }
       legacy[field] = '';
@@ -87,7 +87,7 @@ export async function hydratePhoneSecrets(): Promise<void> {
     const stored = await invoke<{ value?: string }>('plugin:ultronphone|secureGet', { name: 'pc.keys' });
     const value = stored?.value || legacyPc || '';
     if (value) {
-      secretCache['pc.keys'] = value;
+      setCachedPhoneSecret('pc.keys', value);
       if (!stored?.value) await invoke('plugin:ultronphone|secureSet', { name: 'pc.keys', value });
     }
     if (legacyPc && value) localStorage.removeItem(LEGACY_PC_KEYS);
@@ -103,7 +103,7 @@ export async function saveLink(l: PhoneLink): Promise<void> {
     await Promise.all(SECRET_FIELDS.map(async (field) => {
       const name = 'link.' + field;
       const value = clean[field] || '';
-      secretCache[name] = value;
+      setCachedPhoneSecret(name, value);
       await invoke('plugin:ultronphone|secureSet', { name, value });
       clean[field] = '';
     }));
@@ -112,7 +112,7 @@ export async function saveLink(l: PhoneLink): Promise<void> {
 }
 
 export function getPhoneSecret(name: 'pc.keys'): string {
-  return secretCache[name] || '';
+  return getCachedPhoneSecret(name);
 }
 
 export async function setPhoneSecret(name: 'pc.keys', value: string): Promise<void> {
@@ -120,12 +120,12 @@ export async function setPhoneSecret(name: 'pc.keys', value: string): Promise<vo
     localStorage.setItem(LEGACY_PC_KEYS, value);
     return;
   }
-  secretCache[name] = value;
+  setCachedPhoneSecret(name, value);
   await invoke('plugin:ultronphone|secureSet', { name, value });
 }
 
 export async function deletePhoneSecret(name: 'pc.keys'): Promise<void> {
-  delete secretCache[name];
+  deleteCachedPhoneSecret(name);
   if (onPhone()) await invoke('plugin:ultronphone|secureDelete', { name });
   localStorage.removeItem(LEGACY_PC_KEYS);
 }
