@@ -380,7 +380,8 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
       content: null,
       tool_calls: calls.map((call) => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } })),
     });
-    for (const call of calls) {
+    for (let callIndex = 0; callIndex < calls.length; callIndex++) {
+      const call = calls[callIndex];
       if (totalCalls >= 12) {
         yield 'I stopped after twelve phone actions to keep the control session bounded. Tell me what you want to do next.';
         return;
@@ -392,9 +393,20 @@ export async function* answerWithPhoneTools(route: Route, messages: Msg[], image
       thread.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ ok: result.ok, result: result.result, error: result.error }) });
       if (result.image) {
         thread.push({ role: 'user', content: [
-          { type: 'text', text: 'This is the latest screen after the previous phone action. Inspect it and decide the next step.' },
+          { type: 'text', text: 'This is the latest screen after the previous phone action. Inspect it before deciding on another action.' },
           { type: 'image_url', image_url: { url: result.image } },
         ] });
+        // Do not execute actions generated in the same model response as a
+        // snapshot: the model has not seen that image yet. Complete their tool
+        // calls with an explicit error and let the next model turn decide.
+        for (const skipped of calls.slice(callIndex + 1)) {
+          thread.push({
+            role: 'tool',
+            tool_call_id: skipped.id,
+            content: JSON.stringify({ ok: false, error: 'A fresh screen snapshot was captured. Inspect it in a new turn before taking another action.' }),
+          });
+        }
+        break;
       }
     }
   }
