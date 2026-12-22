@@ -209,6 +209,9 @@ const PHONE_SCREEN_TOOLS = new Set([
 /** Require an explicit phone/screen action before exposing Android UI controls. */
 export function isPhoneScreenRequest(text: string): boolean {
   const value = String(text || '');
+  const explicitPc = /\\b(pc|computer|desktop|laptop|windows|mac)\\b/i.test(value);
+  const explicitPhone = /\\b(phone|mobile|móvil|movil|tel[eé]fono|android)\\b/i.test(value);
+  if (explicitPc && !explicitPhone) return false;
   if (/\\b(screenshot|captura(?: de pantalla)?)\\b/i.test(value)) return true;
   const screen = /\\b(screen|pantalla|display)\\b/i;
   const screenAction = /\\b(look|inspect|read|check|view|describe|show|capture|share|tap|click|press|swipe|scroll|type|mira|revisa|lee|comprueba|enseña|compartir|toca|pulsa|desliza|escribe)\\b|\\bwhat(?:'s| is) (?:on|in)\\b|\\bqu[eé] hay en\\b/i;
