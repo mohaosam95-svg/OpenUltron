@@ -136,7 +136,11 @@ function loadSettings(): Settings {
     if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron', accent: 'ultron' });
     // An older build saved the humanoid as an orb style; it is a separate look now.
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
-    return { ...DEFAULTS, ...saved };
+    const settings = { ...DEFAULTS, ...saved };
+    // Android inference is cloud-only. Never leave an old desktop-local model
+    // selection active on the phone, where no local inference engine exists.
+    if (onPhone()) settings.model = 'ultron-free';
+    return settings;
   } catch {
     return DEFAULTS;
   }
@@ -2171,13 +2175,15 @@ export function UltronPage() {
               </select>
             </label>
 
-            <label>
-              Brain
-              <select value={settings.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                <option value="ultron-free">Cloud first (fast, free, auto-fallback)</option>
-                <option value="qwen3.5:2b">Local only (private, slower)</option>
-              </select>
-            </label>
+            {!onPhone() && (
+              <label>
+                Brain
+                <select value={settings.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
+                  <option value="ultron-free">Cloud first (fast, free, auto-fallback)</option>
+                  <option value="qwen3.5:2b">Local only (private, slower)</option>
+                </select>
+              </label>
+            )}
 
             {!onPhone() && (<>
             <label>
