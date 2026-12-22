@@ -6,6 +6,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
+import android.content.Intent
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -98,6 +99,16 @@ class PhoneAccessibilityService : AccessibilityService() {
             },
             null
         )
+    }
+
+    fun openApp(packageName: String): Boolean {
+        if (packageName.isBlank() || packageName.length > 255) return false
+        val launch = runCatching { packageManager.getLaunchIntentForPackage(packageName) }.getOrNull() ?: return false
+        return runCatching {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launch)
+            true
+        }.getOrDefault(false)
     }
 
     fun setFocusedText(value: String): Boolean {
