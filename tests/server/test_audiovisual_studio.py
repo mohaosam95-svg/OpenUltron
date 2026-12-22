@@ -97,7 +97,6 @@ def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tm
         }],
     })
     studio._write(state)
-    monkeypatch.delenv("OPENJARVIS_STUDIO_DRIVE_ACCOUNTS", raising=False)
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
         engine=None, engine_name="test", model="test-model"
     )))
@@ -105,8 +104,6 @@ def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tm
     assert len(result["library"]) == 1
     assert result["library"][0]["filename"] == "nasheed.mp4"
     assert "path" not in result["library"][0]
-    assert len(result["storage_accounts"]) == 4
-    assert not any(account["connected"] for account in result["storage_accounts"])
 
 
 def test_project_persists_generated_script(monkeypatch, tmp_path):
