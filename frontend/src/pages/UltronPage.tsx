@@ -1070,10 +1070,19 @@ export function UltronPage() {
             const accessibilityReady = await phoneAccessibilityEnabled();
             setAccessibilityEnabled(accessibilityReady);
             if (!accessibilityReady) {
-              say({ role: 'system', text: 'Para controlar la tablet, primero activa el servicio de accesibilidad de Ultron en los ajustes de Android. Después vuelve y pídeme que mire la pantalla.' });
+              say({ role: 'system', text: 'Android necesita que actives una sola vez el servicio de accesibilidad de Ultron. Se abrirán ahora sus ajustes; actívalo y vuelve a Ultron.' });
+              await showAccessibilitySettings();
             } else {
               screenStartAtRef.current = Date.now();
               await startPhoneScreenShare((frame) => { screenFrameRef.current = frame; });
+              // Android acknowledges the consent result before the foreground
+              // service has necessarily finished creating its virtual display.
+              let captureActive = false;
+              for (let attempt = 0; attempt < 20 && !captureActive; attempt++) {
+                await new Promise((resolve) => setTimeout(resolve, 250));
+                captureActive = await phoneScreenShareActive();
+              }
+              if (!captureActive) throw new Error('Android no ha iniciado el servicio de captura de pantalla.');
               screenStartAtRef.current = Date.now();
               screenSharingRef.current = true;
               setScreenSharing(true);
