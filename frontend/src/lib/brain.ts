@@ -221,6 +221,11 @@ export function isPhoneScreenRequest(text: string): boolean {
   return action.test(value) && device.test(value);
 }
 
+/** Camera frames are attached only when the user asks a visual question. */
+export function isPhoneVisionRequest(text: string): boolean {
+  return /\b(what(?:'s| is) (?:this|that|in this|in front of me)|what do you see|describe (?:this|that)|identify (?:this|that)|read this|look at this|recognize this|scan this|qu[eé] es esto|qu[eé] ves|describe esto|identifica esto|lee esto|qu[eé] hay aqu[ií]|mira esto|reconoce esto)\b/i.test(String(text || ''));
+}
+
 /** Phone workspace access is separate from controlling the visible Android UI. */
 export function isPhoneWorkspaceRequest(text: string): boolean {
   const value = String(text || '');
