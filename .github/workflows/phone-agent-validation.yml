@@ -4,7 +4,7 @@ on:
   push:
     branches: [feat/ultron-native-phone-agent]
     paths:
-      - 'frontend/src/lib/brain.ts'
+      - 'frontend/src/lib/brain.ts'\n      - 'frontend/src/lib/brain.test.ts'
       - 'frontend/src/lib/phone.ts'
       - 'frontend/src/lib/phone-secret.ts'
       - 'frontend/src/lib/api.ts'
