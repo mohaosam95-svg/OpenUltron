@@ -236,6 +236,22 @@ it('does not execute a screen action from the same model turn as its snapshot', 
   expect(requestBodies[1].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'same_turn_back' && String(message.content).includes('Inspect it in a new turn'))).toBe(true);
 });
 
+it('keeps an explicitly requested camera image without enabling screen controls', async () => {
+  let requestBody: any;
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    requestBody = JSON.parse(String(init.body));
+    return new Response('data: [DONE]\\n\\n');
+  }));
+  const route = routes(link, { openrouter: OR }, ask, null)[0];
+  for await (const _part of answerWithPhoneTools(route, ask, 'data:image/jpeg;base64,camera-frame', new AbortController().signal, 'camera')) {
+    // No output expected.
+  }
+  expect(requestBody.messages[1].content[1].image_url.url).toBe('data:image/jpeg;base64,camera-frame');
+  const names = requestBody.tools.map((tool: any) => tool.function.name);
+  expect(names).not.toContain('phone_snapshot');
+  expect(names).toContain('workspace_read');
+});
+
 it('rejects a blind screen action until a fresh snapshot is taken', async () => {
   const requestBodies: any[] = [];
   const toolEvent = 'data: ' + JSON.stringify({
@@ -262,7 +278,7 @@ it('does not send a shared screen or expose UI controls during autonomous work',
     return new Response('data: [DONE]\\n\\n');
   }));
   const route = routes(link, { openrouter: OR }, ask, null)[0];
-  for await (const _part of answerWithPhoneTools(route, ask, 'data:image/jpeg;base64,private-screen', new AbortController().signal)) {
+  for await (const _part of answerWithPhoneTools(route, ask, 'data:image/jpeg;base64,private-screen', new AbortController().signal, 'screen')) {
     // No output expected.
   }
   const names = requestBody.tools.map((tool: any) => tool.function.name);
