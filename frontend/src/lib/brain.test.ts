@@ -215,6 +215,33 @@ it('runs Android phone tools through cloud function calling and verifies every s
   expect(requestBodies[2].messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_back_1')).toBe(true);
 });
 
+it('automatically opens Android screen-capture consent when asked to inspect the screen', async () => {
+  useAndroidNativeRuntime();
+  const requestBodies: any[] = [];
+  const snapshotEvent = 'data: ' + JSON.stringify({
+    choices: [{ delta: { tool_calls: [{ index: 0, id: 'auto_snapshot', type: 'function', function: { name: 'phone_snapshot', arguments: '{}' } }] } }],
+  }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  const finalEvent = 'data: ' + JSON.stringify({ choices: [{ delta: { content: 'I can see the screen.' } }] }) + '\\n\\n' + 'data: [DONE]\\n\\n';
+  native.reply = (command) => {
+    if (command.endsWith('|accessibilityStatus')) return { enabled: true };
+    if (command.endsWith('|screenStatus')) return { active: true };
+    if (command.endsWith('|screenSnapshot')) return { jpegBase64: 'c2NyZWVu', capturedAt: Date.now() };
+    return undefined;
+  };
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    requestBodies.push(JSON.parse(String(init.body)));
+    return new Response(requestBodies.length === 1 ? snapshotEvent : finalEvent);
+  }));
+  const route = routes(link, { openrouter: OR }, ask, null)[0];
+  const phoneAsk = [ask[0], { role: 'user' as const, content: 'Mira la pantalla de mi tablet Android' }];
+  const output: string[] = [];
+  for await (const part of answerWithPhoneTools(route, phoneAsk, null, new AbortController().signal)) output.push(part);
+  expect(output.join('')).toBe('I can see the screen.');
+  expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenStart')).toBe(true);
+  expect(native.calls.some(([name]) => name === 'plugin:ultronphone|screenSnapshot')).toBe(true);
+  expect(requestBodies[1].messages[1].content[1].image_url.url).toBe('data:image/jpeg;base64,c2NyZWVu');
+});
+
 it('does not execute a screen action from the same model turn as its snapshot', async () => {
   useAndroidNativeRuntime();
   const requestBodies: any[] = [];
