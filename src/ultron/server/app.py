@@ -21,6 +21,7 @@ from ultron.server.analytics_routes import (
 )
 from ultron.server.api_routes import include_all_routes
 from ultron.server.comparison import comparison_router
+from ultron.server.cloud_keys_router import router as cloud_keys_router
 from ultron.server.connectors_router import create_connectors_router
 from ultron.server.dashboard import dashboard_router
 from ultron.server.digest_routes import create_digest_router
@@ -482,6 +483,7 @@ def create_app(
     app.include_router(create_digest_router())
     app.include_router(upload_router)
     app.include_router(audiovisual_studio_router)
+    app.include_router(cloud_keys_router)
     app.include_router(research_router)
     app.include_router(analytics_router)
     from ultron import ultron_voice
