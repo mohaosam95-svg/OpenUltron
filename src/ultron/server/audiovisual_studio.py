@@ -267,7 +267,7 @@ async def queue_publish(body: PublishRequest):
             "id": uuid.uuid4().hex,
             "project_id": body.project_id,
             "platforms": body.platforms,
-            "accounts_per_platform": {p: max(1, min(4, int(body.accounts_per_platform.get(p, 1)))) for p in body.platforms},
+            "accounts_per_platform": {p: max(1, min(10, int(body.accounts_per_platform.get(p, 1)))) for p in body.platforms},
             "caption": body.caption,
             "scheduled_at": body.scheduled_at,
             "status": "needs_connection",
