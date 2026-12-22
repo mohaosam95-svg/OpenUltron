@@ -278,6 +278,9 @@ async function executePhoneTool(name: string, rawArgs: string, context: PhoneToo
     return { ok: false, error: 'Invalid tool arguments' };
   }
   try {
+    if (['phone_tap', 'phone_long_press', 'phone_swipe', 'phone_scroll', 'phone_set_text', 'phone_back'].includes(name)) {
+      await requireFreshScreen(context);
+    }
     switch (name) {
       case 'phone_status':
         return { ok: true, result: { accessibilityEnabled: await phoneActionTimeout(phoneAccessibilityEnabled()), screenSharingActive: await phoneActionTimeout(phoneScreenShareActive()) } };
