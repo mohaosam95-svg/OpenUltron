@@ -219,6 +219,29 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun phoneListApps(invoke: Invoke) {
+        try {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = activity.packageManager.queryIntentActivities(launcher, 0)
+                .mapNotNull { info ->
+                    val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+                    val label = runCatching { info.loadLabel(activity.packageManager).toString() }
+                        .getOrDefault(packageName)
+                    packageName to label
+                }
+                .distinctBy { it.first }
+                .sortedBy { it.second.lowercase() }
+            val result = JSONArray()
+            apps.forEach { (packageName, label) ->
+                result.put(JSONObject().put("name", label).put("packageName", packageName))
+            }
+            invoke.resolve(JSObject().apply { put("apps", result) })
+        } catch (_: Exception) {
+            invoke.reject("Android could not list launchable apps")
+        }
+    }
+
+    @Command
     fun phoneOpenApp(invoke: Invoke) {
         val a = invoke.parseArgs(PackageArgs::class.java)
         if (a.packageName.isBlank() || a.packageName.length > 255) {
