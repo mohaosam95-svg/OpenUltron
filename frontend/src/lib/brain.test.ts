@@ -6,7 +6,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (c: string, a: Record<string, unknown>) => (native.calls.push([c, a]), native.reply(c, a)),
 }));
 
-import { answer, answerWithPhoneTools, copyPcKeys, keyOwner, pcKeys, routes, sseText, tryKey, why, type Route } from './brain';
+import { answer, answerWithPhoneTools, copyPcKeys, isPhoneScreenRequest, isPhoneWorkspaceRequest, keyOwner, pcKeys, routes, sseText, tryKey, why, type Route } from './brain';
 import { loadLink } from './phone';
 
 const NV = `nvapi-${'a'.repeat(40)}`;
@@ -35,6 +35,33 @@ beforeEach(() => {
   native.reply = () => undefined;
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe('phone intent boundaries', () => {
+  it.each([
+    'Look at my screen',
+    'Mira la pantalla del teléfono',
+    'Abre WhatsApp en mi móvil',
+    'Tap the Android screen',
+    'Desliza hacia abajo en mi teléfono',
+  ])('recognizes explicit screen work: %s', (text) => {
+    expect(isPhoneScreenRequest(text)).toBe(true);
+  });
+
+  it.each([
+    'Research the latest Android security news',
+    'Fix the repository tests',
+    'What is a mobile operating system?',
+    'Open the project documentation on my PC',
+  ])('does not request screen control: %s', (text) => {
+    expect(isPhoneScreenRequest(text)).toBe(false);
+  });
+
+  it('separates phone workspace work from screen control', () => {
+    expect(isPhoneWorkspaceRequest('Read the files in my Android folder')).toBe(true);
+    expect(isPhoneWorkspaceRequest('Search the project files')).toBe(false);
+    expect(isPhoneWorkspaceRequest('Open the phone screen')).toBe(false);
+  });
+});
 
 describe('which brain answers', () => {
   it('uses the PC’s keys, but your own key wins', () => {
