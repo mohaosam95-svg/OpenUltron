@@ -1097,7 +1097,7 @@ export function UltronPage() {
       // The brain adds live data, Gmail, PC control, memory and reminders,
       // streamed so speech starts on the first sentence. If it fails before
       // answering, we fall back to plain streaming chat below.
-      if (!onPhone() && s.model !== LOCAL_MODEL && isSynced()) {
+      if (isSynced() && (onPhone() || s.model !== LOCAL_MODEL)) {
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
             method: 'POST',
