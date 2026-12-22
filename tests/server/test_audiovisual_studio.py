@@ -107,3 +107,15 @@ def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tm
     assert "path" not in result["library"][0]
     assert len(result["storage_accounts"]) == 4
     assert not any(account["connected"] for account in result["storage_accounts"])
+
+
+def test_project_persists_generated_script(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    result = asyncio.run(studio.create_project(studio.ProjectCreate(
+        title="Guion generado",
+        category_id="islamic",
+        prompt="Vídeo educativo",
+        script="Escena 1: apertura.\nEscena 2: explicación.",
+    )))
+    assert result["script"].startswith("Escena 1")
+    assert studio._read()["projects"][0]["script"] == result["script"]
