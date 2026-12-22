@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => ({ calls: [] as [string, Record<string, unknown>][], reply: (_c: string, _a: Record<string, unknown>): unknown => undefined }));
-const originalTauriDescriptor = Object.getOwnPropertyDescriptor(window, '__TAURI_INTERNALS__');
-const originalUserAgentDescriptor = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
 const useAndroidNativeRuntime = () => {
-  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
-  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 12)' });
+  vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 12)' });
 };
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -41,12 +39,7 @@ beforeEach(() => {
   native.calls = [];
   native.reply = () => undefined;
 });
-afterEach(() => {
-  vi.unstubAllGlobals();
-  if (originalTauriDescriptor) Object.defineProperty(window, '__TAURI_INTERNALS__', originalTauriDescriptor);
-  else delete (window as any).__TAURI_INTERNALS__;
-  if (originalUserAgentDescriptor) Object.defineProperty(navigator, 'userAgent', originalUserAgentDescriptor);
-});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('phone intent boundaries', () => {
   it.each([
