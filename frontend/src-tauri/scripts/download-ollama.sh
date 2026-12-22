@@ -124,7 +124,34 @@ case "$ARCHIVE_TYPE" in
         fi
         ;;
     zip)
-        unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        if command -v unzip &>/dev/null; then
+            unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        else
+            PYTHON_BIN=""
+            if command -v python3 &>/dev/null; then
+                PYTHON_BIN="python3"
+            elif command -v python &>/dev/null; then
+                PYTHON_BIN="python"
+            fi
+            if [ -z "$PYTHON_BIN" ]; then
+                echo "Neither unzip nor Python is available to extract the Ollama Windows archive"
+                exit 1
+            fi
+            "$PYTHON_BIN" - "$ARCHIVE_FILE" "$OLLAMA_TMP_DIR" <<'PY'
+import sys
+import zipfile
+from pathlib import Path
+
+archive, destination = sys.argv[1], sys.argv[2]
+root = Path(destination).resolve()
+with zipfile.ZipFile(archive) as bundle:
+    for member in bundle.infolist():
+        target = (root / member.filename).resolve()
+        if target != root and root not in target.parents:
+            raise SystemExit(f"Unsafe path in Ollama archive: {member.filename}")
+    bundle.extractall(root)
+PY
+        fi
         ;;
 esac
 
