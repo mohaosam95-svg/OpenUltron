@@ -26,8 +26,16 @@ const LIMITS: Record<string, number> = {
 
 let indexPromise: Promise<EccIndexEntry[]> | null = null;
 
+const STOP_WORDS = new Set([
+  'and', 'the', 'for', 'with', 'from', 'into', 'that', 'this', 'are', 'was',
+  'were', 'you', 'your', 'can', 'use', 'only', 'not', 'but', 'all', 'any',
+  'una', 'uno', 'unos', 'unas', 'para', 'con', 'por', 'del', 'las', 'los',
+  'que', 'como', 'sin', 'sobre', 'este', 'esta', 'estos', 'estas',
+]);
+
 function words(value: string): Set<string> {
-  return new Set((value.toLowerCase().match(/[a-z0-9][a-z0-9+#.-]{2,}/g) || []));
+  return new Set((value.toLowerCase().match(/[a-z0-9][a-z0-9+#.-]{2,}/g) || [])
+    .filter((token) => !STOP_WORDS.has(token)));
 }
 
 async function loadIndex(): Promise<EccIndexEntry[]> {
