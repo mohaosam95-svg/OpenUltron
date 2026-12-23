@@ -459,7 +459,7 @@ class CloudEngine(InferenceEngine):
                     "DEEPSEEK_API_KEY",
                 } and value:
                     persisted[name] = value
-        except FileNotFoundError:
+        except OSError:
             pass
 
         def configured_key(name: str) -> str | None:
