@@ -622,6 +622,7 @@ async def render_project(project_id: str):
                 detail="El proyecto se eliminó durante el render",
             )
         target.setdefault("renders", []).insert(0, render)
+        target["status"] = "rendered"
         target["updated_at"] = _now()
         _write(latest)
     return {key: value for key, value in render.items() if key != "path"}
