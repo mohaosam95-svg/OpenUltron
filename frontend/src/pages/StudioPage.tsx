@@ -65,7 +65,7 @@ export function StudioPage() {
     setBusy(true); setError('');
     try {
       const created = await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, script, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
-      setTitle(''); setPrompt(''); setScript(''); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); await refresh();
+      setTitle(''); setPrompt(''); setScript(created.script ?? script); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
