@@ -71,7 +71,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
   const [files, setFiles] = useState<Array<{ id: string; name: string; size: number; status: string; href: string; detail: string; modified_at?: string }>>([]);
   const [search, setSearch] = useState('');
   const [hasMore, setHasMore] = useState(false);
-  const pageTokens = useRef<Record<string, string>>({});
+  const pageTokens = useRef<Record<string, string | null>>({});
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -116,7 +116,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
         fetch(PROJECT_URL + '/functions/v1/google-drive-pool-sync', {
           method: 'POST',
           headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'list-videos', page_tokens: append ? pageTokens.current : {} }),
+          body: JSON.stringify({ action: 'list-videos', page_tokens: append ? pageTokens.current : null }),
         }),
       ]);
       const [accountBody, mirrorBody, objectBody, driveBody] = await Promise.all([
@@ -130,7 +130,11 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       const objectRows = objectResponse.ok && Array.isArray(objectBody) ? objectBody as StoredObject[] : [];
       const byPath = new Map(mirrorRows.map(row => [row.source_object_name, row]));
       const driveRows = Array.isArray(driveBody.files) ? driveBody.files as DriveVideo[] : [];
-      pageTokens.current = driveBody.next_page_tokens && typeof driveBody.next_page_tokens === 'object' ? driveBody.next_page_tokens : {};
+      const nextTokens = driveBody.next_page_tokens && typeof driveBody.next_page_tokens === 'object' ? driveBody.next_page_tokens : {};
+      pageTokens.current = Object.fromEntries((driveBody.accounts || []).map((account: any) => [
+        account.provider,
+        nextTokens[account.provider] || null,
+      ]));
       setHasMore(Boolean(driveBody.has_more));
       const driveFiles = driveRows.map(video => {
         const mirror = mirrorRows.find(row =>
