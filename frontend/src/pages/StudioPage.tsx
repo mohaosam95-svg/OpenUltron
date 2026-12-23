@@ -8,7 +8,7 @@ import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 type Category = { id: string; name: string; description: string; color: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
-type LibraryAsset = { id: string; filename: string; size_bytes: number; project_id: string; project_title: string; category_name: string; url: string };
+type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
@@ -47,6 +47,10 @@ export function StudioPage() {
   const [caption, setCaption] = useState('');
   const [platforms, setPlatforms] = useState<string[]>(['youtube']);
   const [accountsPerPlatform, setAccountsPerPlatform] = useState<Record<string, number>>({ youtube: 1, instagram: 1, tiktok: 1, facebook: 1 });
+  const [timelineScenes, setTimelineScenes] = useState<{ asset_id: string; duration_seconds: number }[]>([]);
+  const [audioAssetId, setAudioAssetId] = useState('');
+  const [rendering, setRendering] = useState(false);
+  const [renderUrl, setRenderUrl] = useState('');
 
   const refresh = useCallback(async () => {
     try { setData(await request<StudioData>('')); setError(''); }
@@ -59,8 +63,8 @@ export function StudioPage() {
     if (!title.trim() || !data?.categories.length) return;
     setBusy(true); setError('');
     try {
-      await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, script, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
-      setTitle(''); setPrompt(''); setScript(''); await refresh();
+      const created = await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, script, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
+      setTitle(''); setPrompt(''); setScript(''); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -127,6 +131,28 @@ export function StudioPage() {
     finally { setBusy(false); }
   };
 
+  const selectedAssets = (data?.library ?? []).filter(asset => asset.project_id === selectedProject);
+  const videoImageAssets = selectedAssets.filter(asset => !/\\.(mp3|wav)$/i.test(asset.filename));
+  const audioAssets = selectedAssets.filter(asset => /\\.(mp3|wav)$/i.test(asset.filename));
+
+  const addTimelineScene = (assetId: string) => setTimelineScenes(current => current.some(scene => scene.asset_id === assetId) ? current : [...current, { asset_id: assetId, duration_seconds: 5 }]);
+  const saveAndRender = async () => {
+    if (!selectedProject || !timelineScenes.length) return;
+    setRendering(true); setError(''); setRenderUrl('');
+    try {
+      await request('/projects/' + encodeURIComponent(selectedProject) + '/timeline', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scenes: timelineScenes, audio_asset_id: audioAssetId || null }) });
+      const rendered = await request<{ url: string }>('/projects/' + encodeURIComponent(selectedProject) + '/render', { method: 'POST' });
+      const response = await apiFetch(rendered.url);
+      if (!response.ok) throw new Error('El render terminó, pero no se pudo abrir el archivo.');
+      const blob = await response.blob();
+      setRenderUrl(URL.createObjectURL(blob));
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setRendering(false); }
+  };
+
+  useEffect(() => () => { if (renderUrl) URL.revokeObjectURL(renderUrl); }, [renderUrl]);
+
   const togglePlatform = (id: string) => setPlatforms(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
 
   return (
@@ -192,6 +218,40 @@ export function StudioPage() {
             <button disabled={busy || !selectedProject || !platforms.length} onClick={() => void publish()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>Preparar publicación</button>
             <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>No se publicará nada hasta completar la conexión oficial de cada cuenta y validar el vídeo.</p>
           </div>
+        </section>
+
+        <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Editor y render</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Ordena escenas, define su duración y añade una pista de voz o música.</p></div>
+            <Film size={17} style={{ color: 'var(--color-accent)' }}/>
+          </div>
+          <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => { setSelectedProject(e.target.value); setTimelineScenes([]); setAudioAssetId(''); setRenderUrl(''); }}>
+            <option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+          </select>
+          {!selectedProject ? <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Selecciona un proyecto para montar el vídeo.</p> : <>
+            <div className="space-y-2 mb-4">
+              <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Material disponible</p>
+              {!videoImageAssets.length ? <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Sube primero vídeos o imágenes desde el panel de publicación.</p> : videoImageAssets.map(asset => <div key={asset.id} className="flex items-center gap-3 rounded-xl px-3 py-2" style={{ background: 'var(--color-bg-secondary)' }}><span className="flex-1 min-w-0 text-xs truncate" style={{ color: 'var(--color-text)' }}>{asset.filename}</span><button onClick={() => addTimelineScene(asset.id)} disabled={timelineScenes.some(scene => scene.asset_id === asset.id)} className="text-xs rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Añadir escena</button></div>)}
+            </div>
+            <div className="space-y-2 mb-4">
+              <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Línea de tiempo · {timelineScenes.length} escenas</p>
+              {!timelineScenes.length ? <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Añade escenas en el orden en que deben aparecer.</p> : timelineScenes.map((scene, index) => {
+                const asset = selectedAssets.find(item => item.id === scene.asset_id);
+                return <div key={scene.asset_id} className="flex items-center gap-2 rounded-xl p-2" style={{ background: 'var(--color-bg-secondary)' }}>
+                  <span className="text-xs w-5" style={{ color: 'var(--color-text-tertiary)' }}>{index + 1}.</span>
+                  <span className="flex-1 min-w-0 text-xs truncate" style={{ color: 'var(--color-text)' }}>{asset?.filename ?? 'Archivo'}</span>
+                  <input aria-label="Duración de escena en segundos" type="number" min="1" max="600" className="w-16 rounded-lg border px-2 py-1 text-xs" style={fieldStyle} value={scene.duration_seconds} onChange={e => setTimelineScenes(current => current.map((item, i) => i === index ? { ...item, duration_seconds: Math.max(1, Math.min(600, Number(e.target.value) || 1)) } : item))}/>
+                  <button aria-label="Quitar escena" onClick={() => setTimelineScenes(current => current.filter((_, i) => i !== index))} className="text-xs px-2" style={{ color: 'var(--color-text-secondary)' }}>×</button>
+                </div>;
+              })}
+            </div>
+            <label className="block text-xs mb-3 space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Pista de audio (opcional)
+              <select className={field} style={fieldStyle} value={audioAssetId} onChange={e => setAudioAssetId(e.target.value)}><option value="">Sin pista externa · silencio</option>{audioAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.filename}</option>)}</select>
+            </label>
+            <button disabled={rendering || !timelineScenes.length} onClick={() => void saveAndRender()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Film size={16}/>{rendering ? 'Renderizando vídeo…' : 'Guardar montaje y renderizar MP4'}</button>
+            {renderUrl && <div className="mt-4 space-y-2"><video controls playsInline src={renderUrl} className="w-full rounded-xl"/><a href={renderUrl} download="ultron-studio.mp4" className="inline-flex text-xs underline" style={{ color: 'var(--color-accent)' }}>Descargar vídeo MP4</a></div>}
+          </>}
+          <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg instalado en el equipo que ejecuta el servidor. La exportación actual une escenas y añade una pista de audio; aún no aplica transiciones ni subtítulos.</p>
         </section>
 
         <DriveLibraryPanel localAssets={data?.library ?? []}/>
