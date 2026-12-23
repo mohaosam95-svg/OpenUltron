@@ -248,19 +248,23 @@ class _RemoteOAuthCallback:
         self.id = secrets.token_urlsafe(24)
         self.data: dict[str, str] = {}
         self.auth_url: str | None = None
+        self.state: str | None = None
         self.error: str | None = None
         self.url_event = asyncio.Event()
         self.code_event = asyncio.Event()
         self.done_event = asyncio.Event()
         self.task: asyncio.Task | None = None
         self.redirect_uri = (
-            public_url.rstrip("/")
-            + "/v1/studio/vidrush/oauth/callback?pending_id="
-            + self.id
+            public_url.rstrip("/") + "/v1/studio/vidrush/oauth/callback"
         )
 
     async def redirect(self, url: str) -> None:
+        state = parse_qs(urlparse(url).query).get("state", [None])[0]
+        if not state:
+            raise RuntimeError("VidRush no incluyó el estado OAuth esperado.")
         self.auth_url = url
+        self.state = state
+        _pending_oauth_by_state[state] = self
         self.url_event.set()
 
     def receive(
@@ -272,10 +276,13 @@ class _RemoteOAuthCallback:
         error: str | None = None,
         error_description: str | None = None,
     ) -> bool:
+        if state != self.state or not state:
+            return False
         if error:
             self.error = (error_description or error)[:300]
             self.data["error"] = error
-        elif code and state:
+            self.data["state"] = state
+        elif code:
             self.data.update({"code": code, "state": state})
             if iss:
                 self.data["iss"] = iss
@@ -305,6 +312,7 @@ class _RemoteOAuthCallback:
 
 
 _pending_oauth: dict[str, _RemoteOAuthCallback] = {}
+_pending_oauth_by_state: dict[str, _RemoteOAuthCallback] = {}
 
 
 def _public_base_url() -> str | None:
@@ -592,6 +600,8 @@ async def _finish_remote_connect(pending: _RemoteOAuthCallback) -> None:
             f"({type(exc).__name__}). Revisa OAuth y la URL pública."
         )
     finally:
+        if pending.state:
+            _pending_oauth_by_state.pop(pending.state, None)
         pending.done_event.set()
 
 
@@ -620,6 +630,8 @@ async def connect_vidrush():
                 raise HTTPException(status_code=502, detail=pending.error)
             state = _read_state()
             _pending_oauth.pop(pending.id, None)
+            if pending.state:
+                _pending_oauth_by_state.pop(pending.state, None)
             return {
                 "connected": True,
                 "server_url": SERVER_URL,
@@ -685,14 +697,13 @@ async def vidrush_connect_status(pending_id: str):
 
 @router.get("/oauth/callback", response_class=HTMLResponse)
 async def vidrush_oauth_callback(
-    pending_id: str,
     code: str | None = None,
     state: str | None = None,
     iss: str | None = None,
     error: str | None = None,
     error_description: str | None = None,
 ):
-    pending = _pending_oauth.get(pending_id)
+    pending = _pending_oauth_by_state.get(state or "")
     if pending is None:
         return HTMLResponse(
             "<!doctype html><title>VidRush</title><p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>",
@@ -720,6 +731,7 @@ async def disconnect_vidrush():
         if pending.task and not pending.task.done():
             pending.task.cancel()
     _pending_oauth.clear()
+    _pending_oauth_by_state.clear()
     _VidrushTokenStore().clear()
     _write_state({"connected": False, "tools": []})
     return {
