@@ -239,10 +239,11 @@ def _alias(name: str) -> str:
 async def _client(server_url: str, callback=None):
     try:
         import httpx2
-        from mcp import Client
         from mcp.client.auth import OAuthClientProvider
         from mcp.client.streamable_http import streamable_http_client
         from mcp.shared.auth import OAuthClientMetadata
+
+        from mcp import Client
     except ImportError as exc:
         raise HTTPException(
             status_code=503,

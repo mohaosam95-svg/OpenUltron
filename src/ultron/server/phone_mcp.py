@@ -460,8 +460,7 @@ async def connect_phone_mcp(body: ConnectRequest):
         raise HTTPException(
             status_code=502,
             detail=(
-                "Phone MCP no devolvió una URL de autorización "
-                "en el tiempo esperado."
+                "Phone MCP no devolvió una URL de autorización en el tiempo esperado."
             ),
         )
 
