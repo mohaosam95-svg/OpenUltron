@@ -21,6 +21,13 @@ from ultron.engine.cloud import (
 )
 
 
+@pytest.fixture(autouse=True)
+def isolate_persisted_cloud_keys(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    monkeypatch.setattr("ultron.engine.cloud.get_config_dir", lambda: tmp_path)
+
+
+
+
 class TestEstimateCost:
     def test_known_model(self) -> None:
         cost = estimate_cost("gpt-4o", 1_000_000, 1_000_000)
@@ -35,6 +42,28 @@ class TestEstimateCost:
 
 
 class TestCloudEngineHealth:
+    def test_loads_saved_openai_key_and_reloads_after_delete(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path
+    ) -> None:
+        for var in CLOUD_KEY_ENV_VARS:
+            monkeypatch.delenv(var, raising=False)
+        monkeypatch.setattr("ultron.engine.cloud.get_config_dir", lambda: tmp_path)
+        key_file = tmp_path / "cloud-keys.env"
+        fake_openai = mock.MagicMock()
+
+        with mock.patch.dict("sys.modules", {"openai": fake_openai}):
+            engine = CloudEngine()
+            assert engine._openai_client is None
+
+            key_file.write_text("OPENAI_API_KEY=stored-test-key\n", encoding="utf-8")
+            engine.reload_api_keys()
+            assert engine._openai_client is not None
+            fake_openai.OpenAI.assert_called_with(api_key="stored-test-key")
+
+            key_file.write_text("", encoding="utf-8")
+            engine.reload_api_keys()
+            assert engine._openai_client is None
+
     def test_health_no_keys(self, monkeypatch: pytest.MonkeyPatch) -> None:
         for var in CLOUD_KEY_ENV_VARS:
             monkeypatch.delenv(var, raising=False)

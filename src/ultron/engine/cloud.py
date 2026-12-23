@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Tuple
 
 import httpx
 
+from ultron.core.paths import get_config_dir
 from ultron.core.registry import EngineRegistry
 from ultron.core.types import Message
 from ultron.engine._base import (
@@ -429,22 +430,68 @@ class CloudEngine(InferenceEngine):
         self._thought_sigs: Dict[str, bytes] = {}
         self._init_clients()
 
+    def reload_api_keys(self) -> None:
+        """Reload configured provider keys after an owner updates them."""
+        self._init_clients()
+
     def _init_clients(self) -> None:
-        if os.environ.get("OPENAI_API_KEY"):
+        # Environment variables take precedence; the owner-local file makes
+        # keys saved in Settings available after restart without exposing them
+        # to the frontend or requiring shell-level environment configuration.
+        persisted: Dict[str, str] = {}
+        key_file = get_config_dir() / "cloud-keys.env"
+        try:
+            for raw in key_file.read_text(encoding="utf-8").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                name, value = line.split("=", 1)
+                name = name.strip()
+                value = value.strip()
+                if name in {
+                    "OPENAI_API_KEY",
+                    "ANTHROPIC_API_KEY",
+                    "GEMINI_API_KEY",
+                    "GOOGLE_API_KEY",
+                    "OPENROUTER_API_KEY",
+                    "ATLASCLOUD_API_KEY",
+                    "MINIMAX_API_KEY",
+                    "DEEPSEEK_API_KEY",
+                } and value:
+                    persisted[name] = value
+        except OSError:
+            pass
+
+        def configured_key(name: str) -> str | None:
+            return os.environ.get(name) or persisted.get(name)
+
+        # Clear old clients first so deleting a key actually disables it.
+        self._openai_client = None
+        self._anthropic_client = None
+        self._google_client = None
+        self._openrouter_client = None
+        self._atlascloud_client = None
+        self._minimax_client = None
+        self._deepseek_client = None
+        self._codex_client = None
+
+        openai_key = configured_key("OPENAI_API_KEY")
+        if openai_key:
             try:
                 import openai
 
-                self._openai_client = openai.OpenAI()
+                self._openai_client = openai.OpenAI(api_key=openai_key)
             except ImportError:
                 pass
-        if os.environ.get("ANTHROPIC_API_KEY"):
+        anthropic_key = configured_key("ANTHROPIC_API_KEY")
+        if anthropic_key:
             try:
                 import anthropic
 
-                self._anthropic_client = anthropic.Anthropic()
+                self._anthropic_client = anthropic.Anthropic(api_key=anthropic_key)
             except ImportError:
                 pass
-        gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get(
+        gemini_key = configured_key("GEMINI_API_KEY") or configured_key(
             "GOOGLE_API_KEY"
         )
         if gemini_key:
@@ -454,7 +501,7 @@ class CloudEngine(InferenceEngine):
                 self._google_client = genai.Client(api_key=gemini_key)
             except ImportError:
                 pass
-        openrouter_key = os.environ.get("OPENROUTER_API_KEY")
+        openrouter_key = configured_key("OPENROUTER_API_KEY")
         if openrouter_key:
             try:
                 import openai
@@ -465,7 +512,7 @@ class CloudEngine(InferenceEngine):
                 )
             except ImportError:
                 pass
-        atlascloud_key = os.environ.get("ATLASCLOUD_API_KEY")
+        atlascloud_key = configured_key("ATLASCLOUD_API_KEY")
         if atlascloud_key:
             try:
                 import openai
@@ -476,7 +523,7 @@ class CloudEngine(InferenceEngine):
                 )
             except ImportError:
                 pass
-        minimax_key = os.environ.get("MINIMAX_API_KEY")
+        minimax_key = configured_key("MINIMAX_API_KEY")
         if minimax_key:
             try:
                 import openai
@@ -487,7 +534,7 @@ class CloudEngine(InferenceEngine):
                 )
             except ImportError:
                 pass
-        deepseek_key = os.environ.get("DEEPSEEK_API_KEY")
+        deepseek_key = configured_key("DEEPSEEK_API_KEY")
         if deepseek_key:
             try:
                 import openai
