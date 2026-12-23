@@ -123,7 +123,8 @@ def read_memory(path: str) -> dict[str, Any]:
     token, repo, branch = _config()
     if clean != "agent-memory/tasks.json" and not _repository_is_private(token, repo):
         raise ValueError(
-            "This GitHub repository is public. Curated shared-memory reads are disabled; "
+            "This GitHub repository is public. Curated "
+            "shared-memory reads are disabled; "
             "use a private repository or the protected Drive memory service."
         )
     url = f"{API}/repos/{repo}/contents/{quote(clean, safe='/')}"
@@ -154,8 +155,10 @@ def write_memory(path: str, content: str, sha: str, summary: str) -> dict[str, A
     token, repo, branch = _config()
     if clean != "agent-memory/tasks.json" and not _repository_is_private(token, repo):
         raise ValueError(
-            "This GitHub repository is public. Curated shared-memory writes are disabled; "
-            "move memory to a private repository first. Only sanitized task-queue updates are allowed."
+            "This GitHub repository is public. Curated "
+            "shared-memory writes are disabled; "
+            "move memory to a private repository first. "
+            "Only sanitized task-queue updates are allowed."
         )
     if not isinstance(content, str) or len(content.encode("utf-8")) > 65536:
         raise ValueError(
@@ -245,7 +248,8 @@ def _assert_public_task_text(*values: str) -> None:
         for pattern in _SECRET_PATTERNS + _PUBLIC_PRIVATE_PATTERNS
     ):
         raise ValueError(
-            "Public task text cannot contain credentials, email addresses, or precise coordinates."
+            "Public task text cannot contain credentials, "
+            "email addresses, or precise coordinates."
         )
 
 
@@ -411,7 +415,8 @@ TOOLS = [
     ),
     _fn(
         "shared_memory_write",
-        "Update curated shared memory only when the repository is private and the user explicitly asks to "
+        "Update curated shared memory only when the repository "
+        "is private and the user explicitly asks to "
         "remember, save, or update shared project context. "
         "First read the file and use its current SHA. Never store credentials, "
         "private keys, passwords, or raw private conversation dumps.",
@@ -420,7 +425,9 @@ TOOLS = [
     ),
     _fn(
         "shared_task_create",
-        "Create a cross-agent task within the user's current authorized objective. Assign it to chatgpt, openultron, or either. Never put secrets or raw private conversations in tasks.",
+        "Create a cross-agent task within the user's current authorized objective. "
+        "Assign it to chatgpt, openultron, or either. "
+        "Never put secrets or raw private conversations in tasks.",
         {
             "title": _S,
             "description": _S,
@@ -434,7 +441,8 @@ TOOLS = [
     ),
     _fn(
         "shared_task_list",
-        "List shared tasks assigned to this agent or created by it. Use this to check work delegated by the other agent.",
+        "List shared tasks assigned to this agent or created by it. "
+        "Use this to check work delegated by the other agent.",
         {
             "status": {
                 "type": "string",
@@ -445,13 +453,16 @@ TOOLS = [
     ),
     _fn(
         "shared_task_claim",
-        "Claim a pending shared task before working on it. The compare-and-swap write prevents two agents claiming the same task simultaneously.",
+        "Claim a pending shared task before working on it. "
+        "The compare-and-swap write prevents two agents claiming "
+        "the same task simultaneously.",
         {"task_id": _S},
         ["task_id"],
     ),
     _fn(
         "shared_task_update",
-        "Update a task you have claimed. Mark it completed or blocked with a concise result, or return it to pending if you cannot continue.",
+        "Update a task you have claimed. Mark it completed or blocked "
+        "with a concise result, or return it to pending if you cannot continue.",
         {
             "task_id": _S,
             "status": {"type": "string", "enum": ["pending", "completed", "blocked"]},
@@ -526,7 +537,8 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
                     "warning": None
                     if repository_private
                     else (
-                        "Repository is public. Do not write personal or confidential memory; "
+                        "Repository is public. Do not write personal or "
+                        "confidential memory; "
                         "only sanitized task-queue updates are permitted."
                     ),
                 },
@@ -566,8 +578,10 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
             token, repo, _branch = _config()
             if not _repository_is_private(token, repo):
                 return (
-                    "Shared memory was not changed: the configured GitHub repository is public. "
-                    "Use a private repository for curated memory; task queue tools are separate."
+                    "Shared memory was not changed: the configured "
+                    "GitHub repository is public. "
+                    "Use a private repository for curated memory; "
+                    "task queue tools are separate."
                 )
             return write_memory(
                 args.get("path", ""),
