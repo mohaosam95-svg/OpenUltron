@@ -428,6 +428,7 @@ def test_render_creates_a_real_mp4_when_ffmpeg_is_available(
     media_dir = tmp_path / "media"
     media_dir.mkdir()
     video_path = media_dir / "source.mp4"
+    audio_path = media_dir / "voice.wav"
     subprocess.run(
         [
             ffmpeg,
@@ -450,6 +451,26 @@ def test_render_creates_a_real_mp4_when_ffmpeg_is_available(
         check=True,
         capture_output=True,
     )
+    subprocess.run(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000",
+            "-t",
+            "1",
+            "-c:a",
+            "pcm_s16le",
+            str(audio_path),
+        ],
+        check=True,
+        capture_output=True,
+    )
 
     monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
     _isolated_store(monkeypatch, tmp_path)
@@ -459,13 +480,25 @@ def test_render_creates_a_real_mp4_when_ffmpeg_is_available(
         "title": "Real render",
         "category_id": "islamic",
         "format": "square",
-        "assets": [{
-            "id": "source-video",
-            "filename": "source.mp4",
-            "path": str(video_path),
-            "size_bytes": video_path.stat().st_size,
-        }],
+        "assets": [
+            {
+                "id": "source-video",
+                "filename": "source.mp4",
+                "path": str(video_path),
+                "size_bytes": video_path.stat().st_size,
+            },
+            {
+                "id": "voice-track",
+                "filename": "voice.wav",
+                "path": str(audio_path),
+                "size_bytes": audio_path.stat().st_size,
+            },
+        ],
         "timeline": [{"asset_id": "source-video", "duration_seconds": 1}],
+        "audio_asset_id": "voice-track",
+        "audio_volume": 0.6,
+        "audio_fade_in_seconds": 0.2,
+        "audio_fade_out_seconds": 0.2,
     })
     studio._write(state)
 
@@ -492,6 +525,23 @@ def test_render_creates_a_real_mp4_when_ffmpeg_is_available(
     assert output_path.is_file()
     assert saved["status"] == "rendered"
     assert 0.9 <= float(probe.stdout.strip()) <= 1.2
+    streams = subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type",
+            "-of",
+            "csv=p=0",
+            str(output_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "video" in streams.stdout.splitlines()
+    assert "audio" in streams.stdout.splitlines()
 
 
 def test_project_update_persists_edited_script_and_metadata(monkeypatch, tmp_path):
