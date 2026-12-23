@@ -189,7 +189,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       setAccounts(accountRows);
       setFiles(previous => {
         const merged = append ? [...previous, ...combinedFiles] : combinedFiles;
-        return [...new Map(merged.map(file => [file.id, file])).values()].sort((a, b) =>
+        return [...new Map(merged.map(file => [file.id, file] as const)).values()].sort((a, b) =>
           (b.modified_at || '').localeCompare(a.modified_at || '')
         );
       });
