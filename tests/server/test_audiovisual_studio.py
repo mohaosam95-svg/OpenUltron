@@ -72,7 +72,9 @@ def test_all_default_categories_are_protected(monkeypatch, tmp_path):
         except Exception as exc:
             assert getattr(exc, "status_code", None) == 400
         else:
-            raise AssertionError(f"Default category {category_id} must remain available")
+            raise AssertionError(
+                f"Default category {category_id} must remain available"
+            )
 
 
 def test_default_categories_are_not_mutated_between_workspaces(monkeypatch, tmp_path):
@@ -140,7 +142,6 @@ def test_project_persists_generated_script(monkeypatch, tmp_path):
     )))
     assert result["script"].startswith("Escena 1")
     assert studio._read()["projects"][0]["script"] == result["script"]
-
 
 
 def test_timeline_persists_only_project_video_and_image_assets(monkeypatch, tmp_path):
@@ -231,4 +232,6 @@ def test_timeline_rejects_audio_as_a_video_scene(monkeypatch, tmp_path):
     except Exception as exc:
         assert getattr(exc, "status_code", None) == 400
     else:
-        raise AssertionError("Audio files must be attached as the soundtrack, not as scenes")
+        raise AssertionError(
+            "Audio files must be attached as the soundtrack, not as scenes"
+        )
