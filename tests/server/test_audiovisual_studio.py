@@ -485,3 +485,52 @@ def test_render_creates_a_real_mp4_when_ffmpeg_is_available(
     assert output_path.is_file()
     assert saved["status"] == "rendered"
     assert 0.9 <= float(probe.stdout.strip()) <= 1.2
+
+
+def test_project_update_persists_edited_script_and_metadata(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "editable-project",
+        "title": "Original",
+        "category_id": "islamic",
+        "script": "Guion original",
+        "assets": [],
+    })
+    studio._write(state)
+
+    result = asyncio.run(studio.update_project(
+        "editable-project",
+        studio.ProjectUpdate(
+            title="Título actualizado",
+            script="Guion revisado",
+            format="horizontal",
+        ),
+    ))
+
+    saved = studio._read()["projects"][0]
+    assert result["updated_fields"] == ["title", "script", "format"]
+    assert saved["title"] == "Título actualizado"
+    assert saved["script"] == "Guion revisado"
+    assert saved["format"] == "horizontal"
+
+
+def test_project_update_rejects_unknown_category(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "editable-project",
+        "title": "Original",
+        "category_id": "islamic",
+    })
+    studio._write(state)
+
+    try:
+        asyncio.run(studio.update_project(
+            "editable-project",
+            studio.ProjectUpdate(category_id="missing"),
+        ))
+    except Exception as exc:
+        assert getattr(exc, "status_code", None) == 404
+    else:
+        raise AssertionError("Project update must reject unknown categories")
