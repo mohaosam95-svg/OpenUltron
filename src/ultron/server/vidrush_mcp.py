@@ -1,21 +1,27 @@
 """VidRush remote MCP connector for Ultron Studio.
 
-Authentication is delegated to the official MCP OAuth flow. Tokens are stored
-encrypted on the local machine and never returned to the browser. The connector
-only exposes tools discovered from the official VidRush server; paid/destructive
-tool names require a separate explicit confirmation in the request.
+Uses VidRush's official Streamable HTTP MCP endpoint and OAuth authorization
+code flow. OAuth tokens and client registration are encrypted at rest.
 """
 from __future__ import annotations
 
+import asyncio
+import base64
+import hashlib
 import json
 import os
 import secrets
 import tempfile
+import threading
+import webbrowser
+from contextlib import asynccontextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import AnyUrl, BaseModel, Field
 
 router = APIRouter(prefix="/v1/studio/vidrush", tags=["vidrush"])
 SERVER_URL = "https://mcp.vidrush.ai/mcp"
@@ -34,7 +40,10 @@ def _encryption_key() -> str:
         return configured
     key_path = _root() / "oauth-store.key"
     try:
-        return key_path.read_text(encoding="utf-8").strip()
+        key = key_path.read_text(encoding="utf-8").strip()
+        if not key:
+            raise RuntimeError("La clave local de VidRush está vacía.")
+        return key
     except FileNotFoundError:
         key = secrets.token_hex(32)
         try:
@@ -44,7 +53,10 @@ def _encryption_key() -> str:
                 0o600,
             )
         except FileExistsError:
-            return key_path.read_text(encoding="utf-8").strip()
+            key = key_path.read_text(encoding="utf-8").strip()
+            if not key:
+                raise RuntimeError("La clave local de VidRush está vacía.")
+            return key
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(key)
             handle.flush()
@@ -56,22 +68,210 @@ def _encryption_key() -> str:
         return key
 
 
-def _oauth():
+def _cipher():
     try:
-        from mcp.client.oauth import BrowserAuth, FileOAuthStore
+        from cryptography.fernet import Fernet
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
-            detail=(
-                "El conector VidRush necesita el extra MCP. "
-                "Instala OpenUltron con el extra de servidor actualizado."
-            ),
+            detail="El almacenamiento cifrado de VidRush necesita cryptography.",
         ) from exc
-    store = FileOAuthStore(
-        str(_root() / "oauth"),
-        encryption_key=_encryption_key(),
+    key = base64.urlsafe_b64encode(
+        hashlib.sha256(_encryption_key().encode("utf-8")).digest()
     )
-    return BrowserAuth("OpenUltron Studio", store=store)
+    return Fernet(key)
+
+
+def _encrypt_payload(value: str) -> bytes:
+    return _cipher().encrypt(value.encode("utf-8"))
+
+
+def _decrypt_payload(value: bytes) -> str:
+    try:
+        return _cipher().decrypt(value).decode("utf-8")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudieron descifrar las credenciales locales de VidRush.",
+        ) from exc
+
+
+class _VidrushTokenStore:
+    """Minimal encrypted TokenStorage implementation for MCP OAuthClientProvider."""
+
+    def __init__(self) -> None:
+        self.directory = _root() / "oauth"
+        self.directory.mkdir(parents=True, exist_ok=True)
+
+    def _read(self, filename: str, model: Any):
+        path = self.directory / filename
+        if not path.is_file():
+            return None
+        try:
+            return model.model_validate_json(
+                _decrypt_payload(path.read_bytes())
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail="El almacén OAuth de VidRush está dañado o no es válido.",
+            ) from exc
+
+    def _write(self, filename: str, value: Any) -> None:
+        path = self.directory / filename
+        encrypted = _encrypt_payload(value.model_dump_json())
+        descriptor, temporary = tempfile.mkstemp(
+            prefix="vidrush-oauth-",
+            suffix=".tmp",
+            dir=str(self.directory),
+        )
+        try:
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(encrypted)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+    async def get_tokens(self):
+        from mcp.shared.auth import OAuthToken
+        return self._read("tokens.enc", OAuthToken)
+
+    async def set_tokens(self, tokens) -> None:
+        self._write("tokens.enc", tokens)
+
+    async def get_client_info(self):
+        from mcp.shared.auth import OAuthClientInformationFull
+        return self._read("client.enc", OAuthClientInformationFull)
+
+    async def set_client_info(self, client_info) -> None:
+        self._write("client.enc", client_info)
+
+    def clear(self) -> None:
+        for filename in ("tokens.enc", "client.enc"):
+            (self.directory / filename).unlink(missing_ok=True)
+
+
+class _OAuthCallbackServer:
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+        self.event = threading.Event()
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                params = parse_qs(urlparse(self.path).query)
+                if params.get("error"):
+                    owner.data["error"] = params["error"][0]
+                    owner.data["error_description"] = params.get(
+                        "error_description", [""]
+                    )[0]
+                elif params.get("code") and params.get("state"):
+                    owner.data["code"] = params["code"][0]
+                    owner.data["state"] = params["state"][0]
+                    if params.get("iss"):
+                        owner.data["iss"] = params["iss"][0]
+                self.send_response(200 if owner.data.get("code") else 400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(
+                    b"<!doctype html><title>VidRush</title>"
+                    b"<p>Autorizacion recibida. Puedes volver a Ultron Studio.</p>"
+                )
+                owner.event.set()
+
+            def log_message(self, format, *args):
+                return
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(
+            target=self.server.serve_forever,
+            name="vidrush-oauth-callback",
+            daemon=True,
+        )
+        self.thread.start()
+
+    async def wait(self):
+        from mcp.client.auth import AuthorizationCodeResult
+
+        received = await asyncio.to_thread(self.event.wait, 300)
+        if not received:
+            raise TimeoutError("Tiempo de espera agotado al autorizar VidRush.")
+        if self.data.get("error"):
+            raise RuntimeError(
+                self.data.get("error_description")
+                or self.data["error"]
+            )
+        return AuthorizationCodeResult(
+            code=self.data["code"],
+            state=self.data["state"],
+            iss=self.data.get("iss"),
+        )
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=1)
+
+
+def _oauth(callback: _OAuthCallbackServer):
+    from mcp.client.auth import OAuthClientProvider
+    from mcp.shared.auth import OAuthClientMetadata
+
+    async def redirect_handler(url: str) -> None:
+        if not webbrowser.open(url):
+            raise RuntimeError(
+                "No se pudo abrir el navegador para autorizar VidRush."
+            )
+
+    return OAuthClientProvider(
+        server_url=SERVER_URL,
+        client_metadata=OAuthClientMetadata(
+            client_name="OpenUltron Studio",
+            redirect_uris=[
+                AnyUrl(f"http://127.0.0.1:{callback.server.server_port}/callback")
+            ],
+        ),
+        storage=_VidrushTokenStore(),
+        redirect_handler=redirect_handler,
+        callback_handler=callback.wait,
+    )
+
+
+@asynccontextmanager
+async def _client():
+    try:
+        import httpx2
+        from mcp import Client
+        from mcp.client.streamable_http import streamable_http_client
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="El SDK MCP no está instalado en esta instalación de OpenUltron.",
+        ) from exc
+    callback = _OAuthCallbackServer()
+    try:
+        auth = _oauth(callback)
+        async with httpx2.AsyncClient(
+            auth=auth,
+            timeout=httpx2.Timeout(30.0, read=300.0),
+        ) as http_client:
+            async with streamable_http_client(
+                SERVER_URL,
+                http_client=http_client,
+            ) as transport:
+                async with Client(transport) as client:
+                    yield client
+    finally:
+        callback.close()
 
 
 def _state_path() -> Path:
@@ -165,14 +365,7 @@ async def vidrush_status():
 @router.post("/connect")
 async def connect_vidrush():
     try:
-        from mcp import Client
-    except ImportError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="El SDK MCP no está instalado en esta instalación de OpenUltron.",
-        ) from exc
-    try:
-        async with Client(SERVER_URL, auth=_oauth()) as client:
+        async with _client() as client:
             result = await client.list_tools()
             tools = [_tool_payload(tool) for tool in result.tools]
     except HTTPException:
@@ -188,16 +381,16 @@ async def connect_vidrush():
 
 @router.post("/disconnect")
 async def disconnect_vidrush():
-    auth = _oauth()
-    try:
-        await auth.for_server(SERVER_URL).delete_tokens()
-    except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"No se pudo revocar la sesión de VidRush: {exc}",
-        ) from exc
+    _VidrushTokenStore().clear()
     _write_state({"connected": False, "tools": []})
-    return {"connected": False, "disconnected": True}
+    return {
+        "connected": False,
+        "disconnected": True,
+        "note": (
+            "Se eliminaron las credenciales locales. Para revocar cualquier "
+            "sesión remota, hazlo también desde la configuración de VidRush."
+        ),
+    }
 
 
 @router.post("/call")
@@ -209,10 +402,7 @@ async def call_vidrush_tool(body: ToolCallRequest):
             detail="Conecta primero tu cuenta de VidRush.",
         )
     tool = next(
-        (
-            item for item in state["tools"]
-            if item.get("name") == body.tool_name
-        ),
+        (item for item in state["tools"] if item.get("name") == body.tool_name),
         None,
     )
     if tool is None:
@@ -222,8 +412,7 @@ async def call_vidrush_tool(body: ToolCallRequest):
         )
     _require_approval(body.tool_name, body.approved)
     try:
-        from mcp import Client
-        async with Client(SERVER_URL, auth=_oauth()) as client:
+        async with _client() as client:
             result = await client.call_tool(body.tool_name, body.arguments)
     except HTTPException:
         raise
