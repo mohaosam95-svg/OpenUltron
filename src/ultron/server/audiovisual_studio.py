@@ -757,10 +757,12 @@ async def render_project(project_id: str):
         audio_filters.append(
             f"afade=t=out:st={fade_start}:d={audio_fade_out}"
         )
+    filter_parts.append(
+        f"{audio_output_label}{','.join(audio_filters)}[final_audio]"
+    )
     command.extend([
         "-filter_complex", ";".join(filter_parts),
-        "-map", "[outv]", "-map", audio_output_label,
-        "-af", ",".join(audio_filters),
+        "-map", "[outv]", "-map", "[final_audio]",
         "-t", str(total_duration), "-c:v", "libx264", "-preset", "veryfast",
         "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac",
         "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
