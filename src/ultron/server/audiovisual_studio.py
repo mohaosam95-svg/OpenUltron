@@ -404,8 +404,9 @@ def _cleanup_project_files(project: dict[str, Any]) -> tuple[int, int]:
         if path.parent != roots[root_name]:
             continue
         try:
-            path.unlink(missing_ok=True)
-            removed += 1
+            if path.is_file():
+                path.unlink()
+                removed += 1
         except OSError:
             failed += 1
     return removed, failed
