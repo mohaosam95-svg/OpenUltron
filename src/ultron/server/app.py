@@ -28,6 +28,7 @@ from ultron.server.connectors_router import create_connectors_router
 from ultron.server.dashboard import dashboard_router
 from ultron.server.digest_routes import create_digest_router
 from ultron.server.phone_mcp import router as phone_mcp_router
+from ultron.server.drive_memory_mcp import router as drive_memory_mcp_router
 from ultron.server.shared_memory_router import router as shared_memory_router
 from ultron.server.research_router import router as research_router
 from ultron.server.routes import router
@@ -490,6 +491,7 @@ def create_app(
     app.include_router(agent_collaboration_router)
     app.include_router(vidrush_mcp_router)
     app.include_router(phone_mcp_router)
+    app.include_router(drive_memory_mcp_router)
     app.include_router(shared_memory_router)
     app.include_router(cloud_keys_router)
     app.include_router(research_router)
