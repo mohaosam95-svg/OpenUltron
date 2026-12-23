@@ -24,14 +24,33 @@ from pydantic import BaseModel, Field
 router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio"])
 _lock = threading.RLock()
 _DEFAULT_CATEGORIES = [
-    {"id": "islamic", "name": "Vídeos islámicos", "description": "Contenido islámico revisado y educativo", "color": "#16a37a"},
-    {"id": "interesting", "name": "Vídeos interesantes", "description": "Historias, ciencia y curiosidades", "color": "#6d7cff"},
-    {"id": "documentary", "name": "Documentales", "description": "Historias y reportajes de formato largo", "color": "#d69b45"},
+    {
+        "id": "islamic",
+        "name": "Vídeos islámicos",
+        "description": "Contenido islámico revisado y educativo",
+        "color": "#16a37a",
+    },
+    {
+        "id": "interesting",
+        "name": "Vídeos interesantes",
+        "description": "Historias, ciencia y curiosidades",
+        "color": "#6d7cff",
+    },
+    {
+        "id": "documentary",
+        "name": "Documentales",
+        "description": "Historias y reportajes de formato largo",
+        "color": "#d69b45",
+    },
 ]
 
 def _data_dir() -> Path:
     override = os.environ.get("OPENJARVIS_STUDIO_DIR", "").strip()
-    root = Path(override).expanduser() if override else Path.home() / ".openjarvis" / "studio"
+    root = (
+        Path(override).expanduser()
+        if override
+        else Path.home() / ".openjarvis" / "studio"
+    )
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -51,11 +70,18 @@ def _read() -> dict[str, Any]:
         data.setdefault("publishing", [])
         return data
     except (OSError, ValueError, json.JSONDecodeError):
-        raise HTTPException(status_code=500, detail="No se pudo leer el espacio de trabajo del estudio")
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudo leer el espacio de trabajo del estudio",
+        )
 
 def _write(data: dict[str, Any]) -> None:
     path = _state_path()
-    fd, temp_name = tempfile.mkstemp(prefix="studio-", suffix=".tmp", dir=str(path.parent))
+    fd, temp_name = tempfile.mkstemp(
+        prefix="studio-",
+        suffix=".tmp",
+        dir=str(path.parent),
+    )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(data, handle, ensure_ascii=False, indent=2)
@@ -96,7 +122,14 @@ async def get_studio(request: Request):
         data = _read()
     library = []
     for project in data["projects"]:
-        category = next((c["name"] for c in data["categories"] if c["id"] == project.get("category_id")), "Sin categoría")
+        category = next(
+            (
+                c["name"]
+                for c in data["categories"]
+                if c["id"] == project.get("category_id")
+            ),
+            "Sin categoría",
+        )
         for asset in project.get("assets", []):
             library.append({
                 **{k: v for k, v in asset.items() if k != "path"},
@@ -109,12 +142,36 @@ async def get_studio(request: Request):
     return {
         **data,
         "library": library,
-        "ai": {"configured": getattr(request.app.state, "engine", None) is not None, "mode": getattr(request.app.state, "engine_name", "") or "ultron-engine", "model": getattr(request.app.state, "model", "")},
+        "ai": {
+            "configured": getattr(request.app.state, "engine", None) is not None,
+            "mode": getattr(request.app.state, "engine_name", "") or "ultron-engine",
+            "model": getattr(request.app.state, "model", ""),
+        },
         "platforms": [
-            {"id": "youtube", "name": "YouTube", "connected": False, "status": "oauth_required"},
-            {"id": "instagram", "name": "Instagram", "connected": False, "status": "oauth_required"},
-            {"id": "tiktok", "name": "TikTok", "connected": False, "status": "oauth_required"},
-            {"id": "facebook", "name": "Facebook", "connected": False, "status": "oauth_required"},
+            {
+                "id": "youtube",
+                "name": "YouTube",
+                "connected": False,
+                "status": "oauth_required",
+            },
+            {
+                "id": "instagram",
+                "name": "Instagram",
+                "connected": False,
+                "status": "oauth_required",
+            },
+            {
+                "id": "tiktok",
+                "name": "TikTok",
+                "connected": False,
+                "status": "oauth_required",
+            },
+            {
+                "id": "facebook",
+                "name": "Facebook",
+                "connected": False,
+                "status": "oauth_required",
+            },
         ],
     }
 
@@ -125,7 +182,10 @@ def _engine():
 
 @router.post("/categories")
 async def create_category(body: CategoryCreate):
-    slug = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")[:60] or uuid.uuid4().hex[:8]
+    slug = (
+        re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")[:60]
+        or uuid.uuid4().hex[:8]
+    )
     with _lock:
         data = _read()
         if any(c["id"] == slug for c in data["categories"]):
@@ -138,11 +198,17 @@ async def create_category(body: CategoryCreate):
 @router.delete("/categories/{category_id}")
 async def delete_category(category_id: str):
     if category_id in {"islamic", "interesting"}:
-        raise HTTPException(status_code=400, detail="Las categorías iniciales no se pueden eliminar")
+        raise HTTPException(
+            status_code=400,
+            detail="Las categorías iniciales no se pueden eliminar",
+        )
     with _lock:
         data = _read()
         if any(p.get("category_id") == category_id for p in data["projects"]):
-            raise HTTPException(status_code=409, detail="La categoría contiene proyectos")
+            raise HTTPException(
+                status_code=409,
+                detail="La categoría contiene proyectos",
+            )
         before = len(data["categories"])
         data["categories"] = [c for c in data["categories"] if c["id"] != category_id]
         if len(data["categories"]) == before:
@@ -172,7 +238,18 @@ async def create_project(body: ProjectCreate):
 
 @router.post("/projects/{project_id}/assets")
 async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
-    allowed = {".mp4", ".mov", ".webm", ".mkv", ".jpg", ".jpeg", ".png", ".webp", ".mp3", ".wav"}
+    allowed = {
+        ".mp4",
+        ".mov",
+        ".webm",
+        ".mkv",
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".mp3",
+        ".wav",
+    }
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in allowed:
         raise HTTPException(status_code=415, detail="Formato no admitido")
@@ -191,7 +268,10 @@ async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
                 while chunk := await file.read(1024 * 1024):
                     size += len(chunk)
                     if size > 512 * 1024 * 1024:
-                        raise HTTPException(status_code=413, detail="El archivo supera el límite de 512 MB")
+                        raise HTTPException(
+                            status_code=413,
+                            detail="El archivo supera el límite de 512 MB",
+                        )
                     output.write(chunk)
         except Exception:
             target.unlink(missing_ok=True)
@@ -211,13 +291,25 @@ async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
 async def get_project_asset(asset_id: str):
     with _lock:
         data = _read()
-        asset = next((a for p in data["projects"] for a in p.get("assets", []) if a["id"] == asset_id), None)
+        asset = next(
+            (
+                a
+                for p in data["projects"]
+                for a in p.get("assets", [])
+                if a["id"] == asset_id
+            ),
+            None,
+        )
     if asset is None:
         raise HTTPException(status_code=404, detail="Archivo no encontrado")
     path = Path(asset["path"]).resolve()
     if path.parent != (_data_dir() / "media").resolve() or not path.is_file():
         raise HTTPException(status_code=404, detail="Archivo no disponible")
-    return FileResponse(path, media_type=asset.get("content_type", "application/octet-stream"), filename=asset.get("filename"))
+    return FileResponse(
+        path,
+        media_type=asset.get("content_type", "application/octet-stream"),
+        filename=asset.get("filename"),
+    )
 
 @router.delete("/projects/{project_id}")
 async def delete_project(project_id: str):
@@ -237,7 +329,10 @@ async def queue_publish(body: PublishRequest):
         raise HTTPException(status_code=400, detail="Plataforma no admitida")
     with _lock:
         data = _read()
-        project = next((p for p in data["projects"] if p["id"] == body.project_id), None)
+        project = next(
+            (p for p in data["projects"] if p["id"] == body.project_id),
+            None,
+        )
         if project is None:
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
         # Never report a post as scheduled/published until OAuth and the
@@ -246,12 +341,17 @@ async def queue_publish(body: PublishRequest):
             "id": uuid.uuid4().hex,
             "project_id": body.project_id,
             "platforms": body.platforms,
-            "accounts_per_platform": {p: max(1, min(10, int(body.accounts_per_platform.get(p, 1)))) for p in body.platforms},
+            "accounts_per_platform": {
+                p: max(1, min(10, int(body.accounts_per_platform.get(p, 1))))
+                for p in body.platforms
+            },
             "caption": body.caption,
             "scheduled_at": body.scheduled_at,
             "status": "needs_connection",
             "created_at": _now(),
-            "detail": "Conecta cada red mediante su autorización oficial antes de publicar.",
+            "detail": (
+                "Conecta cada red mediante su autorización oficial antes de publicar."
+            ),
         }
         data["publishing"].insert(0, job)
         _write(data)
