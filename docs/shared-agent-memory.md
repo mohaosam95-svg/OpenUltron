@@ -54,3 +54,16 @@ The existing Supabase Edge Function \`ultron-memory-mcp\` is deployed and provid
 Before Drive tools can be used, OAuth 2.1 must be enabled and configured in Supabase, the consent page must be deployed at the configured Site URL plus authorization path, and an OAuth client must be registered. A successful deployment is not proof of an authenticated Drive round trip. Test archive → list → read and compare the SHA-256 digest before declaring Drive memory operational.
 
 OpenUltron's existing MemoryService still uses its local FactStore (\`memory_facts.jsonl\` by default). This MCP archive API does not automatically redirect or synchronize every extracted memory fact. A Drive-backed FactStore or a tested sync/restore pipeline remains a separate implementation task.
+
+
+## OpenSky and Studio bridge
+
+The same tools are exposed to Open-sky through the authenticated OpenUltron
+routes `/v1/studio/shared-memory/status`, `/tools` and `/call`. Studio's
+**Memoria compartida y tareas con ChatGPT** panel reports whether the GitHub
+token is configured and whether the repository is public or private.
+
+Set `ULTRON_SHARED_MEMORY_GITHUB_TOKEN` only in the OpenUltron server's secret
+environment. Never place it in the browser, mobile storage, source code or chat.
+When the configured repository is public, only sanitized task-queue operations
+are available; curated personal memory writes remain blocked.
