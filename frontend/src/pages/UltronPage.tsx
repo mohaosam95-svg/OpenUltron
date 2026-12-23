@@ -668,25 +668,51 @@ export function UltronPage() {
       }
       return;
     }
+
     const accessibilityReady = await phoneAccessibilityEnabled();
     setAccessibilityEnabled(accessibilityReady);
     if (!accessibilityReady) {
       await showAccessibilitySettings();
       return;
     }
+
     try {
+      screenFrameRef.current = null;
       screenStartAtRef.current = Date.now();
       await startPhoneScreenShare((frame) => { screenFrameRef.current = frame; });
+
+      // The native permission callback resolves before Android has necessarily
+      // created the MediaProjection virtual display. Do not show a false "live"
+      // state: wait for both the active service and its first real frame.
+      let captureActive = false;
+      for (let attempt = 0; attempt < 24 && !captureActive; attempt++) {
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        captureActive = await phoneScreenShareActive();
+      }
+      if (!captureActive) {
+        throw new Error('Android no ha iniciado el servicio de captura. Comprueba el permiso de compartir pantalla.');
+      }
+
+      let firstFrame = screenFrameRef.current || getLatestPhoneScreenFrame();
+      for (let attempt = 0; attempt < 24 && !firstFrame; attempt++) {
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        firstFrame = screenFrameRef.current || getLatestPhoneScreenFrame();
+      }
+      if (!firstFrame) {
+        await stopPhoneScreenShare().catch(() => undefined);
+        throw new Error('La captura se ha iniciado, pero Android no ha entregado ningún fotograma.');
+      }
+
       screenStartAtRef.current = Date.now();
       screenSharingRef.current = true;
       setScreenSharing(true);
-      say({ role: 'system', text: 'Live screen sharing is active. The latest screen frame will be shared with Ultron when you ask a question.' });
+      say({ role: 'system', text: 'Pantalla compartida en directo. Ultron ya ha recibido el primer fotograma y podrá ver la pantalla cuando le preguntes.' });
     } catch (e) {
       screenFrameRef.current = null;
       screenSharingRef.current = false;
       screenStartAtRef.current = 0;
       setScreenSharing(false);
-      say({ role: 'system', text: 'Screen sharing was not started: ' + (e as Error).message });
+      say({ role: 'system', text: 'No se ha podido iniciar la pantalla compartida: ' + (e as Error).message });
     }
   }, [say, showAccessibilitySettings]);
 
