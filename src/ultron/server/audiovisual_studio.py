@@ -44,6 +44,7 @@ _DEFAULT_CATEGORIES = [
     },
 ]
 
+
 def _data_dir() -> Path:
     override = os.environ.get("OPENJARVIS_STUDIO_DIR", "").strip()
     root = (
@@ -54,8 +55,10 @@ def _data_dir() -> Path:
     root.mkdir(parents=True, exist_ok=True)
     return root
 
+
 def _state_path() -> Path:
     return _data_dir() / "studio.json"
+
 
 def _read() -> dict[str, Any]:
     path = _state_path()
@@ -75,6 +78,7 @@ def _read() -> dict[str, Any]:
             detail="No se pudo leer el espacio de trabajo del estudio",
         )
 
+
 def _write(data: dict[str, Any]) -> None:
     path = _state_path()
     fd, temp_name = tempfile.mkstemp(
@@ -92,13 +96,16 @@ def _write(data: dict[str, Any]) -> None:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
 
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
 
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     description: str = Field(default="", max_length=240)
     color: str = Field(default="#6d7cff", pattern=r"^#[0-9a-fA-F]{6}$")
+
 
 class ProjectCreate(BaseModel):
     title: str = Field(min_length=1, max_length=120)
@@ -109,12 +116,14 @@ class ProjectCreate(BaseModel):
     duration_minutes: int = Field(default=1, ge=1, le=90)
     language: str = Field(default="es", min_length=2, max_length=12)
 
+
 class PublishRequest(BaseModel):
     project_id: str
     platforms: list[str] = Field(min_length=1, max_length=5)
     caption: str = Field(default="", max_length=2200)
     scheduled_at: str | None = None
     accounts_per_platform: dict[str, int] = Field(default_factory=dict)
+
 
 @router.get("")
 async def get_studio(request: Request):
@@ -175,10 +184,12 @@ async def get_studio(request: Request):
         ],
     }
 
+
 def _engine():
     # Router functions receive Request in later generation endpoints; this
     # helper is intentionally only a readiness probe, not a second AI client.
     return None
+
 
 @router.post("/categories")
 async def create_category(body: CategoryCreate):
@@ -194,6 +205,7 @@ async def create_category(body: CategoryCreate):
         data["categories"].append(item)
         _write(data)
     return item
+
 
 @router.delete("/categories/{category_id}")
 async def delete_category(category_id: str):
@@ -215,6 +227,7 @@ async def delete_category(category_id: str):
             raise HTTPException(status_code=404, detail="Categoría no encontrada")
         _write(data)
     return {"deleted": category_id}
+
 
 @router.post("/projects")
 async def create_project(body: ProjectCreate):
@@ -287,6 +300,7 @@ async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
         _write(data)
     return {k: v for k, v in asset.items() if k != "path"}
 
+
 @router.get("/assets/{asset_id}")
 async def get_project_asset(asset_id: str):
     with _lock:
@@ -311,6 +325,7 @@ async def get_project_asset(asset_id: str):
         filename=asset.get("filename"),
     )
 
+
 @router.delete("/projects/{project_id}")
 async def delete_project(project_id: str):
     with _lock:
@@ -321,6 +336,7 @@ async def delete_project(project_id: str):
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
         _write(data)
     return {"deleted": project_id}
+
 
 @router.post("/publish")
 async def queue_publish(body: PublishRequest):
