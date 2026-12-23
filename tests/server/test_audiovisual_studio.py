@@ -288,6 +288,9 @@ def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path)
             "size_bytes": 10,
         }],
         "timeline": [{"asset_id": "clip-1", "duration_seconds": 2}],
+        "audio_volume": 0.75,
+        "audio_fade_in_seconds": 0.5,
+        "audio_fade_out_seconds": 0.5,
     })
     studio._write(state)
 
@@ -315,6 +318,10 @@ def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path)
     assert saved["status"] == "rendered"
     assert "-filter_complex" in captured["command"]
     assert "libx264" in captured["command"]
+    audio_filter = captured["command"][captured["command"].index("-af") + 1]
+    assert "volume=0.75" in audio_filter
+    assert "afade=t=in:st=0:d=0.5" in audio_filter
+    assert "afade=t=out:st=1.5:d=0.5" in audio_filter
     assert Path(saved["renders"][0]["path"]).is_file()
 
 
@@ -567,3 +574,83 @@ def test_delete_project_removes_only_its_managed_media(monkeypatch, tmp_path):
     assert not rendered.exists()
     assert outside.read_text(encoding="utf-8") == "keep"
     assert not studio._read()["projects"]
+
+
+def test_timeline_persists_audio_volume_and_fades(monkeypatch, tmp_path):
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    video_path = media_dir / "clip.mp4"
+    video_path.write_bytes(b"test-video")
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "audio-project",
+        "title": "Audio controls",
+        "category_id": "islamic",
+        "assets": [{
+            "id": "clip-1",
+            "filename": "clip.mp4",
+            "path": str(video_path),
+            "size_bytes": 10,
+        }],
+    })
+    studio._write(state)
+
+    result = asyncio.run(studio.update_project_timeline(
+        "audio-project",
+        studio.TimelineUpdate(
+            scenes=[studio.TimelineScene(
+                asset_id="clip-1", duration_seconds=10
+            )],
+            audio_volume=0.65,
+            audio_fade_in_seconds=1.5,
+            audio_fade_out_seconds=2,
+        ),
+    ))
+
+    saved = studio._read()["projects"][0]
+    assert result["audio_volume"] == 0.65
+    assert saved["audio_volume"] == 0.65
+    assert saved["audio_fade_in_seconds"] == 1.5
+    assert saved["audio_fade_out_seconds"] == 2
+
+
+def test_timeline_rejects_fades_longer_than_total_duration(
+    monkeypatch, tmp_path
+):
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    video_path = media_dir / "clip.mp4"
+    video_path.write_bytes(b"test-video")
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "audio-project",
+        "title": "Audio controls",
+        "category_id": "islamic",
+        "assets": [{
+            "id": "clip-1",
+            "filename": "clip.mp4",
+            "path": str(video_path),
+            "size_bytes": 10,
+        }],
+    })
+    studio._write(state)
+
+    try:
+        asyncio.run(studio.update_project_timeline(
+            "audio-project",
+            studio.TimelineUpdate(
+                scenes=[studio.TimelineScene(
+                    asset_id="clip-1", duration_seconds=5
+                )],
+                audio_fade_in_seconds=3,
+                audio_fade_out_seconds=3,
+            ),
+        ))
+    except Exception as exc:
+        assert getattr(exc, "status_code", None) == 400
+    else:
+        raise AssertionError("Overlapping fades must be rejected")
