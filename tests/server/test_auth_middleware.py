@@ -48,6 +48,14 @@ def _make_app(api_key: str) -> FastAPI:
     async def phone_mcp_status():
         return {"connected": False}
 
+    @app.get("/v1/studio/drive-memory/oauth/callback")
+    async def drive_memory_oauth_callback():
+        return {"status": "callback"}
+
+    @app.get("/v1/studio/drive-memory/status")
+    async def drive_memory_status():
+        return {"connected": False}
+
     return app
 
 
@@ -101,6 +109,14 @@ class TestAuthMiddleware:
 
     def test_phone_mcp_status_still_requires_auth(self, client):
         resp = client.get("/v1/studio/phone-mcp/status")
+        assert resp.status_code == 401
+
+    def test_drive_memory_oauth_callback_exempt(self, client):
+        resp = client.get("/v1/studio/drive-memory/oauth/callback")
+        assert resp.status_code == 200
+
+    def test_drive_memory_status_still_requires_auth(self, client):
+        resp = client.get("/v1/studio/drive-memory/status")
         assert resp.status_code == 401
 
     def test_metrics_requires_auth(self, client):
