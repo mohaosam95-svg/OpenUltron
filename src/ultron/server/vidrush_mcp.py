@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import tempfile
 import threading
@@ -332,6 +333,100 @@ def _tool_payload(tool: Any) -> dict[str, Any]:
     name = str(payload.get("name", ""))
     payload["requires_approval"] = _requires_approval(name)
     return payload
+
+
+def _agent_tool_alias(tool_name: str) -> str:
+    """Return a stable OpenAI-compatible name for a remote MCP tool."""
+    clean = re.sub(r"[^a-zA-Z0-9_]", "_", tool_name).strip("_") or "tool"
+    digest = hashlib.sha256(tool_name.encode("utf-8")).hexdigest()[:8]
+    return f"vidrush__{clean[:46]}_{digest}"
+
+
+def agent_tool_specs() -> list[dict[str, Any]]:
+    """Expose connected VidRush tools to Ultron's natural-language tool planner."""
+    state = _read_state()
+    if not state["connected"]:
+        return []
+    specs = []
+    for item in state["tools"]:
+        remote_name = str(item.get("name", "")).strip()
+        if not remote_name:
+            continue
+        schema = item.get("inputSchema")
+        if not isinstance(schema, dict) or schema.get("type") != "object":
+            schema = {"type": "object", "properties": {}}
+        description = str(item.get("description") or "Remote VidRush MCP action")
+        approval = _requires_approval(remote_name)
+        specs.append({
+            "type": "function",
+            "function": {
+                "name": _agent_tool_alias(remote_name),
+                "description": (
+                    f"VidRush MCP tool: {description} "
+                    + ("Requires explicit user confirmation before execution." if approval else "Read-only operation.")
+                )[:1000],
+                "parameters": schema,
+            },
+        })
+    return specs
+
+
+def resolve_agent_tool(alias: str) -> dict[str, Any] | None:
+    """Resolve a model-visible alias only against the currently connected catalog."""
+    for item in _read_state()["tools"] if _read_state()["connected"] else []:
+        remote_name = str(item.get("name", "")).strip()
+        if remote_name and _agent_tool_alias(remote_name) == alias:
+            return item
+    return None
+
+
+async def _invoke_tool_async(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    async with _client() as client:
+        result = await client.call_tool(tool_name, arguments)
+    return result.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def call_agent_tool(
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    approved: bool = False,
+) -> dict[str, Any]:
+    """Invoke one catalogued VidRush tool from Ultron's synchronous agent loop."""
+    state = _read_state()
+    if not state["connected"]:
+        raise HTTPException(status_code=409, detail="VidRush no está conectado.")
+    item = next(
+        (entry for entry in state["tools"] if entry.get("name") == tool_name),
+        None,
+    )
+    if item is None:
+        raise HTTPException(status_code=404, detail="La herramienta VidRush ya no está disponible.")
+    _require_approval(tool_name, approved)
+
+    result: list[dict[str, Any]] = []
+    failure: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            result.append(asyncio.run(_invoke_tool_async(tool_name, arguments)))
+        except BaseException as exc:
+            failure.append(exc)
+
+    worker = threading.Thread(target=run, name="ultron-vidrush-tool", daemon=True)
+    worker.start()
+    worker.join(timeout=330)
+    if worker.is_alive():
+        raise TimeoutError("VidRush no respondió dentro del límite de 330 segundos.")
+    if failure:
+        exc = failure[0]
+        if isinstance(exc, HTTPException):
+            raise exc
+        raise HTTPException(
+            status_code=502,
+            detail=f"VidRush no pudo completar la herramienta ({type(exc).__name__}).",
+        ) from exc
+    return result[0]
 
 
 def _requires_approval(tool_name: str) -> bool:
