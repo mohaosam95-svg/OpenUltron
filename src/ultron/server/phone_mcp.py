@@ -34,7 +34,7 @@ def _root() -> Path:
     path = Path.home() / ".openjarvis" / "phone-mcp"
     path.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(path, 0o700)
+        os.chmod(path, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     except OSError:
         pass
     return path
@@ -91,7 +91,7 @@ class _PhoneMcpTokenStore:
         self.directory = _root() / "oauth"
         self.directory.mkdir(parents=True, exist_ok=True)
         try:
-            os.chmod(self.directory, 0o700)
+            os.chmod(self.directory, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
         except OSError:
             pass
 
