@@ -223,6 +223,10 @@ def _requires_approval(name: str, annotations: Any = None) -> bool:
     if _field(annotations, "destructiveHint", False):
         return True
     lowered = name.lower()
+    # Generic action/flow gateways can invoke arbitrary operations, so require
+    # a confirmation even when their schema does not expose the inner action.
+    if lowered in {"phone_action", "phone_ui_flow", "phone_plan_start"}:
+        return True
     return bool(
         re.search(
             r"(^|_)(send|reply|delete|remove|install|purchase|buy|pay|upload|write|share|submit|post|transfer|revoke)(_|$)",
