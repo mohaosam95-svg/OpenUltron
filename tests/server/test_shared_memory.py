@@ -239,3 +239,39 @@ def test_task_queue_writes_remain_available_on_public_repository(monkeypatch):
     )
     assert seen["method"] == "PUT"
     assert result["commit_sha"] == "b" * 40
+
+
+def test_blocked_task_can_be_reclaimed_by_the_other_agent(monkeypatch):
+    task = {
+        "id": "task-3",
+        "assigned_to": "either",
+        "status": "blocked",
+        "claimed_by": None,
+        "result": "Needs a second agent.",
+    }
+    document = {"schema_version": 1, "tasks": [task], "event_log": []}
+    monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
+    monkeypatch.setattr(
+        shared_memory, "_save_task_queue",
+        lambda *_args: {"commit_sha": "b" * 40},
+    )
+
+    result = shared_memory.claim_shared_task("task-3", "chatgpt")
+    assert result["task"]["status"] == "claimed"
+    assert result["task"]["claimed_by"] == "chatgpt"
+
+
+def test_generic_memory_write_tool_refuses_public_repository(monkeypatch):
+    monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr(shared_memory, "_repository_is_private", lambda *_args: False)
+    result = shared_memory.run(
+        "shared_memory_write",
+        {
+            "path": "agent-memory/tasks.json",
+            "content": '{"tasks":[]}',
+            "sha": "a" * 40,
+            "summary": "should not write",
+        },
+        "Guarda esto en la memoria compartida",
+    )
+    assert "repository is public" in result
