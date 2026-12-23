@@ -176,6 +176,69 @@ def test_publish_persists_requested_account_count(monkeypatch, tmp_path):
     assert result["accounts_per_platform"] == {"youtube": 3, "instagram": 2}
 
 
+def test_publish_schedule_is_timezone_aware_and_persisted(monkeypatch, tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "scheduled-project",
+        "title": "Scheduled video",
+        "category_id": "islamic",
+    })
+    studio._write(state)
+    requested = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    result = asyncio.run(studio.queue_publish(studio.PublishRequest(
+        project_id="scheduled-project",
+        platforms=["youtube"],
+        scheduled_at=requested,
+    )))
+    saved = studio._read()["publishing"][0]
+    assert result["schedule_state"] == "scheduled"
+    assert result["status"] == "needs_connection"
+    assert saved["scheduled_at"] == result["scheduled_at"]
+    assert saved["schedule_state"] == "scheduled"
+
+
+def test_publish_schedule_rejects_naive_and_past_datetimes():
+    from datetime import datetime, timedelta, timezone
+
+    naive = (datetime.now() + timedelta(days=1)).isoformat()
+    past = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    for value in (naive, past, "not-a-date"):
+        with pytest.raises(Exception) as error:
+            studio._validated_schedule(value)
+        assert getattr(error.value, "status_code", None) == 400
+
+
+def test_publish_can_be_rescheduled_and_cancelled(monkeypatch, tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "reschedule-project",
+        "title": "Reschedule me",
+        "category_id": "interesting",
+    })
+    studio._write(state)
+    first = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    queued = asyncio.run(studio.queue_publish(studio.PublishRequest(
+        project_id="reschedule-project",
+        platforms=["instagram"],
+        scheduled_at=first,
+    )))
+    second = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat()
+    updated = asyncio.run(studio.reschedule_publish(
+        queued["id"], studio.ScheduleUpdate(scheduled_at=second)
+    ))
+    assert updated["scheduled_at"] != queued["scheduled_at"]
+    assert updated["schedule_state"] == "scheduled"
+    cancelled = asyncio.run(studio.cancel_publish(queued["id"]))
+    assert cancelled["cancelled"] == queued["id"]
+    assert not studio._read()["publishing"]
+
+
 def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tmp_path):
 
     _isolated_store(monkeypatch, tmp_path)
