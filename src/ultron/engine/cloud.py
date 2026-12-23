@@ -15,8 +15,8 @@ from typing import Any, Dict, List, Tuple
 
 import httpx
 
-from ultron.core.registry import EngineRegistry
 from ultron.core.paths import get_config_dir
+from ultron.core.registry import EngineRegistry
 from ultron.core.types import Message
 from ultron.engine._base import (
     EngineConnectionError,
