@@ -164,9 +164,12 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun accessibilityStatus(invoke: Invoke) {
-        val enabled = PhoneAccessibilityService.instance?.canMaskSensitiveFields() == true
+        val service = PhoneAccessibilityService.instance
         val out = JSObject().apply {
-            put("enabled", enabled)
+            // Distinguish the user's enabled Accessibility service from whether
+            // Android currently exposes a window tree for password masking.
+            put("enabled", service != null)
+            put("privacyReady", service?.canMaskSensitiveFields() == true)
             put("settingsAction", Settings.ACTION_ACCESSIBILITY_SETTINGS)
         }
         invoke.resolve(out)
