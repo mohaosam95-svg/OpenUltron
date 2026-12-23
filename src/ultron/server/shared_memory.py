@@ -26,6 +26,11 @@ ALLOWED_PATHS = {
     "agent-memory/shared-context.md",
     "agent-memory/tasks.json",
 }
+_PUBLIC_PRIVATE_PATTERNS = (
+    re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I),
+    re.compile(r"\b-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}\b"),
+)
+
 _SECRET_PATTERNS = (
     re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
@@ -223,6 +228,15 @@ def _task_event(document: dict[str, Any], task_id: str, actor: str, action: str)
     del events[:-200]
 
 
+
+def _assert_public_task_text(*values: str) -> None:
+    combined = "\n".join(values)
+    if any(pattern.search(combined) for pattern in _SECRET_PATTERNS + _PUBLIC_PRIVATE_PATTERNS):
+        raise ValueError(
+            "Public task text cannot contain credentials, email addresses, or precise coordinates."
+        )
+
+
 def create_shared_task(
     title: str,
     description: str,
@@ -235,6 +249,7 @@ def create_shared_task(
         raise ValueError("Task title must contain 1–180 characters.")
     if not description or len(description) > 5000:
         raise ValueError("Task description must contain 1–5000 characters.")
+    _assert_public_task_text(title, description)
     if assigned_to not in _TASK_AGENTS | {"either"}:
         raise ValueError("assigned_to must be chatgpt, openultron, or either.")
     if priority not in {"low", "normal", "high", "urgent"}:
@@ -322,6 +337,7 @@ def update_shared_task(
         raise ValueError("Provide a short result or blocker description.")
     if len(result) > 4000:
         raise ValueError("Task result must be no longer than 4000 characters.")
+    _assert_public_task_text(result)
     document, sha = _load_task_queue()
     task = next((item for item in document["tasks"] if item.get("id") == task_id), None)
     if task is None:
