@@ -28,10 +28,11 @@ When Ultron Studio is accessed through a remote HTTPS deployment, set
 `OPENJARVIS_PUBLIC_URL` to the exact public base URL, for example
 `https://ultron.example.com`. If the service is mounted under a path, include
 that path. The reverse proxy must forward
-`/v1/studio/vidrush/oauth/callback` to this FastAPI server.
+`/v1/studio/vidrush/oauth/callback` and
+`/v1/studio/phone-mcp/oauth/callback` to this FastAPI server.
 
-With this setting, the VidRush panel returns an authorization link for the
-user's browser and waits for the HTTPS callback. Without it, the connector uses
+With this setting, the VidRush and Phone MCP panels return authorization links
+for the user's browser and wait for their state-bound HTTPS callbacks. Without it, the connector uses
 a loopback callback and opens a browser on the server host; that mode is only
 appropriate when the user can access that same host. Keep the public callback
 HTTPS-only and protect the API with server authentication.
