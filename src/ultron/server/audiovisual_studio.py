@@ -402,7 +402,9 @@ class TimelineUpdate(BaseModel):
     audio_asset_id: str | None = Field(default=None, max_length=80)
 
 
-def _find_project_asset(project: dict[str, Any], asset_id: str) -> dict[str, Any] | None:
+def _find_project_asset(
+    project: dict[str, Any], asset_id: str
+) -> dict[str, Any] | None:
     return next(
         (asset for asset in project.get("assets", []) if asset.get("id") == asset_id),
         None,
@@ -427,27 +429,48 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
         scenes = []
         total_duration = sum(scene.duration_seconds for scene in body.scenes)
         if total_duration > 5400:
-            raise HTTPException(status_code=400, detail="La línea de tiempo no puede superar 90 minutos")
+            raise HTTPException(
+                status_code=400,
+                detail="La línea de tiempo no puede superar 90 minutos",
+            )
         for scene in body.scenes:
             asset = _find_project_asset(project, scene.asset_id)
             if asset is None:
-                raise HTTPException(status_code=400, detail="Una escena usa un archivo que no pertenece al proyecto")
+                raise HTTPException(
+                    status_code=400,
+                    detail="Una escena usa un archivo que no pertenece al proyecto",
+                )
             suffix = Path(asset.get("filename", "")).suffix.lower()
-            if suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi", ".jpg", ".jpeg", ".png", ".webp"}:
-                raise HTTPException(status_code=400, detail="Las escenas solo admiten vídeos e imágenes")
+            if suffix not in {
+                ".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi",
+                ".jpg", ".jpeg", ".png", ".webp",
+            }:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Las escenas solo admiten vídeos e imágenes",
+                )
             _safe_media_path(asset)
             scenes.append(scene.model_dump())
         audio_asset_id = body.audio_asset_id
         if audio_asset_id:
             audio = _find_project_asset(project, audio_asset_id)
-            if audio is None or Path(audio.get("filename", "")).suffix.lower() not in {".mp3", ".wav"}:
-                raise HTTPException(status_code=400, detail="La pista de audio no es válida")
+            if audio is None or Path(audio.get("filename", "")).suffix.lower() not in {
+                ".mp3", ".wav"
+            }:
+                raise HTTPException(
+                    status_code=400, detail="La pista de audio no es válida"
+                )
             _safe_media_path(audio)
         project["timeline"] = scenes
         project["audio_asset_id"] = audio_asset_id
         project["updated_at"] = _now()
         _write(data)
-    return {"project_id": project_id, "scenes": scenes, "audio_asset_id": audio_asset_id, "duration_seconds": total_duration}
+    return {
+        "project_id": project_id,
+        "scenes": scenes,
+        "audio_asset_id": audio_asset_id,
+        "duration_seconds": total_duration,
+    }
 
 
 @router.post("/projects/{project_id}/render")
@@ -459,7 +482,10 @@ async def render_project(project_id: str):
     if not ffmpeg:
         raise HTTPException(
             status_code=503,
-            detail="FFmpeg no está instalado o no está disponible en PATH. Instala FFmpeg para habilitar el render.",
+            detail=(
+                "FFmpeg no está instalado o no está disponible en PATH. "
+                "Instala FFmpeg para habilitar el render."
+            ),
         )
     with _lock:
         data = _read()
@@ -468,15 +494,26 @@ async def render_project(project_id: str):
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
         timeline = list(project.get("timeline") or [])
         if not timeline:
-            raise HTTPException(status_code=400, detail="Añade al menos una escena a la línea de tiempo")
+            raise HTTPException(
+                status_code=400,
+                detail="Añade al menos una escena a la línea de tiempo",
+            )
         assets = {asset["id"]: asset for asset in project.get("assets", [])}
         scene_assets = []
         for scene in timeline:
             asset = assets.get(scene.get("asset_id"))
             if asset is None:
-                raise HTTPException(status_code=400, detail="La línea de tiempo contiene un archivo eliminado")
-            scene_assets.append((scene, _safe_media_path(asset), Path(asset["filename"]).suffix.lower()))
-        audio_asset = assets.get(project.get("audio_asset_id")) if project.get("audio_asset_id") else None
+                raise HTTPException(
+                    status_code=400,
+                    detail="La línea de tiempo contiene un archivo eliminado",
+                )
+            scene_assets.append((
+                scene,
+                _safe_media_path(asset),
+                Path(asset["filename"]).suffix.lower(),
+            ))
+        audio_asset_id = project.get("audio_asset_id")
+        audio_asset = assets.get(audio_asset_id) if audio_asset_id else None
         audio_path = _safe_media_path(audio_asset) if audio_asset else None
         video_format = project.get("format", "vertical")
         dimensions = {
@@ -485,7 +522,10 @@ async def render_project(project_id: str):
             "square": (1080, 1080),
         }
         width, height = dimensions.get(video_format, dimensions["vertical"])
-        total_duration = sum(float(scene["duration_seconds"]) for scene, _, _ in scene_assets)
+        total_duration = sum(
+            float(scene["duration_seconds"])
+            for scene, _, _ in scene_assets
+        )
         render_id = uuid.uuid4().hex
         render_dir = _data_dir() / "renders"
         render_dir.mkdir(parents=True, exist_ok=True)
@@ -498,9 +538,14 @@ async def render_project(project_id: str):
         duration = float(scene["duration_seconds"])
         trim_start = float(scene.get("trim_start_seconds", 0))
         if suffix in {".jpg", ".jpeg", ".png", ".webp"}:
-            command.extend(["-loop", "1", "-framerate", "30", "-t", str(duration), "-i", str(path)])
+            command.extend([
+                "-loop", "1", "-framerate", "30", "-t", str(duration),
+                "-i", str(path),
+            ])
         else:
-            command.extend(["-ss", str(trim_start), "-t", str(duration), "-i", str(path)])
+            command.extend([
+                "-ss", str(trim_start), "-t", str(duration), "-i", str(path)
+            ])
         label = f"v{index}"
         filter_parts.append(
             f"[{index}:v]tpad=stop_mode=clone:stop_duration={duration},"
@@ -541,15 +586,22 @@ async def render_project(project_id: str):
         if process.returncode != 0:
             output_path.unlink(missing_ok=True)
             detail = stderr.decode("utf-8", errors="replace")[-1800:]
-            raise HTTPException(status_code=422, detail=f"FFmpeg no pudo renderizar el proyecto: {detail}")
+            raise HTTPException(
+                status_code=422,
+                detail=f"FFmpeg no pudo renderizar el proyecto: {detail}",
+            )
     except TimeoutError:
         output_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=408, detail="El render superó el límite de 30 minutos")
+        raise HTTPException(
+            status_code=408, detail="El render superó el límite de 30 minutos"
+        )
     except HTTPException:
         raise
     except Exception as exc:
         output_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=500, detail=f"Error durante el render: {exc}") from exc
+        raise HTTPException(
+            status_code=500, detail=f"Error durante el render: {exc}"
+        ) from exc
 
     render = {
         "id": render_id,
@@ -565,7 +617,10 @@ async def render_project(project_id: str):
         target = next((p for p in latest["projects"] if p["id"] == project_id), None)
         if target is None:
             output_path.unlink(missing_ok=True)
-            raise HTTPException(status_code=404, detail="El proyecto se eliminó durante el render")
+            raise HTTPException(
+                status_code=404,
+                detail="El proyecto se eliminó durante el render",
+            )
         target.setdefault("renders", []).insert(0, render)
         target["updated_at"] = _now()
         _write(latest)
@@ -577,12 +632,23 @@ async def get_render(render_id: str):
     with _lock:
         data = _read()
         render = next(
-            (item for project in data["projects"] for item in project.get("renders", []) if item["id"] == render_id),
+            (
+                item
+                for project in data["projects"]
+                for item in project.get("renders", [])
+                if item["id"] == render_id
+            ),
             None,
         )
     if render is None:
         raise HTTPException(status_code=404, detail="Render no encontrado")
     path = Path(render.get("path", "")).resolve()
     if path.parent != (_data_dir() / "renders").resolve() or not path.is_file():
-        raise HTTPException(status_code=404, detail="El vídeo renderizado no está disponible")
-    return FileResponse(path, media_type="video/mp4", filename=render.get("filename", "ultron-studio.mp4"))
+        raise HTTPException(
+            status_code=404, detail="El vídeo renderizado no está disponible"
+        )
+    return FileResponse(
+        path,
+        media_type="video/mp4",
+        filename=render.get("filename", "ultron-studio.mp4"),
+    )
