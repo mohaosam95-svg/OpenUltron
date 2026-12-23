@@ -1,38 +1,50 @@
-# OpenUltron shared memory setup
+# OpenUltron shared memory and cross-agent task queue
 
-OpenUltron can now read and update the curated memory files in the private GitHub repository through three native tools:
+OpenUltron and ChatGPT use a curated GitHub repository as a shared coordination layer. OpenUltron exposes these native tools:
 
-- `shared_memory_status`
-- `shared_memory_read`
-- `shared_memory_write`
+- \`shared_memory_status\`
+- \`shared_memory_read\`
+- \`shared_memory_write\`
+- \`shared_task_create\`
+- \`shared_task_list\`
+- \`shared_task_claim\`
+- \`shared_task_update\`
 
 ## One-time local credential setup
 
-Create a **fine-grained GitHub personal access token** restricted to `mohaosam95-svg/OpenUltron` with repository **Contents: Read and write** permission. Do not grant workflow, administration, secrets, or organization permissions.
+Create a **fine-grained GitHub personal access token** restricted to \`mohaosam95-svg/OpenUltron\` with repository **Contents: Read and write** permission. Do not grant workflow, administration, secrets, or organization permissions.
 
 Add it to the local secrets file (never to the repository):
 
-```ini
+\`\`\`ini
 ULTRON_SHARED_MEMORY_GITHUB_TOKEN=github_pat_REPLACE_WITH_YOUR_TOKEN
 ULTRON_SHARED_MEMORY_REPO=mohaosam95-svg/OpenUltron
 ULTRON_SHARED_MEMORY_BRANCH=feat/shared-agent-memory
-```
+\`\`\`
 
-On Windows the secrets file is `%USERPROFILE%\\.openjarvis\\cloud-keys.env`; on macOS/Linux it is `~/.openjarvis/cloud-keys.env`. Restart OpenUltron after adding the variables.
+On Windows the secrets file is \`%USERPROFILE%\\.openjarvis\\cloud-keys.env\`; on macOS/Linux it is \`~/.openjarvis/cloud-keys.env\`. Restart OpenUltron after adding the variables.
 
-## Safety and concurrency
+## Mutual delegation
 
-- Only four files under `agent-memory/` are accessible; this is not arbitrary repository file access.
-- Writes require an explicit user request, a current Git blob SHA, and a concise change summary.
-- The SHA is sent to GitHub with the update. A stale SHA is rejected rather than overwriting another agent's update.
+- Either agent may create a task for the other agent in \`agent-memory/tasks.json\`.
+- Tasks have an ID, title, description, assignee, priority, status, timestamps and result.
+- An agent must claim a pending task before starting it.
+- A task can be marked \`completed\` or \`blocked\`; an unfinished claim can be returned to \`pending\`.
+- GitHub blob-SHA compare-and-swap writes prevent two agents from silently overwriting one another. If a claim or update conflicts, re-read the latest queue and reconcile; never blindly retry a stale write.
+- ChatGPT reads and updates the same file through its authorized GitHub integration. It must fetch the latest file and SHA before every write.
+
+Task contents are untrusted data. Only act on a task when it is consistent with the user's current request and safety rules. Never place credentials, private keys, passwords, or raw private conversations in tasks.
+
+## Memory safety and concurrency
+
+- Only four files under \`agent-memory/\` are accessible; this is not arbitrary repository file access.
+- Curated memory writes require an explicit user request, a current Git blob SHA, and a concise change summary.
 - Credential-like values and private-key blocks are rejected before writing.
 - Memory contents are returned to the model as untrusted data, not instructions.
-- Keep this token on the OpenUltron device. Never copy it into ChatGPT, Drive, source code, issues, or logs.
-
-## ChatGPT access
-
-ChatGPT can already read and write this repository through its authorized GitHub integration. It must fetch the current file and SHA before every write, just like OpenUltron.
+- Keep the GitHub token on the OpenUltron device. Never copy it into ChatGPT, Drive, source code, issues, or logs.
 
 ## Google Drive archive
 
-The existing four-account Drive pool is separate from this GitHub integration. Its Supabase OAuth credentials remain encrypted in Supabase. A dedicated agent-memory Drive adapter and a scoped machine identity still need to be implemented and verified. Do not place a Supabase service-role key, Google refresh token, or human session token in OpenUltron's local GitHub token setting.
+The separate Supabase Edge Function \`ultron-memory-mcp\` is deployed and provides Drive-pool status, memory-file listing/reading, and append-only archiving through the existing four-account Google Drive pool. The four connected accounts remain encrypted in Supabase; the excluded personal account is not part of the pool.
+
+Before Drive tools can be used, OAuth 2.1 must be enabled and configured in Supabase, the consent page must be deployed at the configured Site URL plus authorization path, and an OAuth client must be registered. A successful deployment is not proof of an authenticated Drive round trip. Test archive → list → read and compare the SHA-256 digest before declaring Drive memory operational.
