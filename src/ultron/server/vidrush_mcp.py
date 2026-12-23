@@ -172,7 +172,8 @@ class _VidrushTokenStore:
 
 
 class _OAuthCallbackServer:
-    def __init__(self) -> None:
+    def __init__(self, service_name: str = "VidRush") -> None:
+        self.service_name = service_name
         self.data: dict[str, str] = {}
         self.event = threading.Event()
         owner = self
@@ -198,9 +199,11 @@ class _OAuthCallbackServer:
                 self.send_response(200 if owner.data.get("code") else 400)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
+                title = owner.service_name.encode("ascii", errors="replace")
                 self.wfile.write(
-                    b"<!doctype html><title>VidRush</title>"
-                    b"<p>Autorizacion recibida. Puedes volver a Ultron Studio.</p>"
+                    b"<!doctype html><title>"
+                    + title
+                    + b"</title><p>Autorizacion recibida. Puedes volver a Ultron Studio.</p>"
                 )
 
             def log_message(self, format, *args):
@@ -217,7 +220,9 @@ class _OAuthCallbackServer:
 
     async def redirect(self, url: str) -> None:
         if not webbrowser.open(url):
-            raise RuntimeError("No se pudo abrir el navegador para autorizar VidRush.")
+            raise RuntimeError(
+                f"No se pudo abrir el navegador para autorizar {self.service_name}."
+            )
 
     async def wait(self):
         from mcp.client.auth import AuthorizationCodeResult
