@@ -7,7 +7,7 @@ import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
 type Category = { id: string; name: string; description: string; color: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
-type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
+type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };\ntype GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
@@ -37,7 +37,7 @@ export function StudioPage() {
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [script, setScript] = useState('');
-  const [generatingScript, setGeneratingScript] = useState(false);
+  const [generatingScript, setGeneratingScript] = useState(false);\n  const [generatingScenes, setGeneratingScenes] = useState(false);\n  const [generatedScenes, setGeneratedScenes] = useState<GeneratedScene[]>([]);
   const [generatingNarration, setGeneratingNarration] = useState(false);
   const selectedModel = useAppStore(s => s.selectedModel);
   const models = useAppStore(s => s.models);
@@ -101,6 +101,26 @@ export function StudioPage() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setGeneratingScript(false);
+    }
+  };
+
+  const generateScenes = async () => {
+    if (!selectedProject) {
+      setError('Guarda primero el proyecto para generar sus escenas.');
+      return;
+    }
+    setGeneratingScenes(true); setError('');
+    try {
+      const result = await request<{ scenes: GeneratedScene[] }>(
+        '/projects/' + encodeURIComponent(selectedProject) + '/generate-scenes',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene_count: Math.max(2, Math.min(60, duration * 4)), include_narration: true }) },
+      );
+      setGeneratedScenes(result.scenes);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGeneratingScenes(false);
     }
   };
 
@@ -287,6 +307,16 @@ export function StudioPage() {
               <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
               <button disabled={generatingScript || !prompt.trim()} onClick={() => void generateScript()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Sparkles size={16}/>{generatingScript ? 'La IA está escribiendo…' : 'Generar guion con IA'}</button>
               <textarea className={field + ' min-h-44 resize-y'} style={fieldStyle} placeholder="El guion generado aparecerá aquí. Puedes revisarlo y editarlo antes de guardar el proyecto." value={script} onChange={e => setScript(e.target.value)}/>
+              <button disabled={generatingScenes || !selectedProject} onClick={() => void generateScenes()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Clapperboard size={16}/>{generatingScenes ? 'Diseñando escenas…' : 'Generar escenas con IA'}</button>
+              {generatedScenes.length > 0 && <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
+                <p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>Plan de escenas generado · {generatedScenes.length}</p>
+                {generatedScenes.map(scene => <div key={scene.index} className="text-xs space-y-1">
+                  <p className="font-medium" style={{ color: 'var(--color-text)' }}>Escena {scene.index} · {Math.round(scene.duration_seconds)} s · {scene.transition}</p>
+                  <p style={{ color: 'var(--color-text-secondary)' }}>{scene.visual_prompt}</p>
+                  {scene.narration && <p style={{ color: 'var(--color-text-secondary)' }}>Voz: {scene.narration}</p>}
+                  {scene.on_screen_text && <p style={{ color: 'var(--color-text-secondary)' }}>Texto: {scene.on_screen_text}</p>}
+                </div>)}
+              </div>}
               <button disabled={generatingNarration || !script.trim() || !selectedProject || script.trim().length > 5000} onClick={() => void generateNarration()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
                 <Video size={16}/>{generatingNarration ? 'Generando narración…' : 'Generar narración WAV y añadir al proyecto'}
               </button>
@@ -298,7 +328,7 @@ export function StudioPage() {
               <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Duración objetivo · {duration} min<input type="range" min="1" max="90" value={duration} onChange={e => setDuration(Number(e.target.value))} className="w-full accent-current"/></label>
               <button disabled={busy || !title.trim() || loading} onClick={() => void createProject()} className="w-full rounded-2xl px-4 py-3.5 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Plus size={17}/> Crear proyecto</button>
               {selectedProject && <button disabled={busy || !title.trim()} onClick={() => void saveProject()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Guardar cambios del proyecto</button>}
-              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion se genera con el motor y modelo activos de Ultron. Revísalo antes de guardar; voz, montaje y render siguen en desarrollo.</p>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion y el plan de escenas se generan con el motor activo. Revisa el contenido antes de producirlo; las escenas generadas son un plan editable, no imágenes ni clips ya creados.</p>
             </div>
           </div>
 
