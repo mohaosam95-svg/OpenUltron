@@ -2,7 +2,7 @@
   "schema_version": 1,
   "updated_at": "2026-12-23",
   "updated_by": "chatgpt",
-  "revision": 1,
+  "revision": 2,
   "preferences": {
     "response_language": "es",
     "software_workflow": [
@@ -46,7 +46,7 @@
       "id": "shared-memory-001",
       "title": "Implement peer access to shared GitHub memory",
       "owner": "ultron",
-      "status": "planned",
+      "status": "code_added_pending_local_token_and_ci",
       "acceptance": [
         "OpenUltron can read shared-memory.json and shared-context.md.",
         "OpenUltron can write updates using GitHub compare-and-swap semantics.",
@@ -57,7 +57,7 @@
       "id": "shared-memory-002",
       "title": "Connect shared memory archive to the existing Google Drive pool",
       "owner": "ultron",
-      "status": "blocked_on_design",
+      "status": "pending_dedicated_drive_adapter",
       "acceptance": [
         "Use the existing four connected Drive accounts only.",
         "Use a dedicated private memory folder or bucket, isolated from mosque media.",
@@ -69,7 +69,7 @@
       "id": "shared-memory-003",
       "title": "Expose safe collaboration tools to ChatGPT through a supported remote MCP connection",
       "owner": "chatgpt",
-      "status": "planned",
+      "status": "pending_remote_mcp_and_chatgpt_authorization",
       "acceptance": [
         "ChatGPT can authenticate to the remote MCP endpoint.",
         "ChatGPT can read and write a test task.",
@@ -88,5 +88,29 @@
       "Raw private conversation exports"
     ],
     "data_classification": "Share only project context and user-approved operational preferences; keep private or sensitive data out."
+  },
+  "integration_status": {
+    "github_memory": {
+      "status": "implementation_added_pending_local_token_and_ci",
+      "branch": "feat/shared-agent-memory",
+      "pull_request": 11,
+      "pull_request_url": "https://github.com/mohaosam95-svg/OpenUltron/pull/11",
+      "tools": [
+        "shared_memory_status",
+        "shared_memory_read",
+        "shared_memory_write"
+      ],
+      "local_setup_required": "Set ULTRON_SHARED_MEMORY_GITHUB_TOKEN in ~/.openjarvis/cloud-keys.env using a fine-grained token scoped to this repository with Contents read/write."
+    },
+    "google_drive_pool": {
+      "status": "four_connected_slots_verified",
+      "supabase_project_ref": "faqfipofrexhbyhycjfq",
+      "integration_status": "dedicated_agent_memory_adapter_not_yet_implemented",
+      "chatgpt_native_connector": "disabled_by_workspace_administrator"
+    },
+    "remote_mcp": {
+      "status": "not_connected",
+      "note": "A supported remote MCP endpoint and ChatGPT authorization/round-trip are still required."
+    }
   }
 }
