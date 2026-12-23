@@ -99,3 +99,38 @@ def test_oauth_store_persists_only_encrypted_token_payloads(monkeypatch, tmp_pat
     encrypted = (store.directory / "dummy.enc").read_bytes()
     assert b"sensitive-refresh-token" not in encrypted
     assert store._read("dummy.enc", DummyOAuthModel).value == "sensitive-refresh-token"
+
+
+@pytest.mark.asyncio
+async def test_oauth_callback_server_captures_code_state_and_issuer():
+    from urllib.request import urlopen
+
+    callback = vidrush._OAuthCallbackServer()
+    try:
+        url = (
+            f"http://127.0.0.1:{callback.server.server_port}/callback"
+            "?code=test-code&state=test-state&iss=https%3A%2F%2Fauth.example"
+        )
+        with urlopen(url, timeout=5) as response:
+            assert response.status == 200
+        assert callback.event.is_set()
+        assert callback.data == {
+            "code": "test-code",
+            "state": "test-state",
+            "iss": "https://auth.example",
+        }
+    finally:
+        callback.close()
+
+
+def test_oauth_provider_uses_local_loopback_redirect():
+    callback = vidrush._OAuthCallbackServer()
+    try:
+        auth = vidrush._oauth(callback)
+        redirect = auth.context.client_metadata.redirect_uris[0]
+        assert str(redirect).startswith(
+            f"http://127.0.0.1:{callback.server.server_port}/callback"
+        )
+        assert auth.context.server_url == vidrush.SERVER_URL
+    finally:
+        callback.close()
