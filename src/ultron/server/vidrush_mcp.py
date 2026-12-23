@@ -578,8 +578,69 @@ async def vidrush_status():
     }
 
 
+async def _finish_remote_connect(pending: _RemoteOAuthCallback) -> None:
+    try:
+        async with _client(callback=pending) as client:
+            result = await client.list_tools()
+            tools = [_tool_payload(tool) for tool in result.tools]
+        _write_state({"connected": True, "tools": tools})
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        pending.error = (
+            "No se pudo completar la autorización de VidRush "
+            f"({type(exc).__name__}). Revisa OAuth y la URL pública."
+        )
+    finally:
+        pending.done_event.set()
+
+
 @router.post("/connect")
 async def connect_vidrush():
+    public_url = _public_base_url()
+    if public_url:
+        pending = _RemoteOAuthCallback(public_url)
+        _pending_oauth[pending.id] = pending
+        pending.task = asyncio.create_task(_finish_remote_connect(pending))
+        url_wait = asyncio.create_task(pending.url_event.wait())
+        done_wait = asyncio.create_task(pending.done_event.wait())
+        try:
+            await asyncio.wait(
+                {url_wait, done_wait},
+                timeout=20,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        finally:
+            for waiter in (url_wait, done_wait):
+                if not waiter.done():
+                    waiter.cancel()
+        if pending.done_event.is_set():
+            if pending.error:
+                _pending_oauth.pop(pending.id, None)
+                raise HTTPException(status_code=502, detail=pending.error)
+            state = _read_state()
+            _pending_oauth.pop(pending.id, None)
+            return {
+                "connected": True,
+                "server_url": SERVER_URL,
+                "tools": state["tools"],
+            }
+        if pending.auth_url:
+            return {
+                "connected": False,
+                "pending": True,
+                "pending_id": pending.id,
+                "authorization_url": pending.auth_url,
+                "server_url": SERVER_URL,
+            }
+        if pending.task and not pending.task.done():
+            pending.task.cancel()
+        _pending_oauth.pop(pending.id, None)
+        raise HTTPException(
+            status_code=502,
+            detail="VidRush no devolvió una URL de autorización en el tiempo esperado.",
+        )
+
     try:
         async with _client() as client:
             result = await client.list_tools()
@@ -598,8 +659,67 @@ async def connect_vidrush():
     return {"connected": True, "server_url": SERVER_URL, "tools": tools}
 
 
+@router.get("/connect/status/{pending_id}")
+async def vidrush_connect_status(pending_id: str):
+    pending = _pending_oauth.get(pending_id)
+    if pending is None:
+        raise HTTPException(status_code=404, detail="La autorización de VidRush ya no está activa.")
+    if not pending.done_event.is_set():
+        return {"pending": True, "connected": False, "tools": []}
+    _pending_oauth.pop(pending_id, None)
+    if pending.error:
+        return {
+            "pending": False,
+            "connected": False,
+            "error": pending.error,
+            "tools": [],
+        }
+    state = _read_state()
+    return {
+        "pending": False,
+        "connected": state["connected"],
+        "server_url": SERVER_URL,
+        "tools": state["tools"],
+    }
+
+
+@router.get("/oauth/callback", response_class=HTMLResponse)
+async def vidrush_oauth_callback(
+    pending_id: str,
+    code: str | None = None,
+    state: str | None = None,
+    iss: str | None = None,
+    error: str | None = None,
+    error_description: str | None = None,
+):
+    pending = _pending_oauth.get(pending_id)
+    if pending is None:
+        return HTMLResponse(
+            "<!doctype html><title>VidRush</title><p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>",
+            status_code=404,
+        )
+    if not pending.receive(
+        code=code,
+        state=state,
+        iss=iss,
+        error=error,
+        error_description=error_description,
+    ):
+        return HTMLResponse(
+            "<!doctype html><title>VidRush</title><p>La respuesta OAuth no es válida. Vuelve a Ultron Studio.</p>",
+            status_code=400,
+        )
+    return HTMLResponse(
+        "<!doctype html><title>VidRush</title><p>Autorización recibida. Puedes volver a Ultron Studio.</p>"
+    )
+
+
 @router.post("/disconnect")
 async def disconnect_vidrush():
+    for pending in list(_pending_oauth.values()):
+        if pending.task and not pending.task.done():
+            pending.task.cancel()
+    _pending_oauth.clear()
     _VidrushTokenStore().clear()
     _write_state({"connected": False, "tools": []})
     return {
