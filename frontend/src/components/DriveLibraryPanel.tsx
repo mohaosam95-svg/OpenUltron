@@ -99,6 +99,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
     if (!current || !STUDIO_PUBLIC_KEY) return;
     setLoading(true);
     setError('');
+    setNotice('');
     try {
       const fresh = await withFreshSession(current);
       const headers = { apikey: STUDIO_PUBLIC_KEY, Authorization: 'Bearer ' + fresh.access_token };
@@ -142,7 +143,11 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
           source_object_name: mirror?.source_object_name,
         };
       });
-      const representedSources = new Set(driveFiles.map(file => file.source_object_name).filter(Boolean));
+      const representedSources = new Set(
+        driveFiles
+          .map(file => file.source_object_name)
+          .filter((path): path is string => Boolean(path))
+      );
       const cloudFiles = objectRows
         .filter(row => (row.metadata?.mimetype || '').startsWith('video/'))
         .map(row => {
@@ -157,9 +162,10 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
             href,
             detail: mirror?.assigned_provider || 'Original en Supabase · pendiente de Drive',
             modified_at: row.created_at,
+            source_object_name: path,
           };
         })
-        .filter(file => !representedSources.has(file.id) && !representedSources.has(file.id.split('/').slice(-1)[0]));
+        .filter(file => !representedSources.has(file.source_object_name));
       const combinedFiles = [...driveFiles, ...cloudFiles].sort((a, b) =>
         (b.modified_at || '').localeCompare(a.modified_at || '')
       );
