@@ -61,7 +61,11 @@ def _identity(authorization: str | None) -> str:
 
 def _db_path() -> Path:
     raw = os.environ.get("ULTRON_AGENT_COLLAB_DB", "").strip()
-    path = Path(raw).expanduser() if raw else Path.home() / ".openjarvis" / "agents" / "collaboration.sqlite3"
+    path = (
+        Path(raw).expanduser()
+        if raw
+        else Path.home() / ".openjarvis" / "agents" / "collaboration.sqlite3"
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -174,8 +178,10 @@ def claim_task(task_id: str, authorization: str | None = Header(default=None)):
         if row["status"] != "queued":
             raise HTTPException(409, "Task is not available to claim")
         now = _now()
-        db.execute("UPDATE tasks SET status='claimed',claimed_by=?,claimed_at=?,updated_at=? WHERE id=?",
-                   (actor, now, now, task_id))
+        db.execute(
+            "UPDATE tasks SET status='claimed',claimed_by=?,claimed_at=?,updated_at=? WHERE id=?",
+            (actor, now, now, task_id),
+        )
         _event(db, task_id, actor, "claimed")
         updated = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
     return _task(updated)
@@ -205,11 +211,15 @@ def complete_task(task_id: str, body: CompleteRequest,
 def task_events(task_id: str, authorization: str | None = Header(default=None)):
     actor = _identity(authorization)
     with _lock, _connect() as db:
-        task = db.execute("SELECT created_by,assigned_to FROM tasks WHERE id=?", (task_id,)).fetchone()
+        task = db.execute(
+            "SELECT created_by,assigned_to FROM tasks WHERE id=?", (task_id,)
+        ).fetchone()
         if task is None:
             raise HTTPException(404, "Task not found")
         if actor not in {task["created_by"], task["assigned_to"]}:
             raise HTTPException(403, "Task is not shared with this agent")
-        rows = db.execute("SELECT actor,event,detail,created_at FROM events WHERE task_id=? ORDER BY id",
-                          (task_id,)).fetchall()
+        rows = db.execute(
+            "SELECT actor,event,detail,created_at FROM events WHERE task_id=? ORDER BY id",
+            (task_id,),
+        ).fetchall()
     return {"events": [dict(row) for row in rows]}
