@@ -2,7 +2,7 @@
   "schema_version": 1,
   "updated_at": "2026-12-23",
   "updated_by": "chatgpt",
-  "revision": 3,
+  "revision": 4,
   "preferences": {
     "response_language": "es",
     "software_workflow": [
@@ -57,7 +57,7 @@
       "id": "shared-memory-002",
       "title": "Connect shared memory archive to the existing Google Drive pool",
       "owner": "ultron",
-      "status": "mcp_deployed_oauth_and_drive_roundtrip_pending",
+      "status": "deployed_ci_green_oauth_and_drive_roundtrip_pending",
       "acceptance": [
         "Use the existing four connected Drive accounts only.",
         "Use a dedicated private memory folder or bucket, isolated from mosque media.",
@@ -69,7 +69,7 @@
       "id": "shared-memory-003",
       "title": "Expose safe collaboration tools to ChatGPT through a supported remote MCP connection",
       "owner": "chatgpt",
-      "status": "mcp_deployed_oauth_and_chatgpt_connection_pending",
+      "status": "deployed_ci_green_oauth_and_chatgpt_connection_pending",
       "acceptance": [
         "ChatGPT can authenticate to the remote MCP endpoint.",
         "ChatGPT can read and write a test task.",
@@ -134,6 +134,22 @@
       "endpoint": "https://faqfipofrexhbyhycjfq.supabase.co/functions/v1/ultron-memory-mcp",
       "auth": "Supabase OAuth 2.1 using existing superadmin account",
       "next": "Enable OAuth Server and dynamic client registration, confirm asymmetric JWT signing, deploy consent page, connect ChatGPT, then test real tool calls."
+    },
+    "validation": {
+      "supabase_push_run": {
+        "id": 51372680898,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "supabase_pull_request_run": {
+        "id": 51372782829,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "openultron_repository_ci": "no workflow runs or commit status checks returned for the current PR head",
+      "control_center_ci": "no workflow runs returned for the current PR head",
+      "end_to_end_oauth": "not yet tested",
+      "drive_upload_readback": "not yet tested"
     }
   }
 }
