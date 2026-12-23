@@ -41,6 +41,7 @@ def test_oauth_encryption_key_is_created_once_and_stays_outside_repo(
     assert key_path.read_text(encoding="utf-8") == first
     if os.name != "nt":
         assert key_path.stat().st_mode & 0o777 == 0o600
+        assert key_path.parent.stat().st_mode & 0o777 == 0o700
 
 
 def test_configured_oauth_key_takes_precedence(monkeypatch, tmp_path):
@@ -95,6 +96,8 @@ def test_oauth_store_persists_only_encrypted_token_payloads(monkeypatch, tmp_pat
             return cls(json.loads(value)["value"])
 
     store = vidrush._VidrushTokenStore()
+    if os.name != "nt":
+        assert store.directory.stat().st_mode & 0o777 == 0o700
     store._write("dummy.enc", DummyOAuthModel("sensitive-refresh-token"))
     encrypted = (store.directory / "dummy.enc").read_bytes()
     assert b"sensitive-refresh-token" not in encrypted
