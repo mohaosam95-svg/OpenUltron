@@ -100,7 +100,7 @@ def test_saving_key_reloads_wrapped_cloud_engine(monkeypatch, tmp_path):
             self.reloaded = True
 
     engine = FakeCloudEngine()
-    wrapper = SimpleNamespace(_inner=engine)
+    wrapper = SimpleNamespace(_inner=SimpleNamespace(inner=engine))
     request = SimpleNamespace(
         app=SimpleNamespace(state=SimpleNamespace(engine=wrapper))
     )
