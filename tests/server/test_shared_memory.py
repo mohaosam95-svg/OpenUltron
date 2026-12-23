@@ -68,7 +68,10 @@ def test_write_uses_compare_and_swap_sha(monkeypatch):
             },
         })
 
-    monkeypatch.setattr(shared_memory, "_client", lambda token: httpx.Client(transport=httpx.MockTransport(handler)))
+    def client(_token):
+        return httpx.Client(transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(shared_memory, "_client", client)
     result = shared_memory.write_memory(
         "agent-memory/tasks.json", '{"tasks":[]}', "a" * 40, "test write"
     )
