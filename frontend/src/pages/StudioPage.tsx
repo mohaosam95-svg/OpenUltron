@@ -132,8 +132,8 @@ export function StudioPage() {
   };
 
   const selectedAssets = (data?.library ?? []).filter(asset => asset.project_id === selectedProject);
-  const videoImageAssets = selectedAssets.filter(asset => !/\\.(mp3|wav)$/i.test(asset.filename));
-  const audioAssets = selectedAssets.filter(asset => /\\.(mp3|wav)$/i.test(asset.filename));
+  const videoImageAssets = selectedAssets.filter(asset => !/\.(mp3|wav)$/i.test(asset.filename));
+  const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav)$/i.test(asset.filename));
 
   const addTimelineScene = (assetId: string) => setTimelineScenes(current => current.some(scene => scene.asset_id === assetId) ? current : [...current, { asset_id: assetId, duration_seconds: 5 }]);
   const saveAndRender = async () => {
