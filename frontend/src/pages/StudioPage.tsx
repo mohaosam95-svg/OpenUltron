@@ -136,6 +136,13 @@ export function StudioPage() {
   const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav)$/i.test(asset.filename));
 
   const addTimelineScene = (assetId: string) => setTimelineScenes(current => current.some(scene => scene.asset_id === assetId) ? current : [...current, { asset_id: assetId, duration_seconds: 5 }]);
+  const moveTimelineScene = (index: number, offset: number) => setTimelineScenes(current => {
+    const nextIndex = index + offset;
+    if (nextIndex < 0 || nextIndex >= current.length) return current;
+    const next = [...current];
+    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    return next;
+  });
   const saveAndRender = async () => {
     if (!selectedProject || !timelineScenes.length) return;
     setRendering(true); setError(''); setRenderUrl('');
@@ -212,7 +219,7 @@ export function StudioPage() {
             <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => setSelectedProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
             <label className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 mb-3 text-xs cursor-pointer hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
-              <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
+              <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-m4v,video/x-msvideo,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
             </label>
             <textarea className={field + ' min-h-20 mb-3 resize-y'} style={fieldStyle} placeholder="Texto de la publicación y hashtags" value={caption} onChange={e => setCaption(e.target.value)}/>
             <button disabled={busy || !selectedProject || !platforms.length} onClick={() => void publish()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>Preparar publicación</button>
@@ -241,6 +248,8 @@ export function StudioPage() {
                   <span className="text-xs w-5" style={{ color: 'var(--color-text-tertiary)' }}>{index + 1}.</span>
                   <span className="flex-1 min-w-0 text-xs truncate" style={{ color: 'var(--color-text)' }}>{asset?.filename ?? 'Archivo'}</span>
                   <input aria-label="Duración de escena en segundos" type="number" min="1" max="600" className="w-16 rounded-lg border px-2 py-1 text-xs" style={fieldStyle} value={scene.duration_seconds} onChange={e => setTimelineScenes(current => current.map((item, i) => i === index ? { ...item, duration_seconds: Math.max(1, Math.min(600, Number(e.target.value) || 1)) } : item))}/>
+                  <button aria-label="Mover escena arriba" disabled={index === 0} onClick={() => moveTimelineScene(index, -1)} className="text-xs px-1 disabled:opacity-30" style={{ color: 'var(--color-text-secondary)' }}>↑</button>
+                  <button aria-label="Mover escena abajo" disabled={index === timelineScenes.length - 1} onClick={() => moveTimelineScene(index, 1)} className="text-xs px-1 disabled:opacity-30" style={{ color: 'var(--color-text-secondary)' }}>↓</button>
                   <button aria-label="Quitar escena" onClick={() => setTimelineScenes(current => current.filter((_, i) => i !== index))} className="text-xs px-2" style={{ color: 'var(--color-text-secondary)' }}>×</button>
                 </div>;
               })}
