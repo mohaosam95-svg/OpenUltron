@@ -191,9 +191,7 @@ class _OAuthCallbackServer:
                     owner.data["state"] = params["state"][0]
                     if params.get("iss"):
                         owner.data["iss"] = params["iss"][0]
-                valid_response = bool(
-                    owner.data.get("code") or owner.data.get("error")
-                )
+                valid_response = bool(owner.data.get("code") or owner.data.get("error"))
                 if valid_response:
                     owner.event.set()
                 self.send_response(200 if owner.data.get("code") else 400)
