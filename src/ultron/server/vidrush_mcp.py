@@ -373,7 +373,10 @@ def agent_tool_specs() -> list[dict[str, Any]]:
 
 def resolve_agent_tool(alias: str) -> dict[str, Any] | None:
     """Resolve a model-visible alias only against the currently connected catalog."""
-    for item in _read_state()["tools"] if _read_state()["connected"] else []:
+    state = _read_state()
+    if not state["connected"]:
+        return None
+    for item in state["tools"]:
         remote_name = str(item.get("name", "")).strip()
         if remote_name and _agent_tool_alias(remote_name) == alias:
             return item
