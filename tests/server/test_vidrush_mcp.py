@@ -77,3 +77,25 @@ def test_oauth_payload_is_encrypted_at_rest(monkeypatch, tmp_path):
     encrypted = vidrush._encrypt_payload("sensitive-oauth-token")
     assert b"sensitive-oauth-token" not in encrypted
     assert vidrush._decrypt_payload(encrypted) == "sensitive-oauth-token"
+
+
+def test_oauth_store_persists_only_encrypted_token_payloads(monkeypatch, tmp_path):
+    monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("OPENJARVIS_VIDRUSH_STORE_KEY", raising=False)
+
+    class DummyOAuthModel:
+        def __init__(self, value):
+            self.value = value
+
+        def model_dump_json(self):
+            return json.dumps({"value": self.value})
+
+        @classmethod
+        def model_validate_json(cls, value):
+            return cls(json.loads(value)["value"])
+
+    store = vidrush._VidrushTokenStore()
+    store._write("dummy.enc", DummyOAuthModel("sensitive-refresh-token"))
+    encrypted = (store.directory / "dummy.enc").read_bytes()
+    assert b"sensitive-refresh-token" not in encrypted
+    assert store._read("dummy.enc", DummyOAuthModel).value == "sensitive-refresh-token"
