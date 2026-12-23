@@ -129,6 +129,18 @@ class PublishRequest(BaseModel):
     accounts_per_platform: dict[str, int] = Field(default_factory=dict)
 
 
+class ProjectUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    category_id: str | None = Field(default=None, min_length=1, max_length=80)
+    prompt: str | None = Field(default=None, max_length=8000)
+    script: str | None = Field(default=None, max_length=24000)
+    format: str | None = Field(
+        default=None, pattern=r"^(vertical|horizontal|square)$"
+    )
+    duration_minutes: int | None = Field(default=None, ge=1, le=90)
+    language: str | None = Field(default=None, min_length=2, max_length=12)
+
+
 @router.get("")
 async def get_studio(request: Request):
     with _lock:
@@ -349,6 +361,30 @@ async def get_project_asset(asset_id: str):
         media_type=asset.get("content_type", "application/octet-stream"),
         filename=asset.get("filename"),
     )
+
+
+@router.patch("/projects/{project_id}")
+async def update_project(project_id: str, body: ProjectUpdate):
+    updates = body.model_dump(exclude_unset=True)
+    with _lock:
+        data = _read()
+        project = next(
+            (item for item in data["projects"] if item["id"] == project_id),
+            None,
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+        category_id = updates.get("category_id")
+        if category_id and not any(
+            category["id"] == category_id for category in data["categories"]
+        ):
+            raise HTTPException(status_code=404, detail="Categoría no encontrada")
+        project.update({
+            key: value for key, value in updates.items() if value is not None
+        })
+        project["updated_at"] = _now()
+        _write(data)
+    return {"id": project_id, "updated_fields": list(updates)}
 
 
 @router.delete("/projects/{project_id}")
