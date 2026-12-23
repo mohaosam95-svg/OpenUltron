@@ -267,3 +267,40 @@ def test_agent_tool_invocation_checks_catalog_and_confirmation(monkeypatch, tmp_
     with pytest.raises(HTTPException) as missing:
         vidrush.call_agent_tool("delete_project", {}, approved=True)
     assert missing.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_remote_oauth_callback_accepts_public_code_state_and_issuer():
+    callback = vidrush._RemoteOAuthCallback("https://ultron.example")
+    assert callback.redirect_uri.startswith(
+        "https://ultron.example/v1/studio/vidrush/oauth/callback?pending_id="
+    )
+    await callback.redirect("https://auth.vidrush.example/authorize?state=opaque")
+    assert callback.auth_url.startswith("https://auth.vidrush.example/authorize")
+    assert callback.url_event.is_set()
+    assert callback.receive(
+        code="remote-code",
+        state="remote-state",
+        iss="https://auth.vidrush.example",
+    )
+    result = await callback.wait()
+    assert result.code == "remote-code"
+    assert result.state == "remote-state"
+    assert result.iss == "https://auth.vidrush.example"
+
+
+def test_public_oauth_base_url_requires_https(monkeypatch):
+    monkeypatch.setenv("OPENJARVIS_PUBLIC_URL", "http://ultron.example")
+    with pytest.raises(HTTPException) as error:
+        vidrush._public_base_url()
+    assert error.value.status_code == 500
+
+    monkeypatch.setenv("OPENJARVIS_PUBLIC_URL", "https://ultron.example/base/")
+    assert vidrush._public_base_url() == "https://ultron.example/base"
+
+
+def test_oauth_provider_uses_public_callback_redirect():
+    callback = vidrush._RemoteOAuthCallback("https://ultron.example")
+    auth = vidrush._oauth(callback)
+    assert str(auth.context.client_metadata.redirect_uris[0]) == callback.redirect_uri
+    assert auth.context.server_url == vidrush.SERVER_URL
