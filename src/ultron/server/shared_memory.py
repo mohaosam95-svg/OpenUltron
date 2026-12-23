@@ -121,6 +121,11 @@ def _repository_is_private(token: str, repo: str) -> bool:
 def read_memory(path: str) -> dict[str, Any]:
     clean = _path(path)
     token, repo, branch = _config()
+    if clean != "agent-memory/tasks.json" and not _repository_is_private(token, repo):
+        raise ValueError(
+            "This GitHub repository is public. Curated shared-memory reads are disabled; "
+            "use a private repository or the protected Drive memory service."
+        )
     url = f"{API}/repos/{repo}/contents/{quote(clean, safe='/')}"
     with _client(token) as client:
         response = client.get(url, params={"ref": branch})
