@@ -138,3 +138,42 @@ def test_oauth_provider_uses_local_loopback_redirect(monkeypatch, tmp_path):
         assert auth.context.server_url == vidrush.SERVER_URL
     finally:
         callback.close()
+
+
+
+def test_vidrush_tools_are_exposed_to_ultron_only_when_connected(monkeypatch, tmp_path):
+    monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
+    vidrush._write_state({"connected": False, "tools": [{
+        "name": "create_video",
+        "description": "Create a video",
+        "inputSchema": {"type": "object", "properties": {"prompt": {"type": "string"}}},
+    }]})
+    assert vidrush.agent_tool_specs() == []
+
+    vidrush._write_state({"connected": True, "tools": [
+        {
+            "name": "create_video",
+            "description": "Create a video",
+            "inputSchema": {"type": "object", "properties": {"prompt": {"type": "string"}}},
+        },
+        {
+            "name": "list_models",
+            "description": "List models",
+            "inputSchema": {"type": "object", "properties": {}},
+        },
+    ]})
+    specs = vidrush.agent_tool_specs()
+    assert len(specs) == 2
+    create = specs[0]["function"]
+    assert create["name"].startswith("vidrush__")
+    assert create["parameters"]["properties"]["prompt"]["type"] == "string"
+    assert "explicit user confirmation" in create["description"]
+    assert vidrush.resolve_agent_tool(create["name"])["name"] == "create_video"
+    assert specs[1]["function"]["description"].endswith("Read-only operation.")
+
+
+def test_vidrush_agent_aliases_are_stable_and_distinct():
+    first = vidrush._agent_tool_alias("create-video")
+    assert first == vidrush._agent_tool_alias("create-video")
+    assert first != vidrush._agent_tool_alias("create_video")
+    assert len(first) <= 64
