@@ -373,7 +373,9 @@ async def generate_project_scenes(
         total = sum(scene.duration_seconds for scene in scenes)
         target = snapshot["duration_minutes"] * 60
         if abs(total - target) > max(15, target * 0.15):
-            raise ValueError(\n                "La duración total de las escenas se aleja demasiado del objetivo"\n            )
+            raise ValueError(
+                "La duración total de las escenas se aleja demasiado del objetivo"
+            )
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise HTTPException(
             status_code=502,
