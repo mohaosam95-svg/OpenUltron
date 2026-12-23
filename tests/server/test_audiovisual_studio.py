@@ -64,6 +64,25 @@ def test_seed_categories_cannot_be_deleted(monkeypatch, tmp_path):
         raise AssertionError("Seed categories must remain available")
 
 
+def test_all_default_categories_are_protected(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    for category_id in ("islamic", "interesting", "documentary"):
+        try:
+            asyncio.run(studio.delete_category(category_id))
+        except Exception as exc:
+            assert getattr(exc, "status_code", None) == 400
+        else:
+            raise AssertionError(f"Default category {category_id} must remain available")
+
+
+def test_default_categories_are_not_mutated_between_workspaces(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path / "first")
+    asyncio.run(studio.create_category(studio.CategoryCreate(name="Temporal")))
+    _isolated_store(monkeypatch, tmp_path / "second")
+    categories = studio._read()["categories"]
+    assert "temporal" not in {category["id"] for category in categories}
+
+
 def test_publish_persists_requested_account_count(monkeypatch, tmp_path):
     _isolated_store(monkeypatch, tmp_path)
     state = studio._read()
