@@ -178,7 +178,7 @@ export function VidRushPanel() {
           {selected?.requires_approval && (
             <label className="flex items-start gap-2 rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
               <input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} className="mt-0.5"/>
-              <span className="flex gap-2"><ShieldCheck size={15} className="shrink-0"/> He revisado el coste en VidRush y autorizo esta acción de pago o irreversible.</span>
+              <span className="flex gap-2"><ShieldCheck size={15} className="shrink-0"/> Entiendo que esta acción puede consumir créditos o modificar un proyecto y la autorizo.</span>
             </label>
           )}
           <button disabled={busy || !selected || (Boolean(selected.requires_approval) && !approved)} onClick={() => void callTool()} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center gap-2" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>
