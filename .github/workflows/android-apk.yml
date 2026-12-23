@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -56,6 +56,9 @@ jobs:
         with:
           targets: aarch64-linux-android
 
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
       - name: Install reviewed npm version
         run: npm install --global npm@11.19.0
 
@@ -89,3 +92,18 @@ jobs:
           path: OpenUltron-Android-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish latest Android test APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: OpenUltron Android (latest test build)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body: |
+            Automatically built ARM64 debug APK from commit ${{ github.sha }}.
+            This is a test build, not a Play Store production-signed release.
+          files: OpenUltron-Android-debug.apk
