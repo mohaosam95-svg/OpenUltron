@@ -244,7 +244,11 @@ class _OAuthCallbackServer:
 class _RemoteOAuthCallback:
     """OAuth callback delivered to the public HTTPS server, not its host browser."""
 
-    def __init__(self, public_url: str) -> None:
+    def __init__(
+        self,
+        public_url: str,
+        callback_path: str = "/v1/studio/vidrush/oauth/callback",
+    ) -> None:
         self.id = secrets.token_urlsafe(24)
         self.data: dict[str, str] = {}
         self.auth_url: str | None = None
@@ -254,9 +258,9 @@ class _RemoteOAuthCallback:
         self.code_event = asyncio.Event()
         self.done_event = asyncio.Event()
         self.task: asyncio.Task | None = None
-        self.redirect_uri = (
-            public_url.rstrip("/") + "/v1/studio/vidrush/oauth/callback"
-        )
+        if not callback_path.startswith("/") or "?" in callback_path or "#" in callback_path:
+            raise ValueError("Invalid OAuth callback path.")
+        self.redirect_uri = public_url.rstrip("/") + callback_path
 
     async def redirect(self, url: str) -> None:
         state = parse_qs(urlparse(url).query).get("state", [None])[0]
@@ -704,7 +708,7 @@ async def vidrush_oauth_callback(
     error_description: str | None = None,
 ):
     pending = _pending_oauth_by_state.get(state or "")
-    if pending is None:
+    if pending is None or pending.id not in _pending_oauth:
         return HTMLResponse(
             "<!doctype html><title>VidRush</title><p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>",
             status_code=404,
@@ -730,8 +734,10 @@ async def disconnect_vidrush():
     for pending in list(_pending_oauth.values()):
         if pending.task and not pending.task.done():
             pending.task.cancel()
+    for pending in list(_pending_oauth.values()):
+        if pending.state:
+            _pending_oauth_by_state.pop(pending.state, None)
     _pending_oauth.clear()
-    _pending_oauth_by_state.clear()
     _VidrushTokenStore().clear()
     _write_state({"connected": False, "tools": []})
     return {
