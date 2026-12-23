@@ -57,6 +57,14 @@ const PROJECT_URL = (SUPABASE_URL || DEFAULT_PROJECT_URL).replace(/\/+$/, '');
 // Supabase publishable keys are intended for browser use; RLS and Edge Functions enforce authorization.
 const STUDIO_PUBLIC_KEY = SUPABASE_ANON_KEY || (PROJECT_URL === DEFAULT_PROJECT_URL ? 'sb_publishable_ZWcnDolwodCyaJ6hm7EuqQ_Y3HMJcJf' : '');
 const SESSION_KEY = 'ultron.studio.supabase.session';
+const VIDEO_MIME_BY_EXTENSION: Record<string, string> = {
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mkv: 'video/x-matroska',
+  m4v: 'video/x-m4v',
+  avi: 'video/x-msvideo',
+};
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 
 function readError(body: any, fallback: string) {
@@ -263,12 +271,16 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
 
   const uploadVideo = async (file?: File) => {
     if (!file || !session) return;
-    if (!['video/mp4', 'video/webm'].includes(file.type)) {
-      setError('La biblioteca admite vídeos MP4 y WebM.');
+    const extension = file.name.split('.').pop()?.toLowerCase() || '';
+    const mimeType = file.type.startsWith('video/')
+      ? file.type
+      : VIDEO_MIME_BY_EXTENSION[extension];
+    if (!mimeType) {
+      setError('Formato no admitido. Usa MP4, MOV, WebM, MKV, M4V o AVI.');
       return;
     }
     if (file.size > 200 * 1024 * 1024) {
-      setError('El límite de este espacio de Drive es 200 MB por vídeo.');
+      setError('El límite del almacenamiento principal es 200 MB por vídeo.');
       return;
     }
     setUploading(true); setError(''); setNotice('');
@@ -279,7 +291,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       const headers = { apikey: STUDIO_PUBLIC_KEY, Authorization: 'Bearer ' + fresh.access_token };
       const upload = await fetch(PROJECT_URL + '/storage/v1/object/reciter-media/' + path.split('/').map(encodeURIComponent).join('/'), {
         method: 'POST',
-        headers: { ...headers, 'Content-Type': file.type, 'x-upsert': 'false' },
+        headers: { ...headers, 'Content-Type': mimeType, 'x-upsert': 'false' },
         body: file,
       });
       const uploadBody = await upload.json().catch(() => ({}));
@@ -287,7 +299,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       const sync = await fetch(PROJECT_URL + '/functions/v1/google-drive-pool-sync', {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'sync', bucket: 'reciter-media', path, file_name: file.name, mime_type: file.type }),
+        body: JSON.stringify({ action: 'sync', bucket: 'reciter-media', path, file_name: file.name, mime_type: mimeType }),
       });
       const syncBody = await sync.json().catch(() => ({}));
       if (!sync.ok || !syncBody.ok) {
@@ -346,7 +358,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
           </div>
           <label className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 mb-4 text-xs cursor-pointer hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
             <Upload size={16}/> {uploading ? 'Subiendo y sincronizando…' : 'Añadir vídeo MP4 o WebM · máximo 200 MB'}
-            <input type="file" className="hidden" accept="video/mp4,video/webm" disabled={uploading} onChange={e => { void uploadVideo(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
+            <input type="file" className="hidden" accept="video/*" disabled={uploading} onChange={e => { void uploadVideo(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
           </label>
           {loading && <div className="flex items-center gap-2 justify-center py-3 text-xs" style={{ color: 'var(--color-text-secondary)' }}><Loader2 size={14} className="animate-spin"/> Consultando cuentas y biblioteca…</div>}
           <div className="flex items-center justify-between gap-3 mb-3">
