@@ -4745,6 +4745,7 @@ dashboard = [
     { name = "textual" },
 ]
 desktop = [
+    { name = "cryptography" },
     { name = "mcp" },
     { name = "av" },
     { name = "fastapi" },
@@ -4868,6 +4869,7 @@ security-signing = [
     { name = "cryptography" },
 ]
 server = [
+    { name = "cryptography" },
     { name = "mcp" },
     { name = "fastapi" },
     { name = "pydantic" },
@@ -4926,6 +4928,7 @@ requires-dist = [
     { name = "croniter", specifier = ">=2.0" },
     { name = "croniter", marker = "extra == 'scheduler'", specifier = ">=2.0" },
     { name = "cryptography", marker = "extra == 'security-signing'", specifier = ">=43" },
+    { name = "cryptography", marker = "extra == 'desktop' or extra == 'server'", specifier = ">=43" },
     { name = "datasets", specifier = ">=5.0.1" },
     { name = "ddgs", specifier = ">=9.11.4" },
     { name = "ddgs", marker = "extra == 'tools-search'", specifier = ">=9.11.4" },
@@ -4958,7 +4961,7 @@ requires-dist = [
     { name = "litellm", marker = "extra == 'inference-litellm'", specifier = "==1.109.1" },
     { name = "lxml", specifier = ">=6.1.0" },
     { name = "mastodon-py", marker = "extra == 'channel-mastodon'", specifier = ">=1.8" },
-    { name = "mcp", marker = "extra == 'desktop' or extra == 'server'", specifier = ">=2.3.0" },
+    { name = "mcp", marker = "extra == 'desktop' or extra == 'server'", specifier = ">=2.2.0" },
     { name = "maturin", marker = "extra == 'dev'", specifier = ">=1.12.6" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6" },
     { name = "mkdocs-gen-files", marker = "extra == 'docs'", specifier = ">=0.5" },
