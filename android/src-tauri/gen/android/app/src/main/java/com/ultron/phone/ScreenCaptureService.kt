@@ -146,7 +146,10 @@ class ScreenCaptureService : Service() {
         val original = if (paddedWidth == image.width) full else Bitmap.createBitmap(full, 0, 0, image.width, image.height).also { full.recycle() }
         var working = original
         try {
-            maskSensitiveRegions(original)
+            // Never send a synthetic black frame as proof of a working capture.
+            // If Accessibility cannot currently inspect the active window, wait
+            // for a fresh privacy snapshot instead of transmitting any pixels.
+            if (!maskSensitiveRegions(original)) return
             var quality = 64
             while (true) {
                 val out = ByteArrayOutputStream()
@@ -179,15 +182,15 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun maskSensitiveRegions(bitmap: Bitmap) {
+    private fun maskSensitiveRegions(bitmap: Bitmap): Boolean {
         val accessibility = PhoneAccessibilityService.instance
         if (accessibility == null || !accessibility.canMaskSensitiveFields() || sourceScreenWidth <= 0 || sourceScreenHeight <= 0) {
-            // If the user disables Accessibility during sharing, fail closed: send no screen pixels.
-            bitmap.eraseColor(Color.BLACK)
-            return
+            // Fail closed without sending a black placeholder that looks like a
+            // successful first frame. Capture resumes when the privacy snapshot is ready.
+            return false
         }
         val bounds = accessibility.sensitiveBounds()
-        if (bounds.isEmpty()) return
+        if (bounds.isEmpty()) return true
         val canvas = Canvas(bitmap)
         val paint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
         bounds.forEach { rect ->
@@ -197,6 +200,7 @@ class ScreenCaptureService : Service() {
             val bottom = (rect.bottom.toFloat() * bitmap.height / sourceScreenHeight).coerceIn(0f, bitmap.height.toFloat())
             if (right > left && bottom > top) canvas.drawRect(left, top, right, bottom, paint)
         }
+        return true
     }
 
     private fun stopCapture() {
