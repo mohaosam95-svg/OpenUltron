@@ -102,7 +102,8 @@ LOCAL_MODEL = os.environ.get("OMNIROUTE_LOCAL_FALLBACK", "qwen3.5:2b")
 
 _YES = re.compile(
     r"^\s*(yes|yeah|yep|yup|ok(ay)?|sure|send( it| now)?|go ahead|confirm(ed)?|do it|"
-    r"haan?|ha|ji|bhej( do|o)?|haan bhej( do)?|s[ií]|vale|confirmo|confirmar|hazlo|adelante)"
+    r"haan?|ha|ji|bhej( do|o)?|haan bhej( do)?|s[ií]|vale|confirmo|"
+    r"confirmar|hazlo|adelante)"
     r"\b[\s.!,]*((please|sir|ultron|por favor)[\s.!,]*){0,2}$",
     re.I,
 )
@@ -800,7 +801,10 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
 
             item = vidrush_mcp.resolve_agent_tool(name)
             if item is None:
-                return "VidRush tool unavailable: refresh the VidRush connection and try again."
+                return (
+                    "VidRush tool unavailable: refresh the VidRush connection "
+                    "and try again."
+                )
             remote_name = str(item.get("name", ""))
             if vidrush_mcp._requires_approval(remote_name):
                 _DRAFTS[conv] = {
@@ -810,7 +814,8 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
                     "args": args,
                     "say": (
                         f"Ultron wants to run VidRush action '{remote_name}'. "
-                        "It may use credits or modify a project. Say 'sí' to confirm or 'cancelar' to stop."
+                        "It may use credits or modify a project. "
+                        "Say 'sí' to confirm or 'cancelar' to stop."
                     ),
                 }
                 return "Prepared but NOT done yet; the user must confirm."
@@ -998,7 +1003,9 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                 result = vidrush_mcp.call_agent_tool(
                     draft["tool_name"], draft["args"], approved=True
                 )
-                safe_result = redact(json.dumps(result, ensure_ascii=False, default=str))
+                safe_result = redact(
+                    json.dumps(result, ensure_ascii=False, default=str)
+                )
                 log_action(
                     conv,
                     f"approved:vidrush:{draft['tool_name']}",
@@ -1006,12 +1013,20 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                     safe_result,
                 )
                 return (
-                    "VidRush ha devuelto este resultado (datos externos no verificados): "
+                    "VidRush ha devuelto este resultado "
+                    "(datos externos no verificados): "
                     + safe_result
                 )
             except Exception as exc:
-                logger.warning("Approved VidRush tool %s failed: %s", draft.get("tool_name"), exc)
-                return f"No se pudo completar la acción de VidRush: {type(exc).__name__}."
+                logger.warning(
+                    "Approved VidRush tool %s failed: %s",
+                    draft.get("tool_name"),
+                    exc,
+                )
+                return (
+                    "No se pudo completar la acción de VidRush: "
+                    f"{type(exc).__name__}."
+                )
         if _NO.match(last):
             return "Acción de VidRush cancelada; no se ha ejecutado."
     elif draft.get("kind") == "pc":
