@@ -116,3 +116,22 @@ def test_saving_key_reloads_wrapped_cloud_engine(monkeypatch, tmp_path):
 
     assert engine.reloaded is True
     assert result["engine_reloaded"] is True
+
+
+def test_deepseek_key_is_supported(monkeypatch, tmp_path):
+    target = tmp_path / "cloud-keys.env"
+    monkeypatch.setattr(cloud_keys, "_CLOUD_ENV_FILE", target)
+    result = asyncio.run(
+        cloud_keys.save_cloud_key(
+            cloud_keys.CloudKeyUpdate(
+                key_name="DEEPSEEK_API_KEY",
+                key_value="deepseek-test-key",
+            ),
+            request=_request_without_engine(),
+        )
+    )
+
+    assert result["configured"] is True
+    assert "deepseek-test-key" in target.read_text(encoding="utf-8")
+    assert asyncio.run(cloud_keys.get_cloud_key_status())["DEEPSEEK_API_KEY"] is True
+
