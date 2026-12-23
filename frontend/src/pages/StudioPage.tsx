@@ -6,7 +6,7 @@ import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
 type Category = { id: string; name: string; description: string; color: string };
-type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null };
+type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
@@ -50,6 +50,9 @@ export function StudioPage() {
   const [accountsPerPlatform, setAccountsPerPlatform] = useState<Record<string, number>>({ youtube: 1, instagram: 1, tiktok: 1, facebook: 1 });
   const [timelineScenes, setTimelineScenes] = useState<{ asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]>([]);
   const [audioAssetId, setAudioAssetId] = useState('');
+  const [audioVolume, setAudioVolume] = useState(1);
+  const [audioFadeIn, setAudioFadeIn] = useState(0);
+  const [audioFadeOut, setAudioFadeOut] = useState(0);
   const [rendering, setRendering] = useState(false);
   const [renderUrl, setRenderUrl] = useState('');
 
@@ -200,6 +203,9 @@ export function StudioPage() {
     }
     setTimelineScenes(project?.timeline ?? []);
     setAudioAssetId(project?.audio_asset_id ?? '');
+    setAudioVolume(project?.audio_volume ?? 1);
+    setAudioFadeIn(project?.audio_fade_in_seconds ?? 0);
+    setAudioFadeOut(project?.audio_fade_out_seconds ?? 0);
     setRenderUrl('');
   };
 
@@ -219,7 +225,13 @@ export function StudioPage() {
     if (!selectedProject || !timelineScenes.length) return;
     setRendering(true); setError(''); setRenderUrl('');
     try {
-      await request('/projects/' + encodeURIComponent(selectedProject) + '/timeline', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scenes: timelineScenes, audio_asset_id: audioAssetId || null }) });
+      await request('/projects/' + encodeURIComponent(selectedProject) + '/timeline', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          scenes: timelineScenes,
+          audio_asset_id: audioAssetId || null,
+          audio_volume: audioVolume,
+          audio_fade_in_seconds: audioFadeIn,
+          audio_fade_out_seconds: audioFadeOut,
+        }) });
       const rendered = await request<{ url: string }>('/projects/' + encodeURIComponent(selectedProject) + '/render', { method: 'POST' });
       const response = await apiFetch(rendered.url);
       if (!response.ok) throw new Error('El render terminó, pero no se pudo abrir el archivo.');
@@ -335,10 +347,25 @@ export function StudioPage() {
             <label className="block text-xs mb-3 space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Pista de audio (opcional)
               <select className={field} style={fieldStyle} value={audioAssetId} onChange={e => setAudioAssetId(e.target.value)}><option value="">Sin pista externa · silencio</option>{audioAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.filename}</option>)}</select>
             </label>
-            <button disabled={rendering || !timelineScenes.length} onClick={() => void saveAndRender()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Film size={16}/>{rendering ? 'Renderizando vídeo…' : 'Guardar montaje y renderizar MP4'}</button>
+            <div className="grid sm:grid-cols-3 gap-3 mb-4 rounded-2xl p-3" style={{ background: 'var(--color-bg-secondary)' }}>
+              <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>
+                Volumen · {Math.round(audioVolume * 100)}%
+                <input aria-label="Volumen de la pista de audio" type="range" min="0" max="200" step="5" value={Math.round(audioVolume * 100)} onChange={e => setAudioVolume(Number(e.target.value) / 100)} className="w-full accent-current"/>
+              </label>
+              <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>
+                Fundido de entrada · {audioFadeIn}s
+                <input aria-label="Fundido de entrada en segundos" type="range" min="0" max="30" step="0.5" value={audioFadeIn} onChange={e => setAudioFadeIn(Number(e.target.value))} className="w-full accent-current"/>
+              </label>
+              <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>
+                Fundido de salida · {audioFadeOut}s
+                <input aria-label="Fundido de salida en segundos" type="range" min="0" max="30" step="0.5" value={audioFadeOut} onChange={e => setAudioFadeOut(Number(e.target.value))} className="w-full accent-current"/>
+              </label>
+            </div>
+            {audioFadeIn + audioFadeOut > timelineScenes.reduce((sum, scene) => sum + scene.duration_seconds, 0) && <p className="text-xs mb-3" style={{ color: 'var(--color-error)' }}>Los fundidos no pueden sumar más que la duración total de la línea de tiempo.</p>}
+            <button disabled={rendering || !timelineScenes.length || audioFadeIn + audioFadeOut > timelineScenes.reduce((sum, scene) => sum + scene.duration_seconds, 0)} onClick={() => void saveAndRender()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Film size={16}/>{rendering ? 'Renderizando vídeo…' : 'Guardar montaje y renderizar MP4'}</button>
             {renderUrl && <div className="mt-4 space-y-2"><video controls playsInline src={renderUrl} className="w-full rounded-xl"/><a href={renderUrl} download="ultron-studio.mp4" className="inline-flex text-xs underline" style={{ color: 'var(--color-accent)' }}>Descargar vídeo MP4</a></div>}
           </>}
-          <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg instalado en el equipo que ejecuta el servidor. La exportación une escenas y usa la pista externa elegida; no conserva todavía el audio original de los clips ni aplica transiciones o subtítulos.</p>
+          <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg en el servidor. Puedes ajustar el volumen de la pista externa y aplicar fundidos de entrada y salida. El audio original de los clips, las transiciones y los subtítulos aún no están implementados.</p>
         </section>
 
         <DriveLibraryPanel localAssets={data?.library ?? []}/>
