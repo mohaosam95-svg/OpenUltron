@@ -614,6 +614,14 @@ def _tools(own_browser: bool = True) -> list[dict[str, Any]]:
         tools.extend(shared_memory_tools)
     except Exception:
         logger.debug("Shared memory/task tools unavailable", exc_info=True)
+    try:
+        from ultron.server.drive_memory_mcp import (
+            agent_tool_specs as drive_memory_tool_specs,
+        )
+
+        tools.extend(drive_memory_tool_specs())
+    except Exception:
+        logger.debug("Drive Memory MCP tools unavailable", exc_info=True)
     if own_browser:
         return tools
     return [t for t in tools if not t["function"]["name"].startswith("browser_")]
@@ -879,6 +887,35 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
                 "GitHub shared memory/task queue",
                 json.dumps(result, ensure_ascii=False, default=str),
             )
+        if name.startswith("drive_memory__"):
+            from ultron.server import drive_memory_mcp
+
+            item = drive_memory_mcp.resolve_agent_tool(name)
+            if item is None:
+                return (
+                    "Drive Memory MCP tool unavailable: refresh the OAuth "
+                    "connection and try again."
+                )
+            remote_name = str(item.get("name", ""))
+            if item.get("requires_approval"):
+                _DRAFTS[conv] = {
+                    "ts": time.time(),
+                    "kind": "drive_memory",
+                    "tool_name": remote_name,
+                    "args": args,
+                    "say": (
+                        f"Ultron quiere archivar memoria en Google Drive mediante "
+                        f"'{remote_name}'. Es una operación append-only que usa "
+                        "espacio de tu pool. Revisa el contenido y di 'sí' para "
+                        "autorizar o 'cancelar' para detener."
+                    ),
+                }
+                return "Archivo preparado, todavía NO ejecutado; requiere confirmación del usuario."
+            result = drive_memory_mcp.call_agent_tool(remote_name, args, approved=False)
+            return untrusted.format(
+                "Supabase Drive Memory MCP",
+                json.dumps(result, ensure_ascii=False, default=str),
+            )
         if name.startswith("phone_mcp__"):
             from ultron.server import phone_mcp
 
@@ -1130,7 +1167,7 @@ def _who(addr: str) -> str:
 
 
 def _announce(d: dict[str, Any]) -> str:
-    if d.get("kind") in ("pc", "vidrush", "phone_mcp"):
+    if d.get("kind") in ("pc", "vidrush", "phone_mcp", "drive_memory"):
         return d["say"]
     return (
         f"Here's the draft to {_who(d['to'])}. Subject: {d['subject']}. Message: {d['body']} "
@@ -1140,7 +1177,41 @@ def _announce(d: dict[str, Any]) -> str:
 
 def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
     """Handle a pending draft/action. Returns the reply, or None to continue normally."""
-    if draft.get("kind") == "phone_mcp":
+    if draft.get("kind") == "drive_memory":
+        if _YES.match(last):
+            try:
+                from ultron.server import drive_memory_mcp
+
+                result = drive_memory_mcp.call_agent_tool(
+                    draft["tool_name"], draft["args"], approved=True
+                )
+                safe_result = redact(
+                    json.dumps(result, ensure_ascii=False, default=str)
+                )
+                log_action(
+                    conv,
+                    f"approved:drive_memory:{draft['tool_name']}",
+                    {"tool_name": draft["tool_name"], "arguments": draft["args"]},
+                    safe_result,
+                )
+                return (
+                    "Drive Memory MCP ha devuelto este resultado "
+                    "(contenido no verificado): "
+                    + safe_result
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Approved Drive Memory tool %s failed: %s",
+                    draft.get("tool_name"),
+                    exc,
+                )
+                return (
+                    "No se pudo completar el archivo de Drive Memory: "
+                    f"{type(exc).__name__}."
+                )
+        if _NO.match(last):
+            return "Archivo de memoria cancelado; no se ha guardado nada."
+    elif draft.get("kind") == "phone_mcp":
         if _YES.match(last):
             try:
                 from ultron.server import phone_mcp
