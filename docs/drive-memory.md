@@ -16,8 +16,10 @@ https://faqfipofrexhbyhycjfq.supabase.co/functions/v1/ultron-memory-mcp
 Override it with `OPENJARVIS_DRIVE_MEMORY_MCP_URL` if the project or function
 URL changes.
 
-For remote OAuth, configure `OPENJARVIS_PUBLIC_URL` on the OpenUltron server
-and forward this callback to FastAPI:
+For remote OAuth, configure `OPENJARVIS_PUBLIC_URL` as the public HTTPS origin
+of the OpenUltron server and forward this callback to FastAPI. Without it, the
+connector falls back to a local browser callback, which is not suitable for a
+headless remote server:
 
 ```text
 /v1/studio/drive-memory/oauth/callback
@@ -59,8 +61,9 @@ The live tools are:
 - The Google Drive refresh tokens remain encrypted in Supabase and are used
   only by the Edge Function.
 - The OpenUltron OAuth token/client registration is encrypted locally with
-  Fernet. Set `OPENJARVIS_DRIVE_MEMORY_STORE_KEY`, or let the server generate
-  a local owner-only key under `~/.openjarvis/drive-memory/`.
+  Fernet. Set a stable `OPENJARVIS_DRIVE_MEMORY_STORE_KEY` in the server's
+  secret environment so tokens remain readable after redeploys; otherwise the
+  server generates an owner-only key under `~/.openjarvis/drive-memory/`.
 - Only the superadministrator can access the pool.
 - The archive operation is append-only, limited to 2 MiB, and requires explicit
   approval in OpenUltron/Open-sky before it runs.
