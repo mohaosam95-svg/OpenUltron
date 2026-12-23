@@ -143,6 +143,10 @@ class PublishRequest(BaseModel):
     accounts_per_platform: dict[str, int] = Field(default_factory=dict)
 
 
+class ScheduleUpdate(BaseModel):
+    scheduled_at: str = Field(min_length=20, max_length=64)
+
+
 class ProjectUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=120)
     category_id: str | None = Field(default=None, min_length=1, max_length=80)
@@ -549,11 +553,36 @@ async def delete_project(project_id: str):
     }
 
 
+def _validated_schedule(value: str) -> str:
+    try:
+        scheduled = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="La fecha programada debe ser una fecha ISO 8601 válida",
+        ) from exc
+    if scheduled.tzinfo is None or scheduled.utcoffset() is None:
+        raise HTTPException(
+            status_code=400,
+            detail="La fecha programada debe incluir zona horaria",
+        )
+    scheduled = scheduled.astimezone(timezone.utc)
+    if scheduled <= datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=400,
+            detail="La fecha programada debe estar en el futuro",
+        )
+    return scheduled.isoformat()
+
+
 @router.post("/publish")
 async def queue_publish(body: PublishRequest):
     allowed = {"youtube", "instagram", "tiktok", "facebook"}
     if any(p not in allowed for p in body.platforms):
         raise HTTPException(status_code=400, detail="Plataforma no admitida")
+    scheduled_at = (
+        _validated_schedule(body.scheduled_at) if body.scheduled_at else None
+    )
     with _lock:
         data = _read()
         project = next(
@@ -562,8 +591,8 @@ async def queue_publish(body: PublishRequest):
         )
         if project is None:
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
-        # Never report a post as scheduled/published until OAuth and the
-        # platform's upload API have actually accepted the media.
+        # This is a local schedule entry, not proof of remote publication.
+        # Platform OAuth/upload APIs must confirm before a post is marked sent.
         job = {
             "id": uuid.uuid4().hex,
             "project_id": body.project_id,
@@ -573,7 +602,8 @@ async def queue_publish(body: PublishRequest):
                 for p in body.platforms
             },
             "caption": body.caption,
-            "scheduled_at": body.scheduled_at,
+            "scheduled_at": scheduled_at,
+            "schedule_state": "scheduled" if scheduled_at else "unscheduled",
             "status": "needs_connection",
             "created_at": _now(),
             "detail": (
@@ -583,6 +613,51 @@ async def queue_publish(body: PublishRequest):
         data["publishing"].insert(0, job)
         _write(data)
     return job
+
+
+@router.patch("/publishing/{job_id}")
+async def reschedule_publish(job_id: str, body: ScheduleUpdate):
+    scheduled_at = _validated_schedule(body.scheduled_at)
+    with _lock:
+        data = _read()
+        job = next(
+            (item for item in data["publishing"] if item.get("id") == job_id),
+            None,
+        )
+        if job is None:
+            raise HTTPException(status_code=404, detail="Publicación no encontrada")
+        if job.get("status") in {"published", "cancelled", "failed"}:
+            raise HTTPException(
+                status_code=409,
+                detail="Esta publicación ya no se puede reprogramar",
+            )
+        job["scheduled_at"] = scheduled_at
+        job["schedule_state"] = "scheduled"
+        job["updated_at"] = _now()
+        _write(data)
+    return job
+
+
+@router.delete("/publishing/{job_id}")
+async def cancel_publish(job_id: str):
+    with _lock:
+        data = _read()
+        job = next(
+            (item for item in data["publishing"] if item.get("id") == job_id),
+            None,
+        )
+        if job is None:
+            raise HTTPException(status_code=404, detail="Publicación no encontrada")
+        if job.get("status") == "published":
+            raise HTTPException(
+                status_code=409,
+                detail="Una publicación enviada no se puede cancelar desde la agenda",
+            )
+        data["publishing"] = [
+            item for item in data["publishing"] if item.get("id") != job_id
+        ]
+        _write(data)
+    return {"cancelled": job_id}
 
 
 class TimelineScene(BaseModel):
