@@ -155,7 +155,11 @@ async def get_studio(request: Request):
     public_projects = []
     for project in data["projects"]:
         public_projects.append({
-            **{key: value for key, value in project.items() if key not in {"assets", "renders"}},
+            **{
+                key: value
+                for key, value in project.items()
+                if key not in {"assets", "renders"}
+            },
             "assets": [
                 {key: value for key, value in asset.items() if key != "path"}
                 for asset in project.get("assets", [])
