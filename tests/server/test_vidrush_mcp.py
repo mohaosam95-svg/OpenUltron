@@ -177,3 +177,49 @@ def test_vidrush_agent_aliases_are_stable_and_distinct():
     assert first == vidrush._agent_tool_alias("create-video")
     assert first != vidrush._agent_tool_alias("create_video")
     assert len(first) <= 64
+
+
+def test_ultron_brain_offers_connected_vidrush_tools_to_natural_language_planner(
+    monkeypatch, tmp_path
+):
+    from ultron.server import ultron_brain
+
+    monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(ultron_brain, "_modules", lambda: ())
+    vidrush._write_state({"connected": True, "tools": [{
+        "name": "list_models",
+        "description": "List video models",
+        "inputSchema": {"type": "object", "properties": {}},
+    }]})
+    names = {
+        item["function"]["name"]
+        for item in ultron_brain._tools()
+    }
+    assert vidrush._agent_tool_alias("list_models") in names
+
+
+def test_ultron_brain_requires_confirmation_before_vidrush_mutation(
+    monkeypatch,
+):
+    from ultron.server import ultron_brain
+
+    called = []
+    monkeypatch.setattr(
+        vidrush,
+        "call_agent_tool",
+        lambda name, args, approved=False: (
+            called.append((name, args, approved)) or {"ok": True}
+        ),
+    )
+    monkeypatch.setattr(ultron_brain, "log_action", lambda *args, **kwargs: None)
+    draft = {
+        "kind": "vidrush",
+        "tool_name": "create_video",
+        "args": {"prompt": "test"},
+        "say": "Confirmar la creación del vídeo",
+    }
+    assert "cancelada" in ultron_brain._approved("test", draft, "cancelar").lower()
+    assert called == []
+    result = ultron_brain._approved("test", draft, "sí")
+    assert called == [("create_video", {"prompt": "test"}, True)]
+    assert '"ok": true' in result.lower()
