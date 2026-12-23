@@ -327,21 +327,17 @@ def _tool_payload(tool: Any) -> dict[str, Any]:
 
 
 def _requires_approval(tool_name: str) -> bool:
-    """Paid generation and destructive operations must be separately approved."""
+    """Treat only clearly read-only MCP tools as safe without confirmation."""
     name = tool_name.lower().replace("-", "_")
-    return any(
-        marker in name
-        for marker in (
-            "start",
-            "generate",
-            "produce",
-            "render",
-            "delete",
-            "create",
-            "make",
-            "upload",
-        )
+    read_only_prefixes = (
+        "get_",
+        "list_",
+        "read_",
+        "check_",
+        "status_",
+        "fetch_",
     )
+    return not name.startswith(read_only_prefixes)
 
 
 def _require_approval(tool_name: str, approved: bool) -> None:
