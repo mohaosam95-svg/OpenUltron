@@ -6,25 +6,22 @@ Tokens are compared in constant time and are never returned by this API.
 """
 from __future__ import annotations
 
-import hashlib
 import hmac
 import json
 import os
 import sqlite3
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/v1/agent-collaboration", tags=["agent-collaboration"])
 _lock = threading.RLock()
-_STATES = {"queued", "claimed", "completed", "failed", "cancelled"}
-
-
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -87,6 +84,16 @@ def _connect() -> sqlite3.Connection:
     return db
 
 
+@contextmanager
+def _database():
+    db = _connect()
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
 def _event(db: sqlite3.Connection, task_id: str, actor: str, event: str, detail: str = "") -> None:
     db.execute("INSERT INTO events(task_id,actor,event,detail,created_at) VALUES(?,?,?,?,?)",
                (task_id, actor, event, detail[:4000], _now()))
@@ -100,10 +107,6 @@ class DelegateRequest(BaseModel):
     assigned_to: str = Field(min_length=1, max_length=64)
     title: str = Field(min_length=1, max_length=160)
     description: str = Field(min_length=1, max_length=12000)
-
-
-class ClaimRequest(BaseModel):
-    pass
 
 
 class CompleteRequest(BaseModel):
@@ -126,7 +129,7 @@ def delegate_task(body: DelegateRequest, authorization: str | None = Header(defa
     if body.assigned_to not in peers or body.assigned_to == actor:
         raise HTTPException(400, "Task must be assigned to another configured agent")
     task_id, now = str(uuid.uuid4()), _now()
-    with _lock, _connect() as db:
+    with _lock, _database() as db:
         db.execute("""INSERT INTO tasks
             (id,created_by,assigned_to,title,description,status,created_at,updated_at)
             VALUES(?,?,?,?,?,'queued',?,?)""",
