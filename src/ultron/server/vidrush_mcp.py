@@ -727,7 +727,7 @@ async def vidrush_oauth_callback(
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     return HTMLResponse(
-        "<!doctype html><title>VidRush</title><p>Autorización recibida. Puedes volver a Ultron Studio.</p>"
+        "<!doctype html><title>VidRush</title><p>Autorización recibida. Puedes volver a Ultron Studio.</p>",
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
