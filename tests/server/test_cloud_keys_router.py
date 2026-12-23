@@ -19,7 +19,10 @@ def test_cloud_key_is_saved_without_returning_secret(monkeypatch, tmp_path):
     )))
 
     assert result == {"ok": True, "configured": True}
-    assert target.read_text(encoding="utf-8").strip() == "OPENAI_API_KEY=sk-test-secret-value"
+    assert (
+        target.read_text(encoding="utf-8").strip()
+        == "OPENAI_API_KEY=sk-test-secret-value"
+    )
     if os.name == "posix":
         assert target.stat().st_mode & 0o777 == 0o600
     status = asyncio.run(cloud_keys.get_cloud_key_status())
