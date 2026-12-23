@@ -235,3 +235,77 @@ def test_timeline_rejects_audio_as_a_video_scene(monkeypatch, tmp_path):
         raise AssertionError(
             "Audio files must be attached as the soundtrack, not as scenes"
         )
+
+
+def test_render_requires_ffmpeg(monkeypatch, tmp_path):
+    import shutil
+
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda _: None)
+
+    try:
+        asyncio.run(studio.render_project("missing-project"))
+    except Exception as exc:
+        assert getattr(exc, "status_code", None) == 503
+        assert "FFmpeg" in str(exc.detail)
+    else:
+        raise AssertionError("Rendering must report a clear error when FFmpeg is missing")
+
+
+def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path):
+    import shutil
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    video_path = media_dir / "clip.mp4"
+    video_path.write_bytes(b"test-video")
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/ffmpeg")
+
+    state = studio._read()
+    state["projects"].append({
+        "id": "render-project",
+        "title": "Render test",
+        "category_id": "islamic",
+        "format": "vertical",
+        "assets": [{
+            "id": "clip-1",
+            "filename": "clip.mp4",
+            "path": str(video_path),
+            "size_bytes": 10,
+        }],
+        "timeline": [{"asset_id": "clip-1", "duration_seconds": 2}],
+    })
+    studio._write(state)
+
+    captured = {}
+
+    class FakeProcess:
+        returncode = 0
+
+        async def communicate(self):
+            return b"", b""
+
+    async def fake_create_subprocess_exec(*command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"rendered-mp4")
+        return FakeProcess()
+
+    monkeypatch.setattr(
+        studio.asyncio if hasattr(studio, "asyncio") else asyncio,
+        "create_subprocess_exec",
+        fake_create_subprocess_exec,
+    )
+    result = asyncio.run(studio.render_project("render-project"))
+
+    saved = studio._read()["projects"][0]
+    assert result["id"] == saved["renders"][0]["id"]
+    assert result["size_bytes"] == len(b"rendered-mp4")
+    assert saved["status"] == "rendered"
+    assert "-filter_complex" in captured["command"]
+    assert "libx264" in captured["command"]
+    assert Path(saved["renders"][0]["path"]).is_file()
