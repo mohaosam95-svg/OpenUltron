@@ -45,12 +45,15 @@ jobs:
 
       - name: Install Android SDK and NDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;27.0.12077973
 
-      - name: Install Android platform and NDK
-        shell: bash
-        run: |
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;27.0.12077973"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+      - name: Configure Android NDK
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
 
       - name: Install Rust and Android target
         uses: dtolnay/rust-toolchain@stable
@@ -82,8 +85,8 @@ jobs:
           APK="$(find android/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' -print -quit)"
           test -n "$APK"
           cp "$APK" OpenUltron-Android-debug.apk
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging OpenUltron-Android-debug.apk | grep -F "package: name='com.ultron.phone'"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose OpenUltron-Android-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging OpenUltron-Android-debug.apk | grep -F "package: name='com.ultron.phone'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose OpenUltron-Android-debug.apk
           sha256sum OpenUltron-Android-debug.apk
 
       - name: Upload APK artifact
