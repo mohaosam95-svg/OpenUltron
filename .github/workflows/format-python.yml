@@ -7,6 +7,7 @@ on:
       - feat/drive-memory-shared-tasks
     paths:
       - src/ultron/server/phone_mcp.py
+      - src/ultron/server/agent_collaboration.py
       - src/ultron/server/drive_memory_mcp.py
       - src/ultron/server/shared_memory.py
       - src/ultron/server/shared_memory_router.py
@@ -46,6 +47,7 @@ jobs:
         run: |
           uvx --from ruff==0.17.5 ruff format \
             src/ultron/server/phone_mcp.py \
+            src/ultron/server/agent_collaboration.py \
             src/ultron/server/drive_memory_mcp.py \
             src/ultron/server/shared_memory.py \
             src/ultron/server/shared_memory_router.py \
@@ -53,7 +55,14 @@ jobs:
             src/ultron/server/ultron_brain.py \
             src/ultron/server/app.py \
             src/ultron/server/auth_middleware.py \
+            src/ultron/server/drive_memory_mcp.py \
+            src/ultron/server/shared_memory.py \
+            src/ultron/server/shared_memory_router.py \
             tests/server/test_phone_mcp.py \
+            tests/server/test_drive_memory_mcp.py \
+            tests/server/test_shared_memory.py \
+            tests/server/test_shared_memory_router.py \
+            tests/server/test_drive_memory_mcp.py \
             tests/server/test_drive_memory_mcp.py \
             tests/server/test_shared_memory.py \
             tests/server/test_shared_memory_router.py \
