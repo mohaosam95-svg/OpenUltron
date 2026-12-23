@@ -166,6 +166,7 @@ export function StudioPage() {
   const selectProject = (projectId: string) => {
     const project = data?.projects.find(item => item.id === projectId);
     setSelectedProject(projectId);
+    setScript(project?.script ?? '');
     setTimelineScenes(project?.timeline ?? []);
     setAudioAssetId(project?.audio_asset_id ?? '');
     setRenderUrl('');
