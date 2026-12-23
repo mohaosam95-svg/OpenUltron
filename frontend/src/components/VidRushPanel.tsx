@@ -171,6 +171,14 @@ export function VidRushPanel() {
             </select>
           </label>
           {selected?.description && <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>{selected.description}</p>}
+          {selected?.inputSchema && (
+            <details className="rounded-xl border p-3" style={{ borderColor: 'var(--color-border)' }}>
+              <summary className="cursor-pointer text-xs" style={{ color: 'var(--color-text-secondary)' }}>Ver estructura de argumentos</summary>
+              <pre className="mt-2 max-h-48 overflow-auto text-[11px] whitespace-pre-wrap break-words" style={{ color: 'var(--color-text-secondary)' }}>
+                {JSON.stringify(selected.inputSchema, null, 2)}
+              </pre>
+            </details>
+          )}
           <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>
             Argumentos JSON
             <textarea className={field + ' min-h-28 font-mono resize-y'} style={fieldStyle} value={argumentsText} onChange={event => setArgumentsText(event.target.value)} spellCheck={false}/>
