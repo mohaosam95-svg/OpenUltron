@@ -504,9 +504,9 @@ export function StudioPage() {
               <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>{scheduledJobs.length} publicación{scheduledJobs.length === 1 ? '' : 'es'} con fecha asignada</p>
             </div>
             <div className="flex items-center gap-1">
-              <button aria-label="Mes anterior" onClick={() => setCalendarMonth(current => new Date(current.getFullYear(), current.getMonth() - 1, 1))} className="rounded-xl border p-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}><ChevronLeft size={16}/></button>
+              <button aria-label="Mes anterior" onClick={() => { const month = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1); setCalendarMonth(month); setCalendarDate(dateKey(month)); }} className="rounded-xl border p-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}><ChevronLeft size={16}/></button>
               <span className="min-w-32 text-center text-xs font-medium capitalize" style={{ color: 'var(--color-text)' }}>{calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>
-              <button aria-label="Mes siguiente" onClick={() => setCalendarMonth(current => new Date(current.getFullYear(), current.getMonth() + 1, 1))} className="rounded-xl border p-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}><ChevronRight size={16}/></button>
+              <button aria-label="Mes siguiente" onClick={() => { const month = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1); setCalendarMonth(month); setCalendarDate(dateKey(month)); }} className="rounded-xl border p-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}><ChevronRight size={16}/></button>
             </div>
           </div>
           <div className="grid grid-cols-7 gap-1 mb-2">
