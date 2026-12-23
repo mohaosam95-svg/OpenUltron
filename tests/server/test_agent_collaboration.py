@@ -90,3 +90,24 @@ def test_peer_authentication_and_self_delegation_are_rejected(monkeypatch, tmp_p
         "assigned_to": "ultron", "title": "Self", "description": "No self-delegation."
     })
     assert response.status_code == 400
+
+
+def test_ultron_native_tools_use_its_own_peer_identity(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    monkeypatch.setenv("ULTRON_AGENT_SELF_ID", "ultron")
+    from ultron.server import agent_collaboration as collaboration
+
+    delegated = collaboration.delegate_for_local_agent(
+        "chatgpt", "Research task", "Research current MCP authentication options."
+    )
+    assert delegated["created_by"] == "ultron"
+    assert delegated["assigned_to"] == "chatgpt"
+    assert collaboration.list_for_local_agent("outbox")[0]["id"] == delegated["id"]
+
+    # A local Ultron identity cannot claim work assigned to the ChatGPT peer.
+    try:
+        collaboration.claim_for_local_agent(delegated["id"])
+    except PermissionError:
+        pass
+    else:
+        raise AssertionError("Ultron claimed a task assigned to ChatGPT")
