@@ -258,6 +258,9 @@ git_describe_command = [
 # Such builds can inject the real version via SETUPTOOLS_SCM_PRETEND_VERSION.
 fallback_version = "0.0.0+unknown"
 
+[tool.uv]
+override-dependencies = ["ujson>=6.0.0"]
+
 [tool.uv.sources]
 openjarvis-rust = { path = "rust/crates/ultron-python" }
 
