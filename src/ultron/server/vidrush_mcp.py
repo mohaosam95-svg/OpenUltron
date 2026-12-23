@@ -201,7 +201,8 @@ class _OAuthCallbackServer:
                 self.wfile.write(
                     b"<!doctype html><title>"
                     + title
-                    + b"</title><p>Autorizacion recibida. Puedes volver a Ultron Studio.</p>"
+                    + b"</title><p>Autorizacion recibida. "
+                    b"Puedes volver a Ultron Studio.</p>"
                 )
 
             def log_message(self, format, *args):
@@ -339,7 +340,10 @@ def _public_base_url() -> str | None:
     ):
         raise HTTPException(
             status_code=500,
-            detail="OPENJARVIS_PUBLIC_URL debe ser una URL HTTPS pública sin credenciales ni query.",
+            detail=(
+                "OPENJARVIS_PUBLIC_URL debe ser una URL HTTPS pública "
+                "sin credenciales ni query."
+            ),
         )
     return raw
 
@@ -718,7 +722,8 @@ async def vidrush_oauth_callback(
     pending = _pending_oauth_by_state.get(state or "")
     if pending is None or pending.id not in _pending_oauth:
         return HTMLResponse(
-            "<!doctype html><title>VidRush</title><p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>",
+            "<!doctype html><title>VidRush</title>"
+            "<p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>",
             status_code=404,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
@@ -730,12 +735,14 @@ async def vidrush_oauth_callback(
         error_description=error_description,
     ):
         return HTMLResponse(
-            "<!doctype html><title>VidRush</title><p>La respuesta OAuth no es válida. Vuelve a Ultron Studio.</p>",
+            "<!doctype html><title>VidRush</title>"
+            "<p>La respuesta OAuth no es válida. Vuelve a Ultron Studio.</p>",
             status_code=400,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     return HTMLResponse(
-        "<!doctype html><title>VidRush</title><p>Autorización recibida. Puedes volver a Ultron Studio.</p>",
+        "<!doctype html><title>VidRush</title>"
+        "<p>Autorización recibida. Puedes volver a Ultron Studio.</p>",
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
