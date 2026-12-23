@@ -287,8 +287,8 @@ def claim_shared_task(task_id: str, agent: str) -> dict[str, Any]:
         if task.get("claimed_by") == agent:
             return {"task": task, "already_claimed": True}
         raise ValueError("Another agent has already claimed this task.")
-    if task.get("status") != "pending":
-        raise ValueError("Only pending tasks can be claimed.")
+    if task.get("status") not in {"pending", "blocked"}:
+        raise ValueError("Only pending or blocked tasks can be claimed.")
     now = datetime.now(timezone.utc).isoformat()
     task.update({"status": "claimed", "claimed_by": agent, "claimed_at": now, "updated_at": now})
     _task_event(document, task_id, agent, "claimed")
@@ -317,12 +317,14 @@ def update_shared_task(
     now = datetime.now(timezone.utc).isoformat()
     task.update({
         "status": status,
-        "claimed_by": None if status == "pending" else agent,
+        "claimed_by": None if status in {"pending", "blocked"} else agent,
         "updated_at": now,
         "result": result or None,
     })
     if status == "completed":
         task["completed_at"] = now
+    elif status == "blocked":
+        task["blocked_at"] = now
     _task_event(document, task_id, agent, status)
     saved = _save_task_queue(document, sha, "update delegated task")
     return {"task": task, "commit_sha": saved["commit_sha"]}
@@ -360,7 +362,7 @@ TOOLS = [
     ),
     _fn(
         "shared_memory_write",
-        "Update curated shared memory only when the user explicitly asks to "
+        "Update curated shared memory only when the repository is private and the user explicitly asks to "
         "remember, save, or update shared project context. " 
         "First read the file and use its current SHA. Never store credentials, "
         "private keys, passwords, or raw private conversation dumps.",
@@ -508,6 +510,12 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
                 "request a memory update."
             )
         try:
+            token, repo, _branch = _config()
+            if not _repository_is_private(token, repo):
+                return (
+                    "Shared memory was not changed: the configured GitHub repository is public. "
+                    "Use a private repository for curated memory; task queue tools are separate."
+                )
             return write_memory(
                 args.get("path", ""),
                 args.get("content", ""),
