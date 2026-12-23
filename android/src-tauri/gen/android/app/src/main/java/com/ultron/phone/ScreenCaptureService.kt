@@ -50,14 +50,17 @@ class ScreenCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopCapture()
+            lastError = null
             stopSelf()
             return START_NOT_STICKY
         }
+        lastError = null
         val resultCode = intent?.getIntExtra(EXTRA_RESULT, 0) ?: 0
         val resultData = if (Build.VERSION.SDK_INT >= 33)
             intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
         else @Suppress("DEPRECATION") (intent?.getParcelableExtra(EXTRA_DATA))
         if (resultCode != android.app.Activity.RESULT_OK || resultData == null) {
+            lastError = "Android no devolvió una autorización válida para compartir pantalla"
             stopSelf()
             return START_NOT_STICKY
         }
@@ -96,12 +99,14 @@ class ScreenCaptureService : Service() {
             display = createdDisplay
             isActive = true
             return START_NOT_STICKY
-        } catch (_: SecurityException) {
+        } catch (error: SecurityException) {
             stopCapture()
+            lastError = error.message ?: "Android ha rechazado el permiso de captura de pantalla"
             stopSelf()
             return START_NOT_STICKY
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             stopCapture()
+            lastError = error.message ?: error.javaClass.simpleName
             stopSelf()
             return START_NOT_STICKY
         }
@@ -219,6 +224,8 @@ class ScreenCaptureService : Service() {
         @Volatile var latestFrame: String? = null
             private set
         @Volatile var isActive: Boolean = false
+            private set
+        @Volatile var lastError: String? = null
             private set
         val listeners = CopyOnWriteArraySet<(String) -> Unit>()
     }
