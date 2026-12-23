@@ -185,6 +185,8 @@ def _load_task_queue() -> tuple[dict[str, Any], str]:
         or not isinstance(document.get("tasks"), list)
     ):
         raise RuntimeError("The shared task queue has an unsupported schema.")
+    if not all(isinstance(task, dict) for task in document["tasks"]):
+        raise RuntimeError("The shared task queue contains an invalid task entry.")
     if not isinstance(document.get("event_log", []), list):
         raise RuntimeError("The shared task event log is invalid.")
     document.setdefault("event_log", [])
