@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cloud, HardDrive, Loader2, LogIn, LogOut, RefreshCw, Upload, Video } from 'lucide-react';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase';
 
@@ -70,6 +70,8 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
   const [accounts, setAccounts] = useState<DriveAccount[]>([]);
   const [files, setFiles] = useState<Array<{ id: string; name: string; size: number; status: string; href: string; detail: string; modified_at?: string }>>([]);
   const [search, setSearch] = useState('');
+  const [hasMore, setHasMore] = useState(false);
+  const pageTokens = useRef<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -95,11 +97,12 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
     return next;
   }, [saveSession]);
 
-  const load = useCallback(async (current: Session) => {
+  const load = useCallback(async (current: Session, append = false) => {
     if (!current || !STUDIO_PUBLIC_KEY) return;
     setLoading(true);
     setError('');
     setNotice('');
+    if (!append) pageTokens.current = {};
     try {
       const fresh = await withFreshSession(current);
       const headers = { apikey: STUDIO_PUBLIC_KEY, Authorization: 'Bearer ' + fresh.access_token };
@@ -113,7 +116,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
         fetch(PROJECT_URL + '/functions/v1/google-drive-pool-sync', {
           method: 'POST',
           headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'list-videos' }),
+          body: JSON.stringify({ action: 'list-videos', page_tokens: append ? pageTokens.current : {} }),
         }),
       ]);
       const [accountBody, mirrorBody, objectBody, driveBody] = await Promise.all([
@@ -127,6 +130,8 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       const objectRows = objectResponse.ok && Array.isArray(objectBody) ? objectBody as StoredObject[] : [];
       const byPath = new Map(mirrorRows.map(row => [row.source_object_name, row]));
       const driveRows = Array.isArray(driveBody.files) ? driveBody.files as DriveVideo[] : [];
+      pageTokens.current = driveBody.next_page_tokens && typeof driveBody.next_page_tokens === 'object' ? driveBody.next_page_tokens : {};
+      setHasMore(Boolean(driveBody.has_more));
       const driveFiles = driveRows.map(video => {
         const mirror = mirrorRows.find(row =>
           [row.google_file_id, row.google_primary_file_id, row.google_secondary_file_id]
@@ -170,7 +175,12 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
         (b.modified_at || '').localeCompare(a.modified_at || '')
       );
       setAccounts(accountRows);
-      setFiles(combinedFiles);
+      setFiles(previous => {
+        const merged = append ? [...previous, ...combinedFiles] : combinedFiles;
+        return [...new Map(merged.map(file => [file.id, file])).values()].sort((a, b) =>
+          (b.modified_at || '').localeCompare(a.modified_at || '')
+        );
+      });
       if (Array.isArray(driveBody.accounts) && driveBody.accounts.some((account: any) => account.error)) {
         setNotice('Una o más cuentas no se pudieron consultar; revisa su estado en las tarjetas de Drive.');
       }
@@ -290,8 +300,9 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
   };
 
   const bytes = (value?: number | null) => value == null ? '—' : (value / (1024 ** 3)).toFixed(2) + ' GB';
-  const connected = accounts.filter(account => account.status === 'connected').length;
-  const totalRemaining = accounts
+  const primaryAccounts = accounts.filter(account => /^google_drive_[1-4]$/.test(account.provider));
+  const connected = primaryAccounts.filter(account => account.status === 'connected').length;
+  const totalRemaining = primaryAccounts
     .filter(account => account.status === 'connected')
     .reduce((sum, account) => sum + Number(account.remaining_bytes || 0), 0);
   const visibleFiles = files.filter(file =>
@@ -346,7 +357,8 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
             <span className="text-[10px] whitespace-nowrap" style={{ color: 'var(--color-text-tertiary)' }}>{visibleFiles.length}/{files.length} vídeos</span>
           </div>
           <div className="space-y-2">
-            {visibleFiles.map(file => <a key={file.id} href={file.href} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border p-3 hover:opacity-80" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}><Video size={17}/></div><span className="flex-1 min-w-0"><span className="block text-xs font-medium truncate" style={{ color: 'var(--color-text)' }}>{file.name}</span><span className="block text-[10px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>{(file.size / 1048576).toFixed(1)} MB · {file.detail}</span></span><span className="text-[10px]" style={{ color: file.status === 'uploaded' ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>{file.status}</span></a>)}
+            {visibleFiles.map(file => <a key={file.id} href={file.href} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border p-3 hover:opacity-80" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}><Video size={17}/></div><span className="flex-1 min-w-0"><span className="block text-xs font-medium truncate" style={{ color: 'var(--color-text)' }}>{file.name}</span><span className="block text-[10px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>{(file.size / 1048576).toFixed(1)} MB · {file.detail}</span></span><span className="text-[10px]" style={{ color: file.status === 'uploaded' || file.status === 'in_drive' ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>{file.status}</span></a>)}
+            {!loading && hasMore && <button onClick={() => session && void load(session, true)} className="w-full rounded-xl border py-2.5 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-accent)' }}>Cargar más vídeos de Drive</button>}
             {!loading && !visibleFiles.length && <div className="text-center py-5"><HardDrive size={22} className="mx-auto mb-2" style={{ color: 'var(--color-text-tertiary)' }}/><p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>{files.length ? 'No hay resultados para esta búsqueda.' : 'Todavía no hay vídeos en las cuatro cuentas.'}</p></div>}
           </div>
         </>
@@ -355,7 +367,7 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
       {!!error && <p role="alert" className="text-xs mt-3" style={{ color: 'var(--color-error)' }}>{error}</p>}
       {!!localAssets.length && <div className="mt-5 pt-4 border-t" style={{ borderColor: 'var(--color-border)' }}><p className="text-xs font-medium mb-2" style={{ color: 'var(--color-text-secondary)' }}>Archivos locales de proyectos</p><div className="grid sm:grid-cols-2 gap-2">{localAssets.map(asset => <a key={asset.id} href={asset.url} target="_blank" rel="noreferrer" className="rounded-xl border p-3 text-xs truncate" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>{asset.filename} · {asset.project_title} / {asset.category_name}</a>)}</div></div>}
       {!STUDIO_PUBLIC_KEY && <p className="text-[10px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>La integración de Drive necesita VITE_STUDIO_PUBLIC_KEY configurada en la compilación de Ultron.</p>}
-      <p className="text-[10px] mt-3 flex items-center gap-1" style={{ color: 'var(--color-text-tertiary)' }}><Cloud size={12}/> El original queda en Supabase; el sistema elige una de las cuatro cuentas de Drive con más espacio libre.</p>
+      <p className="text-[10px] mt-3 flex items-center gap-1" style={{ color: 'var(--color-text-tertiary)' }}><Cloud size={12}/> El original queda en Supabase; el sistema elige automáticamente la cuenta de Drive conectada con más espacio libre.</p>
     </section>
   );
 }
