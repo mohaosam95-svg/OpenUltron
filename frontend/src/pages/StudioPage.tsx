@@ -153,6 +153,30 @@ export function StudioPage() {
     finally { setUploading(false); }
   };
 
+  const saveProject = async () => {
+    if (!selectedProject || !title.trim()) return;
+    setBusy(true); setError('');
+    try {
+      await request('/projects/' + encodeURIComponent(selectedProject), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim(),
+          prompt,
+          script,
+          category_id: categoryId,
+          format,
+          duration_minutes: duration,
+        }),
+      });
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const publish = async () => {
     if (!selectedProject || !platforms.length) return;
     setBusy(true); setError('');
@@ -258,6 +282,7 @@ export function StudioPage() {
               </div>
               <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Duración objetivo · {duration} min<input type="range" min="1" max="90" value={duration} onChange={e => setDuration(Number(e.target.value))} className="w-full accent-current"/></label>
               <button disabled={busy || !title.trim() || loading} onClick={() => void createProject()} className="w-full rounded-2xl px-4 py-3.5 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Plus size={17}/> Crear proyecto</button>
+              {selectedProject && <button disabled={busy || !title.trim()} onClick={() => void saveProject()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Guardar cambios del proyecto</button>}
               <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion se genera con el motor y modelo activos de Ultron. Revísalo antes de guardar; voz, montaje y render siguen en desarrollo.</p>
             </div>
           </div>
