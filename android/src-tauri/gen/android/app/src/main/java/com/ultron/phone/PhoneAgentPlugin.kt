@@ -88,13 +88,19 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun screenStart(invoke: Invoke) {
-        // Android's native MediaProjection consent is mandatory for each capture
-        // session. Ultron also requires Accessibility so password fields can be
-        // detected and masked before any captured pixels leave the device.
-        if (ScreenCaptureService.isActive) return invoke.reject("Screen sharing is already active")
+        // Android's native MediaProjection consent is mandatory for each new
+        // capture session. Accessibility masks password fields before pixels
+        // leave the device. Reuse an already-consented active session when the
+        // WebView reconnects, without displaying a second consent dialog.
         val args = invoke.parseArgs(ScreenShareArgs::class.java)
         frameChannel = args.onFrame
         framePending = false
+        if (ScreenCaptureService.isActive) {
+            ScreenCaptureService.listeners.add(frameListener)
+            ScreenCaptureService.latestFrame?.let { frameListener(it) }
+            invoke.resolve()
+            return
+        }
         val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(invoke, manager.createScreenCaptureIntent(), "screenPermissionResult")
     }
