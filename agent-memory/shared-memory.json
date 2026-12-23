@@ -2,7 +2,7 @@
   "schema_version": 1,
   "updated_at": "2026-12-23",
   "updated_by": "chatgpt",
-  "revision": 2,
+  "revision": 3,
   "preferences": {
     "response_language": "es",
     "software_workflow": [
@@ -57,7 +57,7 @@
       "id": "shared-memory-002",
       "title": "Connect shared memory archive to the existing Google Drive pool",
       "owner": "ultron",
-      "status": "pending_dedicated_drive_adapter",
+      "status": "mcp_deployed_oauth_and_drive_roundtrip_pending",
       "acceptance": [
         "Use the existing four connected Drive accounts only.",
         "Use a dedicated private memory folder or bucket, isolated from mosque media.",
@@ -69,12 +69,24 @@
       "id": "shared-memory-003",
       "title": "Expose safe collaboration tools to ChatGPT through a supported remote MCP connection",
       "owner": "chatgpt",
-      "status": "pending_remote_mcp_and_chatgpt_authorization",
+      "status": "mcp_deployed_oauth_and_chatgpt_connection_pending",
       "acceptance": [
         "ChatGPT can authenticate to the remote MCP endpoint.",
         "ChatGPT can read and write a test task.",
         "OpenUltron receives and completes the task.",
         "ChatGPT reads the verified result."
+      ]
+    },
+    {
+      "id": "shared-memory-004",
+      "title": "Add OpenUltron OAuth client for the shared Drive MCP server",
+      "owner": "ultron",
+      "status": "planned",
+      "acceptance": [
+        "OpenUltron can complete a Supabase OAuth 2.1 authorization-code + PKCE flow.",
+        "Ultron obtains and refreshes its own user-scoped access token.",
+        "Ultron can list and archive a test memory file in the existing Drive pool.",
+        "Ultron's access can be revoked independently of ChatGPT."
       ]
     }
   ],
@@ -105,12 +117,23 @@
     "google_drive_pool": {
       "status": "four_connected_slots_verified",
       "supabase_project_ref": "faqfipofrexhbyhycjfq",
-      "integration_status": "dedicated_agent_memory_adapter_not_yet_implemented",
-      "chatgpt_native_connector": "disabled_by_workspace_administrator"
+      "memory_mcp_function": {
+        "name": "ultron-memory-mcp",
+        "status": "ACTIVE",
+        "version": 1,
+        "endpoint": "https://faqfipofrexhbyhycjfq.supabase.co/functions/v1/ultron-memory-mcp"
+      },
+      "control_oauth_consent_pr": 1,
+      "supabase_function_pr": 22,
+      "integration_status": "deployed_but_oauth_and_round_trip_pending",
+      "chatgpt_native_connector": "disabled_by_workspace_administrator",
+      "excluded_account_rule": "The previously excluded personal Google account remains blocked."
     },
     "remote_mcp": {
-      "status": "not_connected",
-      "note": "A supported remote MCP endpoint and ChatGPT authorization/round-trip are still required."
+      "status": "endpoint_deployed_oauth_not_enabled_or_verified",
+      "endpoint": "https://faqfipofrexhbyhycjfq.supabase.co/functions/v1/ultron-memory-mcp",
+      "auth": "Supabase OAuth 2.1 using existing superadmin account",
+      "next": "Enable OAuth Server and dynamic client registration, confirm asymmetric JWT signing, deploy consent page, connect ChatGPT, then test real tool calls."
     }
   }
 }
