@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, feat/vidrush-remote-oauth]
+    branches: [main, feat/vidrush-remote-oauth, feat/phone-mcp-remote-connector]
   pull_request:
-    branches: [main, feat/audiovisual-studio-release-ci]
+    branches: [main, feat/audiovisual-studio-release-ci, feat/vidrush-remote-oauth]
 
 concurrency:
   group: ci-${{ github.ref }}
