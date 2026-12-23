@@ -93,7 +93,7 @@ def test_peer_authentication_and_self_delegation_are_rejected(monkeypatch, tmp_p
 
 
 def test_ultron_native_tools_use_its_own_peer_identity(monkeypatch, tmp_path):
-    client = _client(monkeypatch, tmp_path)
+    _client(monkeypatch, tmp_path)
     monkeypatch.setenv("ULTRON_AGENT_SELF_ID", "ultron")
     from ultron.server import agent_collaboration as collaboration
 
