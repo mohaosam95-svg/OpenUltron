@@ -38,3 +38,21 @@ This branch is the staging line for consolidating the existing OpenUltron work b
 ## Current status
 
 Staging branch created from the current `main`. Source PRs have been inventoried and their head commits compared with `main`. No source PR has been merged yet: the branches diverge from `main`, several files overlap, and the latest heads have no CI checks. The next step is a conflict-aware integration with executable test feedback, not a blind merge.
+
+## OpenSky Android compatibility work carried into this integration
+
+The earlier OpenSky Android work is part of the requirements for this unified effort; it must not be treated as a new project or restarted from zero.
+
+- Original base: independent fork/copy of the official `saadkamal/opensky` repository (MIT), with attribution and license preserved.
+- Target device: Samsung Galaxy Tab T505, Android 12. Deliver a working Android APK first; USB-portable operation is a later milestone.
+- Existing OpenSky baseline recorded in the earlier work: AI chat, voice input/output, encrypted provider key handling, project file tools, Phone-MCP controls, and four ECC skills.
+- Planned Android live-screen path: native frame subscription/capture, transport frames to the agent, screen understanding, lifecycle-safe stop/release, and latency/reconnect tests. The app should provide one coherent OpenSky experience with Phone-MCP controls and live screen, not duplicate disconnected activities.
+- Android permissions remain explicit: MediaProjection consent, Accessibility/Shizuku where required, clear session stop controls, and no permission bypass.
+- Earlier documentation references: `docs/OPENSKY_LIVE_STREAM.md` and `docs/ANDROID_LIVE_STREAM.md` in the OpenSky work.
+- Preserve the maintainer's stated priority through 2026-12-31: focus on bugs, stability and tests; avoid large new features unless needed for compatibility.
+
+### How this relates to OpenUltron
+
+OpenSky and OpenUltron are distinct codebases and must not be represented as already merged at repository level. For this integration, carry forward and reconcile the OpenSky Android compatibility requirements with OpenUltron's native Android Phone Agent work in PR #10. Reuse compatible implementations only after inspecting their source, licenses, package/application IDs, manifests, permissions, build systems and tests. Avoid duplicating Android capture/accessibility services. The target outcome is a single coherent Android agent experience and a verified APK, while preserving the independent OpenSky fork's provenance and license.
+
+No OpenSky source code has been imported or merged into this staging branch by this documentation update; this section records the recovered scope and integration requirement only.
