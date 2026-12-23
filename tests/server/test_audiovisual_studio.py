@@ -534,3 +534,36 @@ def test_project_update_rejects_unknown_category(monkeypatch, tmp_path):
         assert getattr(exc, "status_code", None) == 404
     else:
         raise AssertionError("Project update must reject unknown categories")
+
+
+def test_delete_project_removes_only_its_managed_media(monkeypatch, tmp_path):
+    media_dir = tmp_path / "media"
+    render_dir = tmp_path / "renders"
+    media_dir.mkdir()
+    render_dir.mkdir()
+    source = media_dir / "source.mp4"
+    rendered = render_dir / "render.mp4"
+    outside = tmp_path / "keep.txt"
+    source.write_bytes(b"source")
+    rendered.write_bytes(b"render")
+    outside.write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "delete-project",
+        "title": "Delete me",
+        "category_id": "islamic",
+        "assets": [{"id": "asset", "path": str(source)}],
+        "renders": [{"id": "render", "path": str(rendered)}],
+    })
+    studio._write(state)
+
+    result = asyncio.run(studio.delete_project("delete-project"))
+
+    assert result["files_removed"] == 2
+    assert result["cleanup_failures"] == 0
+    assert not source.exists()
+    assert not rendered.exists()
+    assert outside.read_text(encoding="utf-8") == "keep"
+    assert not studio._read()["projects"]
