@@ -3,7 +3,7 @@ import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
-import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hydratePhoneSecrets, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, phoneScreenShareActive, phoneScreenShareStatus, phoneWorkspaceStatus, pickPhoneWorkspace, setPhoneWorkspaceWriteEnabled, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
+import { cameraCommand, checkLink, fetchHistory, getLatestPhoneScreenFrame, hydratePhoneSecrets, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, openPhoneAccessibilitySettings, phoneAccessibilityEnabled, phoneScreenShareStatus, phoneWorkspaceStatus, pickPhoneWorkspace, setPhoneWorkspaceWriteEnabled, saveLink, speakNative, startPhoneScreenShare, stopPhoneScreenShare, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { formatEccReferences, loadRelevantEcc } from '../lib/ecc';
 import { isBargeIn, isPastEcho } from '../lib/echo';
