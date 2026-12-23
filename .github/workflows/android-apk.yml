@@ -1,0 +1,120 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'frontend/**'
+      - '.github/workflows/android-apk.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'frontend/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and NDK
+        shell: bash
+        run: |
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;27.0.12077973"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Install Rust and Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Install reviewed npm version
+        run: npm install --global npm@11.19.0
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend assets
+        working-directory: frontend
+        run: npm run build:tauri
+
+      - name: Build Android APK (ARM64, debug-signed)
+        working-directory: android
+        run: ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
+
+      - name: Locate and verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find android/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          cp "$APK" OpenUltron-Android-debug.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging OpenUltron-Android-debug.apk | grep -F "package: name='com.ultron.phone'"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose OpenUltron-Android-debug.apk
+          sha256sum OpenUltron-Android-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenUltron-Android-ARM64-debug
+          path: OpenUltron-Android-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: [build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built APK
+        uses: actions/download-artifact@v4
+        with:
+          name: OpenUltron-Android-ARM64-debug
+
+      - name: Publish latest Android test APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: OpenUltron Android (latest test build)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body: |
+            Automatically built ARM64 debug APK from commit ${{ github.sha }}.
+            This is a test build, not a Play Store production-signed release.
+          files: OpenUltron-Android-debug.apk
