@@ -1,4 +1,5 @@
 name: Android APK
+# ARM64 build pipeline for the Tauri Android app.
 
 on:
   push:
