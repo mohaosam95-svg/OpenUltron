@@ -116,3 +116,95 @@ def test_project_persists_generated_script(monkeypatch, tmp_path):
     )))
     assert result["script"].startswith("Escena 1")
     assert studio._read()["projects"][0]["script"] == result["script"]
+
+
+
+def test_timeline_persists_only_project_video_and_image_assets(monkeypatch, tmp_path):
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    video_path = media_dir / "clip.mp4"
+    video_path.write_bytes(b"test-video")
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "timeline-project",
+        "title": "Timeline",
+        "category_id": "islamic",
+        "assets": [{
+            "id": "clip-1",
+            "filename": "clip.mp4",
+            "path": str(video_path),
+            "size_bytes": 10,
+        }],
+    })
+    studio._write(state)
+
+    result = asyncio.run(studio.update_project_timeline(
+        "timeline-project",
+        studio.TimelineUpdate(scenes=[
+            studio.TimelineScene(asset_id="clip-1", duration_seconds=12)
+        ]),
+    ))
+
+    assert result["duration_seconds"] == 12
+    assert studio._read()["projects"][0]["timeline"][0]["asset_id"] == "clip-1"
+
+
+def test_timeline_rejects_assets_from_another_project(monkeypatch, tmp_path):
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "timeline-project",
+        "title": "Timeline",
+        "category_id": "islamic",
+        "assets": [],
+    })
+    studio._write(state)
+
+    try:
+        asyncio.run(studio.update_project_timeline(
+            "timeline-project",
+            studio.TimelineUpdate(scenes=[
+                studio.TimelineScene(asset_id="foreign-asset", duration_seconds=5)
+            ]),
+        ))
+    except Exception as exc:
+        assert getattr(exc, "status_code", None) == 400
+    else:
+        raise AssertionError("Timeline must not reference another project's assets")
+
+
+def test_timeline_rejects_audio_as_a_video_scene(monkeypatch, tmp_path):
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    audio_path = media_dir / "voice.mp3"
+    audio_path.write_bytes(b"test-audio")
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "timeline-project",
+        "title": "Timeline",
+        "category_id": "islamic",
+        "assets": [{
+            "id": "voice-1",
+            "filename": "voice.mp3",
+            "path": str(audio_path),
+            "size_bytes": 10,
+        }],
+    })
+    studio._write(state)
+
+    try:
+        asyncio.run(studio.update_project_timeline(
+            "timeline-project",
+            studio.TimelineUpdate(scenes=[
+                studio.TimelineScene(asset_id="voice-1", duration_seconds=5)
+            ]),
+        ))
+    except Exception as exc:
+        assert getattr(exc, "status_code", None) == 400
+    else:
+        raise AssertionError("Audio files must be attached as the soundtrack, not as scenes")
