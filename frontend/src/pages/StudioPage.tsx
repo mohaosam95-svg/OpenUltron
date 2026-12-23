@@ -517,7 +517,7 @@ export function StudioPage() {
               const key = dateKey(day);
               const count = scheduledJobs.filter(job => job.scheduled_at && dateKey(new Date(job.scheduled_at)) === key).length;
               const inMonth = day.getMonth() === calendarMonth.getMonth();
-              return <button key={key} onClick={() => setCalendarDate(key)} className="min-h-12 sm:min-h-16 rounded-xl flex flex-col items-center justify-center gap-1 border" style={{ borderColor: calendarDate === key ? 'var(--color-accent)' : 'transparent', background: calendarDate === key ? 'var(--color-accent-subtle)' : inMonth ? 'var(--color-bg-secondary)' : 'transparent', color: inMonth ? 'var(--color-text)' : 'var(--color-text-tertiary)', opacity: inMonth ? 1 : 0.45 }}>
+              return <button key={key} onClick={() => { setCalendarDate(key); if (!inMonth) setCalendarMonth(new Date(day.getFullYear(), day.getMonth(), 1)); }} className="min-h-12 sm:min-h-16 rounded-xl flex flex-col items-center justify-center gap-1 border" style={{ borderColor: calendarDate === key ? 'var(--color-accent)' : 'transparent', background: calendarDate === key ? 'var(--color-accent-subtle)' : inMonth ? 'var(--color-bg-secondary)' : 'transparent', color: inMonth ? 'var(--color-text)' : 'var(--color-text-tertiary)', opacity: inMonth ? 1 : 0.45 }}>
                 <span className="text-xs">{day.getDate()}</span>
                 {count > 0 && <span className="rounded-full px-1.5 py-0.5 text-[9px]" style={{ background: 'var(--color-accent)', color: '#fff' }}>{count}</span>}
               </button>;
@@ -526,7 +526,7 @@ export function StudioPage() {
           <div className="mt-5 border-t pt-4" style={{ borderColor: 'var(--color-border)' }}>
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>{new Date(calendarDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h3>
-              <button onClick={() => setCalendarDate(dateKey(new Date()))} className="text-[11px] underline" style={{ color: 'var(--color-accent)' }}>Hoy</button>
+              <button onClick={() => { const today = new Date(); setCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setCalendarDate(dateKey(today)); }} className="text-[11px] underline" style={{ color: 'var(--color-accent)' }}>Hoy</button>
             </div>
             {!jobsForSelectedDate.length ? <p className="text-xs py-3" style={{ color: 'var(--color-text-tertiary)' }}>No hay vídeos programados para este día.</p> : <div className="space-y-2">
               {jobsForSelectedDate.map(job => {
