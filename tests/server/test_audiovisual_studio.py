@@ -104,6 +104,7 @@ def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tm
     assert len(result["library"]) == 1
     assert result["library"][0]["filename"] == "nasheed.mp4"
     assert "path" not in result["library"][0]
+    assert "path" not in result["projects"][0]["assets"][0]
 
 
 def test_project_persists_generated_script(monkeypatch, tmp_path):
