@@ -48,7 +48,7 @@ export function StudioPage() {
   const [caption, setCaption] = useState('');
   const [platforms, setPlatforms] = useState<string[]>(['youtube']);
   const [accountsPerPlatform, setAccountsPerPlatform] = useState<Record<string, number>>({ youtube: 1, instagram: 1, tiktok: 1, facebook: 1 });
-  const [timelineScenes, setTimelineScenes] = useState<{ asset_id: string; duration_seconds: number }[]>([]);
+  const [timelineScenes, setTimelineScenes] = useState<{ asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]>([]);
   const [audioAssetId, setAudioAssetId] = useState('');
   const [rendering, setRendering] = useState(false);
   const [renderUrl, setRenderUrl] = useState('');
@@ -175,7 +175,7 @@ export function StudioPage() {
   const videoImageAssets = selectedAssets.filter(asset => !/\.(mp3|wav)$/i.test(asset.filename));
   const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav)$/i.test(asset.filename));
 
-  const addTimelineScene = (assetId: string) => setTimelineScenes(current => current.some(scene => scene.asset_id === assetId) ? current : [...current, { asset_id: assetId, duration_seconds: 5 }]);
+  const addTimelineScene = (assetId: string) => setTimelineScenes(current => current.some(scene => scene.asset_id === assetId) ? current : [...current, { asset_id: assetId, duration_seconds: 5, trim_start_seconds: 0 }]);
   const moveTimelineScene = (index: number, offset: number) => setTimelineScenes(current => {
     const nextIndex = index + offset;
     if (nextIndex < 0 || nextIndex >= current.length) return current;
@@ -291,7 +291,8 @@ export function StudioPage() {
                 return <div key={scene.asset_id} className="flex items-center gap-2 rounded-xl p-2" style={{ background: 'var(--color-bg-secondary)' }}>
                   <span className="text-xs w-5" style={{ color: 'var(--color-text-tertiary)' }}>{index + 1}.</span>
                   <span className="flex-1 min-w-0 text-xs truncate" style={{ color: 'var(--color-text)' }}>{asset?.filename ?? 'Archivo'}</span>
-                  <input aria-label="Duración de escena en segundos" type="number" min="1" max="600" className="w-16 rounded-lg border px-2 py-1 text-xs" style={fieldStyle} value={scene.duration_seconds} onChange={e => setTimelineScenes(current => current.map((item, i) => i === index ? { ...item, duration_seconds: Math.max(1, Math.min(600, Number(e.target.value) || 1)) } : item))}/>
+                  <label className="text-[10px] flex flex-col gap-1" style={{ color: 'var(--color-text-tertiary)' }}>Inicio (s)<input aria-label="Inicio del recorte en segundos" type="number" min="0" max="86400" className="w-16 rounded-lg border px-2 py-1 text-xs" style={fieldStyle} value={scene.trim_start_seconds ?? 0} onChange={e => setTimelineScenes(current => current.map((item, i) => i === index ? { ...item, trim_start_seconds: Math.max(0, Math.min(86400, Number(e.target.value) || 0)) } : item))}/></label>
+                  <label className="text-[10px] flex flex-col gap-1" style={{ color: 'var(--color-text-tertiary)' }}>Duración (s)<input aria-label="Duración de escena en segundos" type="number" min="1" max="600" className="w-16 rounded-lg border px-2 py-1 text-xs" style={fieldStyle} value={scene.duration_seconds} onChange={e => setTimelineScenes(current => current.map((item, i) => i === index ? { ...item, duration_seconds: Math.max(1, Math.min(600, Number(e.target.value) || 1)) } : item))}/></label>
                   <button aria-label="Mover escena arriba" disabled={index === 0} onClick={() => moveTimelineScene(index, -1)} className="text-xs px-1 disabled:opacity-30" style={{ color: 'var(--color-text-secondary)' }}>↑</button>
                   <button aria-label="Mover escena abajo" disabled={index === timelineScenes.length - 1} onClick={() => moveTimelineScene(index, 1)} className="text-xs px-1 disabled:opacity-30" style={{ color: 'var(--color-text-secondary)' }}>↓</button>
                   <button aria-label="Quitar escena" onClick={() => setTimelineScenes(current => current.filter((_, i) => i !== index))} className="text-xs px-2" style={{ color: 'var(--color-text-secondary)' }}>×</button>
