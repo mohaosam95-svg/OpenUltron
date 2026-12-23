@@ -63,7 +63,11 @@ def _state_path() -> Path:
 def _read() -> dict[str, Any]:
     path = _state_path()
     if not path.exists():
-        return {"categories": _DEFAULT_CATEGORIES, "projects": [], "publishing": []}
+        return {
+            "categories": [dict(item) for item in _DEFAULT_CATEGORIES],
+            "projects": [],
+            "publishing": [],
+        }
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
@@ -224,7 +228,7 @@ async def create_category(body: CategoryCreate):
 
 @router.delete("/categories/{category_id}")
 async def delete_category(category_id: str):
-    if category_id in {"islamic", "interesting"}:
+    if category_id in {item["id"] for item in _DEFAULT_CATEGORIES}:
         raise HTTPException(
             status_code=400,
             detail="Las categorías iniciales no se pueden eliminar",
