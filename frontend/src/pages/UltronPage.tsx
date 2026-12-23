@@ -663,9 +663,9 @@ export function UltronPage() {
         screenSharingRef.current = false;
         screenStartAtRef.current = 0;
         setScreenSharing(false);
-        say({ role: 'system', text: 'Live screen sharing stopped.' });
+        say({ role: 'system', text: 'La pantalla compartida se ha detenido.' });
       } catch (e) {
-        say({ role: 'system', text: 'Could not stop screen sharing: ' + (e as Error).message });
+        say({ role: 'system', text: 'No se pudo detener la pantalla compartida: ' + (e as Error).message });
       }
       return;
     }
