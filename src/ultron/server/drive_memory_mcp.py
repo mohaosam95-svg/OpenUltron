@@ -51,7 +51,7 @@ def _root() -> Path:
     path = Path.home() / ".openjarvis" / "drive-memory"
     path.mkdir(parents=True, exist_ok=True)
     try:
-        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- 0700 is owner-only.
+        # 0700 is owner-only and protects OAuth secrets.
         os.chmod(path, 0o700)
     except OSError:
         pass
@@ -107,7 +107,7 @@ class _DriveMemoryTokenStore:
         self.directory = _root() / "oauth"
         self.directory.mkdir(parents=True, exist_ok=True)
         try:
-            # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- 0700 is owner-only and protects OAuth secrets.
+            # 0700 is owner-only and protects OAuth secrets.
             os.chmod(self.directory, 0o700)
         except OSError:
             pass
@@ -409,7 +409,8 @@ async def drive_memory_oauth_callback(
     if pending is None or pending.id not in _pending_drive_oauth:
         return HTMLResponse(
             "<!doctype html><title>Drive Memory</title>"
-            "<p>This authorization is no longer active. Return to OpenUltron Studio.</p>",
+            "<p>This authorization is no longer active. "
+            "Return to OpenUltron Studio.</p>",
             status_code=404,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
