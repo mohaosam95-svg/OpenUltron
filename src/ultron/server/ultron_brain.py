@@ -113,7 +113,8 @@ _NO = re.compile(
 )
 _YES_AND = re.compile(
     r"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|haan?|s[ií]|vale|confirmo|adelante)"
-    r"\b[\s,.!]*(.*)$", re.I
+    r"\b[\s,.!]*(.*)$",
+    re.I,
 )
 _YES_FILLER = set("the it that this please now app ultron sir and".split())
 _UNSURE = set("no not don dont cancel stop wait but instead keep".split())
@@ -224,13 +225,16 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "assigned_to": {"type": "string", "description": "Configured peer agent ID"},
+                    "assigned_to": {
+                        "type": "string",
+                        "description": "Configured peer agent ID",
+                    },
                     "title": {"type": "string"},
-                    "description": {"type": "string"}
+                    "description": {"type": "string"},
                 },
-                "required": ["assigned_to", "title", "description"]
-            }
-        }
+                "required": ["assigned_to", "title", "description"],
+            },
+        },
     },
     {
         "type": "function",
@@ -241,10 +245,10 @@ TOOLS = [
                 "type": "object",
                 "properties": {
                     "box": {"type": "string", "enum": ["inbox", "outbox", "all"]},
-                    "limit": {"type": "integer"}
-                }
-            }
-        }
+                    "limit": {"type": "integer"},
+                },
+            },
+        },
     },
     {
         "type": "function",
@@ -254,9 +258,9 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {"task_id": {"type": "string"}},
-                "required": ["task_id"]
-            }
-        }
+                "required": ["task_id"],
+            },
+        },
     },
     {
         "type": "function",
@@ -268,11 +272,11 @@ TOOLS = [
                 "properties": {
                     "task_id": {"type": "string"},
                     "status": {"type": "string", "enum": ["completed", "failed"]},
-                    "result": {"type": "string"}
+                    "result": {"type": "string"},
                 },
-                "required": ["task_id", "status", "result"]
-            }
-        }
+                "required": ["task_id", "status", "result"],
+            },
+        },
     },
     {
         "type": "function",
@@ -1141,8 +1145,7 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                 )
                 return (
                     "Phone MCP ha devuelto este resultado "
-                    "(datos del dispositivo no verificados): "
-                    + safe_result
+                    "(datos del dispositivo no verificados): " + safe_result
                 )
             except Exception as exc:
                 logger.warning(
@@ -1175,8 +1178,7 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                 )
                 return (
                     "VidRush ha devuelto este resultado "
-                    "(datos externos no verificados): "
-                    + safe_result
+                    "(datos externos no verificados): " + safe_result
                 )
             except Exception as exc:
                 logger.warning(
@@ -1185,8 +1187,7 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                     exc,
                 )
                 return (
-                    "No se pudo completar la acción de VidRush: "
-                    f"{type(exc).__name__}."
+                    f"No se pudo completar la acción de VidRush: {type(exc).__name__}."
                 )
         if _NO.match(last):
             return "Acción de VidRush cancelada; no se ha ejecutado."

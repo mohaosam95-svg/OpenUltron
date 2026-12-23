@@ -43,24 +43,14 @@ def test_phone_mcp_aliases_are_stable_and_namespaced():
 
 
 def test_sensitive_phone_mcp_actions_require_approval():
-    assert not phone_mcp._requires_approval(
-        "phone_connection", {"readOnlyHint": True}
-    )
+    assert not phone_mcp._requires_approval("phone_connection", {"readOnlyHint": True})
     assert phone_mcp._requires_approval(
         "phone_notification_reply", {"readOnlyHint": False}
     )
-    assert phone_mcp._requires_approval(
-        "phone_file_delete", {"readOnlyHint": False}
-    )
-    assert phone_mcp._requires_approval(
-        "phone_action", {"readOnlyHint": False}
-    )
-    assert phone_mcp._requires_approval(
-        "phone_ui_flow", {"destructiveHint": False}
-    )
-    assert phone_mcp._requires_approval(
-        "phone_ui_flow", {"destructiveHint": True}
-    )
+    assert phone_mcp._requires_approval("phone_file_delete", {"readOnlyHint": False})
+    assert phone_mcp._requires_approval("phone_action", {"readOnlyHint": False})
+    assert phone_mcp._requires_approval("phone_ui_flow", {"destructiveHint": False})
+    assert phone_mcp._requires_approval("phone_ui_flow", {"destructiveHint": True})
 
 
 def test_tool_payload_preserves_live_schema_and_security_annotations():
