@@ -121,6 +121,20 @@ class ProjectCreate(BaseModel):
     language: str = Field(default="es", min_length=2, max_length=12)
 
 
+class SceneGenerationRequest(BaseModel):
+    scene_count: int = Field(default=8, ge=2, le=60)
+    include_narration: bool = True
+
+
+class GeneratedScene(BaseModel):
+    index: int = Field(ge=1)
+    duration_seconds: float = Field(ge=1, le=600, allow_inf_nan=False)
+    visual_prompt: str = Field(min_length=1, max_length=1200)
+    narration: str = Field(default="", max_length=1600)
+    on_screen_text: str = Field(default="", max_length=240)
+    transition: str = Field(default="cut", pattern=r"^(cut|fade|dissolve|wipe)$")
+
+
 class PublishRequest(BaseModel):
     project_id: str
     platforms: list[str] = Field(min_length=1, max_length=5)
@@ -282,6 +296,106 @@ async def create_project(body: ProjectCreate):
         data["projects"].insert(0, project)
         _write(data)
     return project
+
+
+@router.post("/projects/{project_id}/generate-scenes")
+async def generate_project_scenes(
+    project_id: str,
+    body: SceneGenerationRequest,
+    request: Request,
+):
+    """Generate an editable scene plan with the configured Ultron inference engine."""
+    engine = getattr(request.app.state, "engine", None)
+    if engine is None or not callable(getattr(engine, "generate", None)):
+        raise HTTPException(
+            status_code=503,
+            detail="No hay un motor de IA configurado para generar escenas",
+        )
+    with _lock:
+        data = _read()
+        project = next(
+            (item for item in data["projects"] if item["id"] == project_id),
+            None,
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+        snapshot = dict(project)
+        category = next(
+            (item for item in data["categories"]
+             if item["id"] == project.get("category_id")),
+            {"name": "General"},
+        )
+    scene_count = min(body.scene_count, max(2, snapshot["duration_minutes"] * 4))
+    prompt = (
+        "Eres un director audiovisual y guionista. Crea un plan de escenas "
+        "original, coherente y producible a partir de este proyecto. "
+        "Devuelve SOLO un objeto JSON válido con la clave \"scenes\" y un "
+        "array de exactamente el número solicitado. Cada escena debe tener "
+        "index (entero empezando en 1), duration_seconds (número), "
+        "visual_prompt (descripción visual concreta, sin texto incrustado), "
+        "narration (texto hablado en el idioma indicado), on_screen_text "
+        "(máximo 8 palabras) y transition (cut, fade, dissolve o wipe). "
+        "La suma de duraciones debe aproximarse a la duración total. "
+        "No inventes citas, datos ni fuentes. Para contenido religioso, "
+        "evita atribuciones no verificadas y señala en narration cualquier "
+        "dato que requiera revisión. "
+        f"Proyecto: {snapshot['title']}\\nCategoría: {category['name']}\\n"
+        f"Brief: {snapshot.get('prompt', '')}\\nGuion base: "
+        f"{snapshot.get('script', '')}\\nIdioma: {snapshot.get('language', 'es')}\\n"
+        f"Duración total: {snapshot['duration_minutes'] * 60} segundos\\n"
+        f"Número de escenas: {scene_count}\\n"
+        f"Incluir narración: {body.include_narration}"
+    )
+    import asyncio
+    import inspect
+
+    model = getattr(request.app.state, "model", "") or None
+    try:
+        result = await asyncio.to_thread(
+            engine.generate,
+            [{"role": "user", "content": prompt}],
+            **({"model": model} if model else {}),
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"El motor de IA no pudo generar las escenas: {exc}",
+        ) from exc
+    content = result.get("content", "") if isinstance(result, dict) else str(result)
+    try:
+        match = re.search(r"\\{[\\s\\S]*\\}", content)
+        if not match:
+            raise ValueError("No se encontró un objeto JSON")
+        payload = json.loads(match.group(0))
+        raw_scenes = payload.get("scenes")
+        if not isinstance(raw_scenes, list) or len(raw_scenes) != scene_count:
+            raise ValueError("El número de escenas devuelto no coincide")
+        scenes = [GeneratedScene.model_validate(item) for item in raw_scenes]
+        total = sum(scene.duration_seconds for scene in scenes)
+        target = snapshot["duration_minutes"] * 60
+        if abs(total - target) > max(15, target * 0.15):
+            raise ValueError("La duración total de las escenas se aleja demasiado del objetivo")
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"La IA devolvió un plan de escenas no válido: {exc}",
+        ) from exc
+    with _lock:
+        latest = _read()
+        target_project = next(
+            (item for item in latest["projects"] if item["id"] == project_id),
+            None,
+        )
+        if target_project is None:
+            raise HTTPException(status_code=404, detail="El proyecto se eliminó")
+        target_project["scene_plan"] = [scene.model_dump() for scene in scenes]
+        target_project["updated_at"] = _now()
+        _write(latest)
+    return {
+        "project_id": project_id,
+        "scenes": [scene.model_dump() for scene in scenes],
+        "duration_seconds": total,
+    }
 
 
 @router.post("/projects/{project_id}/assets")
