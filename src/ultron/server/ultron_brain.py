@@ -219,6 +219,64 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "delegate_agent_task",
+            "description": "Delegate a concrete task to another configured independent agent (for example chatgpt). The other agent works independently and returns a result. Never claim the task is done until its result is received.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "assigned_to": {"type": "string", "description": "Configured peer agent ID"},
+                    "title": {"type": "string"},
+                    "description": {"type": "string"}
+                },
+                "required": ["assigned_to", "title", "description"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_agent_tasks",
+            "description": "List tasks in Ultron's collaboration inbox, outbox, or all visible tasks.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "box": {"type": "string", "enum": ["inbox", "outbox", "all"]},
+                    "limit": {"type": "integer"}
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "claim_agent_task",
+            "description": "Claim one queued task assigned to Ultron before beginning work on it.",
+            "parameters": {
+                "type": "object",
+                "properties": {"task_id": {"type": "string"}},
+                "required": ["task_id"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "complete_agent_task",
+            "description": "Return the verified result or failure of a task previously claimed by Ultron.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string"},
+                    "status": {"type": "string", "enum": ["completed", "failed"]},
+                    "result": {"type": "string"}
+                },
+                "required": ["task_id", "status", "result"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "draft_email",
             "description": (
                 "Prepare an email for the user to approve. This does NOT send it; "
@@ -823,6 +881,41 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
             return untrusted.format(
                 "VidRush MCP", json.dumps(result, ensure_ascii=False, default=str)
             )
+        if name in {
+            "delegate_agent_task",
+            "list_agent_tasks",
+            "claim_agent_task",
+            "complete_agent_task",
+        }:
+            from ultron.server import agent_collaboration
+
+            try:
+                if name == "delegate_agent_task":
+                    result = agent_collaboration.delegate_for_local_agent(
+                        args.get("assigned_to", ""),
+                        args.get("title", ""),
+                        args.get("description", ""),
+                    )
+                elif name == "list_agent_tasks":
+                    result = agent_collaboration.list_for_local_agent(
+                        args.get("box", "inbox"), args.get("limit", 30)
+                    )
+                elif name == "claim_agent_task":
+                    result = agent_collaboration.claim_for_local_agent(
+                        args.get("task_id", "")
+                    )
+                else:
+                    result = agent_collaboration.complete_for_local_agent(
+                        args.get("task_id", ""),
+                        args.get("status", ""),
+                        args.get("result", ""),
+                    )
+                return untrusted.format(
+                    "agent collaboration service",
+                    json.dumps(result, ensure_ascii=False, default=str),
+                )
+            except Exception as exc:
+                return f"Agent collaboration failed: {type(exc).__name__}: {exc}"
         if name == "get_weather":
             return untrusted.format(
                 "weather service", json.dumps(get_weather(args.get("location", "")))
