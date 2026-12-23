@@ -38,6 +38,8 @@ export function VidRushPanel() {
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pendingId, setPendingId] = useState('');
+  const [authorizationUrl, setAuthorizationUrl] = useState('');
 
   const selected = useMemo(
     () => state?.tools.find(tool => tool.name === selectedTool),
@@ -62,11 +64,72 @@ export function VidRushPanel() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  useEffect(() => {
+    if (!pendingId) return;
+    let active = true;
+    let timer: number | undefined;
+    let attempts = 0;
+    const poll = async () => {
+      if (!active) return;
+      attempts += 1;
+      try {
+        const response = await apiFetch(
+          `/v1/studio/vidrush/connect/status/${encodeURIComponent(pendingId)}`,
+        );
+        const next = await readBody<{
+          pending: boolean;
+          connected: boolean;
+          server_url?: string;
+          tools: VidRushTool[];
+          error?: string;
+        }>(response);
+        if (!active) return;
+        if (next.pending && attempts < 150) {
+          timer = window.setTimeout(poll, 2000);
+          return;
+        }
+        setPendingId('');
+        setAuthorizationUrl('');
+        if (next.connected) {
+          setState({
+            server_url: next.server_url || 'https://mcp.vidrush.ai/mcp',
+            connected: true,
+            tools: next.tools || [],
+          });
+          setSelectedTool(next.tools?.[0]?.name ?? '');
+          setError('');
+        } else {
+          setError(next.error || 'La autorización de VidRush no se completó.');
+        }
+      } catch (e) {
+        if (!active) return;
+        setPendingId('');
+        setAuthorizationUrl('');
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    };
+    timer = window.setTimeout(poll, 1500);
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [pendingId]);
+
   const connect = async () => {
     setBusy(true); setError(''); setResult('');
+    setPendingId(''); setAuthorizationUrl('');
     try {
       const response = await apiFetch('/v1/studio/vidrush/connect', { method: 'POST' });
-      const next = await readBody<VidRushState>(response);
+      const next = await readBody<VidRushState & {
+        pending?: boolean;
+        pending_id?: string;
+        authorization_url?: string;
+      }>(response);
+      if (next.pending && next.pending_id && next.authorization_url) {
+        setPendingId(next.pending_id);
+        setAuthorizationUrl(next.authorization_url);
+        return;
+      }
       setState({ ...next, connected: true });
       setSelectedTool(next.tools[0]?.name ?? '');
     } catch (e) {
@@ -84,6 +147,8 @@ export function VidRushPanel() {
       setState(current => current ? { ...current, connected: false, tools: [] } : current);
       setSelectedTool('');
       setApproved(false);
+      setPendingId('');
+      setAuthorizationUrl('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -147,10 +212,16 @@ export function VidRushPanel() {
 
       {!state?.connected ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button disabled={busy} onClick={() => void connect()} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}>
-            {busy ? <Loader2 size={16} className="animate-spin"/> : <Plug size={16}/>}
-            {busy ? 'Esperando autorización…' : 'Conectar cuenta VidRush'}
+          <button disabled={busy || Boolean(pendingId)} onClick={() => void connect()} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}>
+            {busy || pendingId ? <Loader2 size={16} className="animate-spin"/> : <Plug size={16}/>}
+            {busy ? 'Preparando autorización…' : pendingId ? 'Esperando autorización…' : 'Conectar cuenta VidRush'}
           </button>
+          {authorizationUrl && (
+            <a href={authorizationUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs underline" style={{ color: 'var(--color-accent)' }}>
+              Abrir VidRush para autorizar <ExternalLink size={12}/>
+            </a>
+          )}
+          {pendingId && <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Completa el acceso en la pestaña de VidRush y vuelve aquí. Comprobaremos la conexión automáticamente.</p>}
           <a href="https://docs.vidrush.ai/docs/mcp" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs underline" style={{ color: 'var(--color-text-secondary)' }}>
             Cómo funciona OAuth <ExternalLink size={12}/>
           </a>
