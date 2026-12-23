@@ -105,7 +105,6 @@ def test_publish_persists_requested_account_count(monkeypatch, tmp_path):
 
 
 def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tmp_path):
-    from types import SimpleNamespace
 
     _isolated_store(monkeypatch, tmp_path)
     state = studio._read()
@@ -296,9 +295,7 @@ def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path)
         return FakeProcess()
 
     monkeypatch.setattr(
-        studio.asyncio if hasattr(studio, "asyncio") else asyncio,
-        "create_subprocess_exec",
-        fake_create_subprocess_exec,
+        asyncio, "create_subprocess_exec", fake_create_subprocess_exec
     )
     result = asyncio.run(studio.render_project("render-project"))
 
