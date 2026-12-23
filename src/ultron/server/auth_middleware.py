@@ -86,8 +86,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
         keyless local use is unchanged.
         """
         # OAuth providers cannot attach the OpenUltron Bearer key to their
-        # browser redirect. This single callback is protected by a random
-        # pending authorization and the OAuth client's state/PKCE validation.
+        # browser redirect. These callback paths are bound to a random pending
+        # authorization and the OAuth client's state/PKCE validation.
         if path in {
             "/v1/studio/vidrush/oauth/callback",
             "/v1/studio/phone-mcp/oauth/callback",
