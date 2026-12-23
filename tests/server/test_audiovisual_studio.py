@@ -76,9 +76,13 @@ def test_all_default_categories_are_protected(monkeypatch, tmp_path):
 
 
 def test_default_categories_are_not_mutated_between_workspaces(monkeypatch, tmp_path):
-    _isolated_store(monkeypatch, tmp_path / "first")
+    first_workspace = tmp_path / "first"
+    second_workspace = tmp_path / "second"
+    first_workspace.mkdir()
+    second_workspace.mkdir()
+    _isolated_store(monkeypatch, first_workspace)
     asyncio.run(studio.create_category(studio.CategoryCreate(name="Temporal")))
-    _isolated_store(monkeypatch, tmp_path / "second")
+    _isolated_store(monkeypatch, second_workspace)
     categories = studio._read()["categories"]
     assert "temporal" not in {category["id"] for category in categories}
 
