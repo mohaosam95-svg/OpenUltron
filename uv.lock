@@ -4745,11 +4745,11 @@ dashboard = [
     { name = "textual" },
 ]
 desktop = [
-    { name = "cryptography" },
-    { name = "mcp" },
     { name = "av" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "faster-whisper" },
+    { name = "mcp" },
     { name = "numpy" },
     { name = "onnxruntime", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "pydantic" },
@@ -4870,8 +4870,8 @@ security-signing = [
 ]
 server = [
     { name = "cryptography" },
-    { name = "mcp" },
     { name = "fastapi" },
+    { name = "mcp" },
     { name = "pydantic" },
     { name = "python-multipart" },
     { name = "uvicorn" },
