@@ -92,8 +92,8 @@ class _PhoneMcpTokenStore:
     def __init__(self) -> None:
         self.directory = _root() / "oauth"
         self.directory.mkdir(parents=True, exist_ok=True)
-        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- 0700 is owner-only and is the secure directory mode for OAuth secrets.
-        try:
+        # 0700 is owner-only and protects OAuth secrets.
+        try:  # nosemgrep
             os.chmod(self.directory, 0o700)
         except OSError:
             pass
@@ -649,9 +649,10 @@ def call_agent_tool(
                             {
                                 "type": "text",
                                 "text": (
-                                    "Phone MCP returned an image. This text-only Brain route "
-                                    "cannot inspect pixels; use a fresh phone_read or the "
-                                    "Open-sky live-screen bridge for visual interpretation."
+                                    "Phone MCP returned an image. This text-only "
+                                    "Brain route cannot inspect pixels; use a fresh "
+                                    "phone_read or the Open-sky live-screen bridge "
+                                    "for visual interpretation."
                                 ),
                             }
                             if block.get("type") == "image"
