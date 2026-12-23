@@ -429,7 +429,8 @@ async def call_vidrush_tool(body: ToolCallRequest):
             status_code=502,
             detail=(
                 "VidRush no pudo completar la herramienta solicitada "
-                f"({type(exc).__name__}). Revisa los argumentos y el estado del proyecto."
+                f"({type(exc).__name__}). Revisa los argumentos y "
+                "el estado del proyecto."
             ),
         ) from exc
     return result.model_dump(mode="json", by_alias=True, exclude_none=True)
