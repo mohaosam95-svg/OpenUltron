@@ -26,7 +26,7 @@ On Windows the secrets file is \`%USERPROFILE%\\.openjarvis\\cloud-keys.env\`; o
 
 ## Privacy boundary
 
-The current `mohaosam95-svg/OpenUltron` repository is public. Files committed to it are publicly readable. The OpenUltron tools detect this and refuse writes to `shared-context.md` and `shared-memory.json`; only sanitized task-queue updates are allowed. Do not put personal details, confidential project data, credentials, or raw conversations in the task queue. For private shared memory, create a separate private GitHub repository, grant ChatGPT's GitHub integration access, and set `ULTRON_SHARED_MEMORY_REPO` to that repository on the OpenUltron device. Do not change the visibility of the OpenUltron code repository as a shortcut.
+The current `mohaosam95-svg/OpenUltron` repository is public. Files committed to it are publicly readable. The OpenUltron tools detect this and refuse reads and writes to `shared-context.md` and `shared-memory.json`; only sanitized task-queue updates are allowed. Do not put personal details, confidential project data, credentials, or raw conversations in the task queue. For private shared memory, create a separate private GitHub repository, grant ChatGPT's GitHub integration access, and set `ULTRON_SHARED_MEMORY_REPO` to that repository on the OpenUltron device. Do not change the visibility of the OpenUltron code repository as a shortcut.
 
 ## Mutual delegation
 
