@@ -218,14 +218,14 @@ def _field(value: Any, name: str, default=None):
 
 
 def _requires_approval(name: str, annotations: Any = None) -> bool:
-    if _field(annotations, "readOnlyHint", False):
-        return False
-    if _field(annotations, "destructiveHint", False):
-        return True
     lowered = name.lower()
     # Generic action/flow gateways can invoke arbitrary operations, so require
     # a confirmation even when their schema does not expose the inner action.
     if lowered in {"phone_action", "phone_ui_flow", "phone_plan_start"}:
+        return True
+    if _field(annotations, "readOnlyHint", False):
+        return False
+    if _field(annotations, "destructiveHint", False):
         return True
     return bool(
         re.search(
