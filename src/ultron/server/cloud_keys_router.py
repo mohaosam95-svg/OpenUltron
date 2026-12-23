@@ -10,7 +10,7 @@ import os
 import tempfile
 import threading
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ultron.core.paths import get_config_dir
@@ -78,6 +78,28 @@ def _write_file_keys(values: dict[str, str]) -> None:
         raise
 
 
+def _reload_active_cloud_engine(request: Request | None) -> bool:
+    """Refresh cloud clients through the app's transparent engine wrappers."""
+    if request is None:
+        return False
+    pending = [getattr(request.app.state, "engine", None)]
+    visited: set[int] = set()
+    while pending:
+        engine = pending.pop()
+        if engine is None or id(engine) in visited:
+            continue
+        visited.add(id(engine))
+        reload_keys = getattr(engine, "reload_api_keys", None)
+        if callable(reload_keys):
+            reload_keys()
+            return True
+        for attribute in ("_inner", "_engine"):
+            inner = getattr(engine, attribute, None)
+            if inner is not None:
+                pending.append(inner)
+    return False
+
+
 def _status() -> dict[str, bool]:
     file_values = _read_file_keys()
     return {
@@ -94,7 +116,7 @@ async def get_cloud_key_status():
 
 
 @router.post("")
-async def save_cloud_key(body: CloudKeyUpdate):
+async def save_cloud_key(body: CloudKeyUpdate, request: Request | None = None):
     """Save a provider key in the owner-local config directory."""
     if body.key_name not in _KEY_NAMES:
         raise HTTPException(status_code=400, detail="Proveedor de API no admitido")
@@ -105,11 +127,12 @@ async def save_cloud_key(body: CloudKeyUpdate):
         values = _read_file_keys()
         values[body.key_name] = value
         _write_file_keys(values)
-    return {"ok": True, "configured": True}
+    reloaded = _reload_active_cloud_engine(request)
+    return {"ok": True, "configured": True, "engine_reloaded": reloaded}
 
 
 @router.delete("/{key_name}")
-async def delete_cloud_key(key_name: str):
+async def delete_cloud_key(key_name: str, request: Request | None = None):
     """Remove a persisted provider key without exposing its value."""
     if key_name not in _KEY_NAMES:
         raise HTTPException(status_code=400, detail="Proveedor de API no admitido")
@@ -118,4 +141,9 @@ async def delete_cloud_key(key_name: str):
         values.pop(key_name, None)
         _write_file_keys(values)
         configured = bool(os.environ.get(key_name))
-    return {"ok": True, "configured": configured}
+    reloaded = _reload_active_cloud_engine(request)
+    return {
+        "ok": True,
+        "configured": configured,
+        "engine_reloaded": reloaded,
+    }
