@@ -39,20 +39,31 @@ This branch is the staging line for consolidating the existing OpenUltron work b
 
 Staging branch created from the current `main`. Source PRs have been inventoried and their head commits compared with `main`. No source PR has been merged yet: the branches diverge from `main`, several files overlap, and the latest heads have no CI checks. The next step is a conflict-aware integration with executable test feedback, not a blind merge.
 
-## OpenSky Android compatibility work carried into this integration
+## Existing OpenSky / ULTRON PRO MAX project — primary workstream
 
-The earlier OpenSky Android work is part of the requirements for this unified effort; it must not be treated as a new project or restarted from zero.
+The primary existing project is the user's fork `mohaosam95-svg/Open-sky`, not a new repository or a new Android implementation. Continue from its existing branch `feat/opensky-full-platform`.
 
-- Original base: independent fork/copy of the official `saadkamal/opensky` repository (MIT), with attribution and license preserved.
-- Target device: Samsung Galaxy Tab T505, Android 12. Deliver a working Android APK first; USB-portable operation is a later milestone.
-- Existing OpenSky baseline recorded in the earlier work: AI chat, voice input/output, encrypted provider key handling, project file tools, Phone-MCP controls, and four ECC skills.
-- Planned Android live-screen path: native frame subscription/capture, transport frames to the agent, screen understanding, lifecycle-safe stop/release, and latency/reconnect tests. The app should provide one coherent OpenSky experience with Phone-MCP controls and live screen, not duplicate disconnected activities.
-- Android permissions remain explicit: MediaProjection consent, Accessibility/Shizuku where required, clear session stop controls, and no permission bypass.
-- Earlier documentation references: `docs/OPENSKY_LIVE_STREAM.md` and `docs/ANDROID_LIVE_STREAM.md` in the OpenSky work.
-- Preserve the maintainer's stated priority through 2026-12-31: focus on bugs, stability and tests; avoid large new features unless needed for compatibility.
+Verified GitHub state at the time of this update:
+- `feat/opensky-full-platform` is 139 commits ahead of `main` and 0 behind; it contains 43 changed files relative to `main`.
+- The branch includes the pinned ECC submodule at `app/skills/ecc` (upstream `affaan-m/ECC`, revision `58749dcbb288910eafe63fe521fe4180beb05596`; catalog recorded as 329 skills, 99 commands, 72 agents).
+- It includes the pinned OpenUltron submodule at `integrations/openultron` (upstream `codeWithNitish01/OpenUltron`, revision `655b514d8ec42af41abf13d066d8156e2bfff2e7`, Apache-2.0).
+- It includes the programmer-agent implementation, Git/workspace/tool modules, four project-specific core skills, ECC catalog integration, and cross-platform programmer-mode documentation.
+- Existing Android live-stream engineering log is `docs/ANDROID_LIVE_STREAM.md`; it explicitly records that Android continuous streaming is still in progress and requires physical-device validation.
+- `docs/OPENULTRON_INTEGRATION.md` defines OpenUltron as the connected cloud inference/agent gateway and Phone MCP as the Android control bridge. Do not configure Gemma/Ollama/offline models as substitutes.
 
-### How this relates to OpenUltron
+The intended product is **ULTRON PRO MAX**: continue the existing Open-sky work and its ECC/OpenUltron/Phone-MCP integrations as the primary source of truth. OpenSky and OpenUltron remain distinct upstream codebases/submodules; do not flatten, duplicate, or pretend they are already one repository.
 
-OpenSky and OpenUltron are distinct codebases and must not be represented as already merged at repository level. For this integration, carry forward and reconcile the OpenSky Android compatibility requirements with OpenUltron's native Android Phone Agent work in PR #10. Reuse compatible implementations only after inspecting their source, licenses, package/application IDs, manifests, permissions, build systems and tests. Avoid duplicating Android capture/accessibility services. The target outcome is a single coherent Android agent experience and a verified APK, while preserving the independent OpenSky fork's provenance and license.
+### Android and OpenUltron repository relationship
 
-No OpenSky source code has been imported or merged into this staging branch by this documentation update; this section records the recovered scope and integration requirement only.
+The separate fork `mohaosam95-svg/OpenUltron` and its PRs #9, #10 and #11 are secondary sources to inspect for reusable work only. In particular, PR #10's native Android Phone Agent may contain components relevant to the existing Phone-MCP Android path. Compare it against the implementation already in `mohaosam95-svg/Open-sky` before reusing anything; avoid duplicate MediaProjection, Accessibility, agent, or streaming services. Do not switch the primary workstream to the OpenUltron repository or rebuild the product from that codebase alone.
+
+### Preservation and next steps
+
+1. Preserve all existing commits and branches in `mohaosam95-svg/Open-sky`; do not reset or replace `feat/opensky-full-platform`.
+2. Continue from `feat/opensky-full-platform`, inspect its Android implementation and the Phone-MCP repository/bridge, then implement the missing end-to-end live stream and device control integration.
+3. Validate ECC submodule initialization, catalog loading and programmer-agent tests.
+4. Validate connected OpenUltron API routing and Phone MCP permissions/session lifecycle.
+5. Build and test the Android APK on the Samsung Galaxy Tab T505 (Android 12); do not claim compatibility from compilation alone.
+6. Only after the existing OpenSky work is verified should reusable changes from the separate OpenUltron PRs be selectively incorporated.
+
+This document update records the recovered project direction. It does not claim that the APK, Android streaming, or full ULTRON PRO MAX integration is complete.
