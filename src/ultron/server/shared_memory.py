@@ -1,7 +1,7 @@
-"""Curated shared memory stored in the user's private GitHub repository.
+"""Curated shared memory and cross-agent tasks stored in GitHub.
 
-Only the four agent-memory documents are accessible. Writes require an explicit
-user request and the current Git blob SHA, preventing silent lost updates.
+Only four allow-listed agent-memory documents are accessible. Curated memory
+writes require a private repository; sanitized task updates use SHA-guarded writes.
 """
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ import json
 import os
 import re
 from datetime import datetime, timezone
-from uuid import uuid4
 from typing import Any
 from urllib.parse import quote
+from uuid import uuid4
 
 import httpx
 
@@ -224,7 +224,10 @@ def _task_event(document: dict[str, Any], task_id: str, actor: str, action: str)
 
 
 def create_shared_task(
-    title: str, description: str, assigned_to: str = "either", priority: str = "normal"
+    title: str,
+    description: str,
+    assigned_to: str = "either",
+    priority: str = "normal",
 ) -> dict[str, Any]:
     title = str(title or "").strip()
     description = str(description or "").strip()
@@ -257,7 +260,9 @@ def create_shared_task(
 
 
 def list_shared_tasks(
-    agent: str = "openultron", status: str | None = None, include_completed: bool = False
+    agent: str = "openultron",
+    status: str | None = None,
+    include_completed: bool = False,
 ) -> dict[str, Any]:
     if agent not in _TASK_AGENTS:
         raise ValueError("agent must be chatgpt or openultron.")
@@ -265,11 +270,11 @@ def list_shared_tasks(
         raise ValueError("Task status is invalid.")
     document, _ = _load_task_queue()
     tasks = [
-        task for task in document["tasks"]
-        if isinstance(task, dict)
-        and (task.get("assigned_to") in {agent, "either"} or task.get("created_by") == agent)
+        task
+        for task in document["tasks"]
+        if (task.get("assigned_to") in {agent, "either"} or task.get("created_by") == agent)
         and (status is None or task.get("status") == status)
-        and (include_completed or task.get("status") not in {"completed"})
+        and (include_completed or task.get("status") != "completed")
     ]
     return {"agent": agent, "tasks": tasks, "count": len(tasks)}
 
@@ -278,7 +283,9 @@ def claim_shared_task(task_id: str, agent: str) -> dict[str, Any]:
     if agent not in _TASK_AGENTS:
         raise ValueError("agent must be chatgpt or openultron.")
     document, sha = _load_task_queue()
-    task = next((item for item in document["tasks"] if item.get("id") == task_id), None)
+    task = next(
+        (item for item in document["tasks"] if item.get("id") == task_id), None
+    )
     if task is None:
         raise ValueError("Shared task was not found.")
     if task.get("assigned_to") not in {agent, "either"}:
@@ -290,7 +297,14 @@ def claim_shared_task(task_id: str, agent: str) -> dict[str, Any]:
     if task.get("status") not in {"pending", "blocked"}:
         raise ValueError("Only pending or blocked tasks can be claimed.")
     now = datetime.now(timezone.utc).isoformat()
-    task.update({"status": "claimed", "claimed_by": agent, "claimed_at": now, "updated_at": now})
+    task.update(
+        {
+            "status": "claimed",
+            "claimed_by": agent,
+            "claimed_at": now,
+            "updated_at": now,
+        }
+    )
     _task_event(document, task_id, agent, "claimed")
     saved = _save_task_queue(document, sha, "claim delegated task")
     return {"task": task, "commit_sha": saved["commit_sha"]}
@@ -435,7 +449,9 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
             return f"Could not list shared tasks: {exc}"
     if name == "shared_task_claim":
         try:
-            return claim_shared_task(args.get("task_id", ""), args.get("agent", "openultron"))
+            return claim_shared_task(
+                args.get("task_id", ""), args.get("agent", "openultron")
+            )
         except Exception as exc:
             return f"Could not claim shared task: {exc}"
     if name == "shared_task_update":
