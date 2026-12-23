@@ -65,10 +65,11 @@ def test_two_independent_agents_can_delegate_claim_and_return_result(monkeypatch
     ]
 
 
-def test_agent_cannot_claim_another_agents_task_or_read_unshared_task(monkeypatch, tmp_path):
+def test_agent_cannot_claim_another_agents_task_or_read_unshared_task(
+    monkeypatch, tmp_path
+):
     client = _client(monkeypatch, tmp_path)
     ultron = {"Authorization": "Bearer " + "u" * 48}
-    chatgpt = {"Authorization": "Bearer " + "c" * 48}
     created = client.post("/v1/agent-collaboration/tasks", headers=ultron, json={
         "assigned_to": "chatgpt", "title": "Private task", "description": "Do work."
     }).json()
