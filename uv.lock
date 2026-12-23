@@ -4704,6 +4704,7 @@ channel-line = [
 ]
 channel-mastodon = [
     { name = "mastodon-py" },
+    { name = "mcp", marker = "extra == 'desktop' or extra == 'server'", specifier = ">=2.3.0" },
 ]
 channel-messenger = [
     { name = "pymessenger" },
@@ -4745,6 +4746,7 @@ dashboard = [
     { name = "textual" },
 ]
 desktop = [
+    { name = "mcp" },
     { name = "av" },
     { name = "fastapi" },
     { name = "faster-whisper" },
@@ -4867,6 +4869,7 @@ security-signing = [
     { name = "cryptography" },
 ]
 server = [
+    { name = "mcp" },
     { name = "fastapi" },
     { name = "pydantic" },
     { name = "python-multipart" },
