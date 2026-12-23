@@ -689,9 +689,18 @@ async def render_project(project_id: str):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            probe_stdout, probe_stderr = await asyncio.wait_for(
-                probe.communicate(), timeout=20
-            )
+            try:
+                probe_stdout, probe_stderr = await asyncio.wait_for(
+                    probe.communicate(), timeout=20
+                )
+            except TimeoutError:
+                probe.kill()
+                await probe.wait()
+                output_path.unlink(missing_ok=True)
+                raise HTTPException(
+                    status_code=408,
+                    detail="FFprobe tardó demasiado al analizar el clip",
+                )
             if probe.returncode != 0:
                 output_path.unlink(missing_ok=True)
                 detail = probe_stderr.decode("utf-8", errors="replace")[-800:]
