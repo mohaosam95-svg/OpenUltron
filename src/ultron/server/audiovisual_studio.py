@@ -488,6 +488,7 @@ class TimelineUpdate(BaseModel):
     audio_fade_out_seconds: float = Field(
         default=0, ge=0, le=30, allow_inf_nan=False
     )
+    include_original_audio: bool = True
 
 
 def _find_project_asset(
@@ -562,6 +563,7 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
         project["audio_volume"] = body.audio_volume
         project["audio_fade_in_seconds"] = body.audio_fade_in_seconds
         project["audio_fade_out_seconds"] = body.audio_fade_out_seconds
+        project["include_original_audio"] = body.include_original_audio
         project["updated_at"] = _now()
         _write(data)
     return {
@@ -571,6 +573,7 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
         "audio_volume": body.audio_volume,
         "audio_fade_in_seconds": body.audio_fade_in_seconds,
         "audio_fade_out_seconds": body.audio_fade_out_seconds,
+        "include_original_audio": body.include_original_audio,
         "duration_seconds": total_duration,
     }
 
@@ -618,6 +621,7 @@ async def render_project(project_id: str):
         audio_volume = float(project.get("audio_volume", 1))
         audio_fade_in = float(project.get("audio_fade_in_seconds", 0))
         audio_fade_out = float(project.get("audio_fade_out_seconds", 0))
+        include_original_audio = bool(project.get("include_original_audio", True))
         audio_asset = assets.get(audio_asset_id) if audio_asset_id else None
         audio_path = _safe_media_path(audio_asset) if audio_asset else None
         video_format = project.get("format", "vertical")
@@ -639,10 +643,15 @@ async def render_project(project_id: str):
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
     filter_parts = []
     video_labels = []
+    audio_labels = []
+    input_index = 0
+    ffprobe = shutil.which("ffprobe")
     for index, (scene, path, suffix) in enumerate(scene_assets):
         duration = float(scene["duration_seconds"])
         trim_start = float(scene.get("trim_start_seconds", 0))
-        if suffix in {".jpg", ".jpeg", ".png", ".webp"}:
+        is_image = suffix in {".jpg", ".jpeg", ".png", ".webp"}
+        video_input_index = input_index
+        if is_image:
             command.extend([
                 "-loop", "1", "-framerate", "30", "-t", str(duration),
                 "-i", str(path),
@@ -651,9 +660,10 @@ async def render_project(project_id: str):
             command.extend([
                 "-ss", str(trim_start), "-t", str(duration), "-i", str(path)
             ])
+        input_index += 1
         label = f"v{index}"
         filter_parts.append(
-            f"[{index}:v]tpad=stop_mode=clone:stop_duration={duration},"
+            f"[{video_input_index}:v]tpad=stop_mode=clone:stop_duration={duration},"
             f"trim=duration={duration},setpts=PTS-STARTPTS,"
             f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
@@ -661,17 +671,71 @@ async def render_project(project_id: str):
         )
         video_labels.append(f"[{label}]")
 
-    audio_input_index = len(scene_assets)
-    if audio_path:
-        command.extend(["-stream_loop", "-1", "-i", str(audio_path)])
-    else:
-        command.extend([
-            "-f", "lavfi", "-t", str(total_duration), "-i",
-            "anullsrc=channel_layout=stereo:sample_rate=48000",
-        ])
-    filter_parts.append(
-        "".join(video_labels) + f"concat=n={len(video_labels)}:v=1:a=0[outv]"
+        has_audio = False
+        if include_original_audio and not is_image:
+            if not ffprobe:
+                output_path.unlink(missing_ok=True)
+                raise HTTPException(
+                    status_code=503,
+                    detail="FFprobe es necesario para conservar el audio original",
+                )
+            probe = await asyncio.create_subprocess_exec(
+                ffprobe,
+                "-v", "error",
+                "-select_streams", "a:0",
+                "-show_entries", "stream=codec_type",
+                "-of", "csv=p=0",
+                str(path),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            probe_stdout, probe_stderr = await asyncio.wait_for(
+                probe.communicate(), timeout=20
+            )
+            if probe.returncode != 0:
+                output_path.unlink(missing_ok=True)
+                detail = probe_stderr.decode("utf-8", errors="replace")[-800:]
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"No se pudo analizar el audio del clip: {detail}",
+                )
+            has_audio = bool(probe_stdout.strip())
+
+        if has_audio:
+            audio_input_index = video_input_index
+        else:
+            audio_input_index = input_index
+            command.extend([
+                "-f", "lavfi", "-t", str(duration), "-i",
+                "anullsrc=channel_layout=stereo:sample_rate=48000",
+            ])
+            input_index += 1
+        audio_label = f"a{index}"
+        filter_parts.append(
+            f"[{audio_input_index}:a:0]aresample=48000,"
+            f"atrim=duration={duration},asetpts=PTS-STARTPTS,"
+            f"apad=pad_dur={duration},atrim=duration={duration}[{audio_label}]"
+        )
+        audio_labels.append(f"[{audio_label}]")
+
+    concat_inputs = "".join(
+        f"{video_labels[index]}{audio_labels[index]}"
+        for index in range(len(scene_assets))
     )
+    filter_parts.append(
+        concat_inputs
+        + f"concat=n={len(scene_assets)}:v=1:a=1[outv][outa]"
+    )
+    audio_output_label = "[outa]"
+    if audio_path:
+        external_audio_index = input_index
+        command.extend(["-stream_loop", "-1", "-i", str(audio_path)])
+        filter_parts.append(
+            f"[outa][{external_audio_index}:a:0]"
+            "amix=inputs=2:duration=first:dropout_transition=0:normalize=0"
+            "[mixed_audio]"
+        )
+        audio_output_label = "[mixed_audio]"
     audio_filters = [
         f"volume={audio_volume}",
         f"atrim=duration={total_duration}",
@@ -686,7 +750,7 @@ async def render_project(project_id: str):
         )
     command.extend([
         "-filter_complex", ";".join(filter_parts),
-        "-map", "[outv]", "-map", f"{audio_input_index}:a:0",
+        "-map", "[outv]", "-map", audio_output_label,
         "-af", ",".join(audio_filters),
         "-t", str(total_duration), "-c:v", "libx264", "-preset", "veryfast",
         "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac",
