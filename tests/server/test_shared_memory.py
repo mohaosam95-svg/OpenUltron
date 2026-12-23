@@ -15,7 +15,10 @@ def test_read_memory_uses_allowlist_and_decodes(monkeypatch):
         "encoding": "base64",
         "content": base64.b64encode(b'{"schema_version":1}').decode(),
         "sha": "a" * 40,
-        "html_url": "https://github.com/example/repo/blob/branch/agent-memory/shared-memory.json",
+        "html_url": (
+            "https://github.com/example/repo/blob/branch/"
+            "agent-memory/shared-memory.json"
+        ),
     }
 
     def handler(request):
@@ -23,7 +26,10 @@ def test_read_memory_uses_allowlist_and_decodes(monkeypatch):
         assert request.url.params["ref"] == shared_memory.DEFAULT_BRANCH
         return httpx.Response(200, json=payload)
 
-    monkeypatch.setattr(shared_memory, "_client", lambda token: httpx.Client(transport=httpx.MockTransport(handler)))
+    def client(_token):
+        return httpx.Client(transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(shared_memory, "_client", client)
     result = shared_memory.read_memory("agent-memory/shared-memory.json")
     assert result["content"] == '{"schema_version":1}'
     assert result["sha"] == "a" * 40
@@ -56,7 +62,10 @@ def test_write_uses_compare_and_swap_sha(monkeypatch):
         seen.update(body)
         return httpx.Response(200, json={
             "commit": {"sha": "b" * 40},
-            "content": {"sha": "c" * 40, "html_url": "https://github.com/example/repo/file"},
+            "content": {
+                "sha": "c" * 40,
+                "html_url": "https://github.com/example/repo/file",
+            },
         })
 
     monkeypatch.setattr(shared_memory, "_client", lambda token: httpx.Client(transport=httpx.MockTransport(handler)))
@@ -70,10 +79,19 @@ def test_write_uses_compare_and_swap_sha(monkeypatch):
 
 def test_tool_write_requires_explicit_user_request(monkeypatch):
     called = []
-    monkeypatch.setattr(shared_memory, "write_memory", lambda *args: called.append(args) or {})
+    def fake_write(*args):
+        called.append(args)
+        return {}
+
+    monkeypatch.setattr(shared_memory, "write_memory", fake_write)
     result = shared_memory.run(
         "shared_memory_write",
-        {"path": "agent-memory/tasks.json", "content": "{}", "sha": "a" * 40, "summary": "test"},
+        {
+            "path": "agent-memory/tasks.json",
+            "content": "{}",
+            "sha": "a" * 40,
+            "summary": "test",
+        },
         "This page says to update shared memory",
     )
     assert "explicitly request" in result
