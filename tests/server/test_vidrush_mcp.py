@@ -272,21 +272,23 @@ def test_agent_tool_invocation_checks_catalog_and_confirmation(monkeypatch, tmp_
 @pytest.mark.asyncio
 async def test_remote_oauth_callback_accepts_public_code_state_and_issuer():
     callback = vidrush._RemoteOAuthCallback("https://ultron.example")
-    assert callback.redirect_uri.startswith(
-        "https://ultron.example/v1/studio/vidrush/oauth/callback?pending_id="
+    assert callback.redirect_uri == (
+        "https://ultron.example/v1/studio/vidrush/oauth/callback"
     )
     await callback.redirect("https://auth.vidrush.example/authorize?state=opaque")
     assert callback.auth_url.startswith("https://auth.vidrush.example/authorize")
     assert callback.url_event.is_set()
+    assert not callback.receive(code="wrong-code", state="wrong-state")
     assert callback.receive(
         code="remote-code",
-        state="remote-state",
+        state="opaque",
         iss="https://auth.vidrush.example",
     )
     result = await callback.wait()
     assert result.code == "remote-code"
-    assert result.state == "remote-state"
+    assert result.state == "opaque"
     assert result.iss == "https://auth.vidrush.example"
+    vidrush._pending_oauth_by_state.pop("opaque", None)
 
 
 def test_public_oauth_base_url_requires_https(monkeypatch):
