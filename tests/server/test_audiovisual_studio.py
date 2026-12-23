@@ -249,7 +249,9 @@ def test_render_requires_ffmpeg(monkeypatch, tmp_path):
         assert getattr(exc, "status_code", None) == 503
         assert "FFmpeg" in str(exc.detail)
     else:
-        raise AssertionError("Rendering must report a clear error when FFmpeg is missing")
+        raise AssertionError(
+            "Rendering must report a clear error when FFmpeg is missing"
+        )
 
 
 def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path):
