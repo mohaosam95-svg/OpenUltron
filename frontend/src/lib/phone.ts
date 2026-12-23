@@ -252,6 +252,8 @@ export const getLatestPhoneScreenFrame = (): string | null => latestPhoneScreenF
 
 export async function startPhoneScreenShare(onFrame?: (imageDataUrl: string, capturedAt: number) => void): Promise<void> {
   if (!onPhone()) throw new Error('Screen sharing is available in the Android app only.');
+  // Never let a frame from a previous capture session satisfy the new-session handshake.
+  latestPhoneScreenFrame = null;
   const channel = new Channel<PhoneScreenFrame>();
   channel.onmessage = (frame) => {
     try {
