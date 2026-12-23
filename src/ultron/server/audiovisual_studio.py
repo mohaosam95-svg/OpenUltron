@@ -387,16 +387,50 @@ async def update_project(project_id: str, body: ProjectUpdate):
     return {"id": project_id, "updated_fields": list(updates)}
 
 
+def _cleanup_project_files(project: dict[str, Any]) -> tuple[int, int]:
+    roots = {
+        "media": (_data_dir() / "media").resolve(),
+        "renders": (_data_dir() / "renders").resolve(),
+    }
+    removed = 0
+    failed = 0
+    files = [
+        (asset, "media") for asset in project.get("assets", [])
+    ] + [
+        (render, "renders") for render in project.get("renders", [])
+    ]
+    for item, root_name in files:
+        path = Path(item.get("path", "")).resolve()
+        if path.parent != roots[root_name]:
+            continue
+        try:
+            path.unlink(missing_ok=True)
+            removed += 1
+        except OSError:
+            failed += 1
+    return removed, failed
+
+
 @router.delete("/projects/{project_id}")
 async def delete_project(project_id: str):
     with _lock:
         data = _read()
-        before = len(data["projects"])
-        data["projects"] = [p for p in data["projects"] if p["id"] != project_id]
-        if len(data["projects"]) == before:
+        project = next(
+            (item for item in data["projects"] if item["id"] == project_id),
+            None,
+        )
+        if project is None:
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+        data["projects"] = [
+            item for item in data["projects"] if item["id"] != project_id
+        ]
         _write(data)
-    return {"deleted": project_id}
+    removed, cleanup_failures = _cleanup_project_files(project)
+    return {
+        "deleted": project_id,
+        "files_removed": removed,
+        "cleanup_failures": cleanup_failures,
+    }
 
 
 @router.post("/publish")
