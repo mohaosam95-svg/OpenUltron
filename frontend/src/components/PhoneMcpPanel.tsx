@@ -200,7 +200,12 @@ export function PhoneMcpPanel() {
               </a>
             )}
           </div>
-          {pendingId && <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Abre el enlace, introduce la contraseña de administrador en la página de consentimiento de tu relay y vuelve aquí. La contraseña no se guarda en Ultron.</p>}
+          {pendingId && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-xs flex-1" style={{ color: 'var(--color-text-secondary)' }}>Abre el enlace, introduce la contraseña de administrador en la página de consentimiento de tu relay y vuelve aquí. La contraseña no se guarda en Ultron.</p>
+              <button disabled={busy} onClick={() => void disconnect()} className="rounded-xl border px-3 py-2 text-xs disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>Cancelar autorización</button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="mt-4 space-y-3">
