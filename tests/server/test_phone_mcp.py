@@ -53,6 +53,12 @@ def test_sensitive_phone_mcp_actions_require_approval():
         "phone_file_delete", {"readOnlyHint": False}
     )
     assert phone_mcp._requires_approval(
+        "phone_action", {"readOnlyHint": False}
+    )
+    assert phone_mcp._requires_approval(
+        "phone_ui_flow", {"destructiveHint": False}
+    )
+    assert phone_mcp._requires_approval(
         "phone_ui_flow", {"destructiveHint": True}
     )
 
