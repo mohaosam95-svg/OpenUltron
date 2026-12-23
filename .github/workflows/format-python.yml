@@ -4,13 +4,20 @@ on:
   push:
     branches:
       - feat/phone-mcp-remote-connector
+      - feat/drive-memory-shared-tasks
     paths:
       - src/ultron/server/phone_mcp.py
+      - src/ultron/server/drive_memory_mcp.py
+      - src/ultron/server/shared_memory.py
+      - src/ultron/server/shared_memory_router.py
       - src/ultron/server/vidrush_mcp.py
       - src/ultron/server/ultron_brain.py
       - src/ultron/server/app.py
       - src/ultron/server/auth_middleware.py
       - tests/server/test_phone_mcp.py
+      - tests/server/test_drive_memory_mcp.py
+      - tests/server/test_shared_memory.py
+      - tests/server/test_shared_memory_router.py
       - tests/server/test_vidrush_mcp.py
       - tests/server/test_auth_middleware.py
       - tests/server/test_agent_collaboration.py
@@ -39,11 +46,17 @@ jobs:
         run: |
           uvx --from ruff==0.17.5 ruff format \
             src/ultron/server/phone_mcp.py \
+            src/ultron/server/drive_memory_mcp.py \
+            src/ultron/server/shared_memory.py \
+            src/ultron/server/shared_memory_router.py \
             src/ultron/server/vidrush_mcp.py \
             src/ultron/server/ultron_brain.py \
             src/ultron/server/app.py \
             src/ultron/server/auth_middleware.py \
             tests/server/test_phone_mcp.py \
+            tests/server/test_drive_memory_mcp.py \
+            tests/server/test_shared_memory.py \
+            tests/server/test_shared_memory_router.py \
             tests/server/test_vidrush_mcp.py \
             tests/server/test_auth_middleware.py \
             tests/server/test_agent_collaboration.py \
