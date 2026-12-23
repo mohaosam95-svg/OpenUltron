@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-23",
+  "updated_by": "chatgpt",
+  "revision": 1,
+  "preferences": {
+    "response_language": "es",
+    "software_workflow": [
+      "Run relevant tests before declaring work complete.",
+      "Fix failures and repeat tests until they pass.",
+      "Verify relevant GitHub Actions jobs before reporting success.",
+      "Do not merge pull requests or change main without explicit permission.",
+      "Do not claim a capability works without a real verification."
+    ],
+    "collaboration": {
+      "agents_are_peers": true,
+      "shared_context_is_selected_and_non_secret": true,
+      "require_audit_trail": true
+    }
+  },
+  "projects": {
+    "openultron": {
+      "purpose": "Personal AI assistant with desktop, web, Android and tool integrations.",
+      "active_work": [
+        "Bidirectional ChatGPT/OpenUltron collaboration.",
+        "Native Android screen sharing and control, subject to Android permissions.",
+        "VidRush audiovisual workflow and integrations."
+      ],
+      "constraints": [
+        "Keep main untouched until explicit approval.",
+        "Do not claim ChatGPT is connected until an authenticated round-trip succeeds.",
+        "Do not claim Drive sync is active until an upload and read-back test succeeds."
+      ]
+    },
+    "existing_google_drive_pool": {
+      "supabase_project_ref": "faqfipofrexhbyhycjfq",
+      "purpose": "Existing four-account Google Drive storage pool; do not create a replacement pool.",
+      "connected_slots_verified": 4,
+      "excluded_account_rule": "Never connect or use the user's explicitly excluded personal account.",
+      "credential_storage": "Encrypted refresh tokens held by Supabase; never export tokens to GitHub.",
+      "current_limitation": "Existing pool sync mirrors an allow-list of Supabase Storage media buckets; a dedicated agent-memory integration is still required."
+    }
+  },
+  "open_tasks": [
+    {
+      "id": "shared-memory-001",
+      "title": "Implement peer access to shared GitHub memory",
+      "owner": "ultron",
+      "status": "planned",
+      "acceptance": [
+        "OpenUltron can read shared-memory.json and shared-context.md.",
+        "OpenUltron can write updates using GitHub compare-and-swap semantics.",
+        "A read/write/read-back integration test passes."
+      ]
+    },
+    {
+      "id": "shared-memory-002",
+      "title": "Connect shared memory archive to the existing Google Drive pool",
+      "owner": "ultron",
+      "status": "blocked_on_design",
+      "acceptance": [
+        "Use the existing four connected Drive accounts only.",
+        "Use a dedicated private memory folder or bucket, isolated from mosque media.",
+        "Agent authentication is scoped and revocable.",
+        "Upload, download and integrity verification pass."
+      ]
+    },
+    {
+      "id": "shared-memory-003",
+      "title": "Expose safe collaboration tools to ChatGPT through a supported remote MCP connection",
+      "owner": "chatgpt",
+      "status": "planned",
+      "acceptance": [
+        "ChatGPT can authenticate to the remote MCP endpoint.",
+        "ChatGPT can read and write a test task.",
+        "OpenUltron receives and completes the task.",
+        "ChatGPT reads the verified result."
+      ]
+    }
+  ],
+  "security": {
+    "never_commit": [
+      "OAuth access or refresh tokens",
+      "Google client secrets",
+      "Supabase service-role or secret keys",
+      "GitHub personal access tokens",
+      "Passwords, private keys or recovery codes",
+      "Raw private conversation exports"
+    ],
+    "data_classification": "Share only project context and user-approved operational preferences; keep private or sensitive data out."
+  }
+}
