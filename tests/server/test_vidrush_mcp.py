@@ -123,7 +123,8 @@ async def test_oauth_callback_server_captures_code_state_and_issuer():
         callback.close()
 
 
-def test_oauth_provider_uses_local_loopback_redirect():
+def test_oauth_provider_uses_local_loopback_redirect(monkeypatch, tmp_path):
+    monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
     callback = vidrush._OAuthCallbackServer()
     try:
         auth = vidrush._oauth(callback)
