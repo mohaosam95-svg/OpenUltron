@@ -20,6 +20,7 @@ from ultron.server.analytics_routes import (
     router as analytics_router,
 )
 from ultron.server.api_routes import include_all_routes
+from ultron.server.audiovisual_studio import router as audiovisual_studio_router
 from ultron.server.comparison import comparison_router
 from ultron.server.cloud_keys_router import router as cloud_keys_router
 from ultron.server.connectors_router import create_connectors_router
@@ -28,7 +29,6 @@ from ultron.server.digest_routes import create_digest_router
 from ultron.server.research_router import router as research_router
 from ultron.server.routes import router
 from ultron.server.upload_router import router as upload_router
-from ultron.server.audiovisual_studio import router as audiovisual_studio_router
 
 logger = logging.getLogger(__name__)
 _MANAGED_SHUTDOWN_GRACE_SECONDS = 0.25
