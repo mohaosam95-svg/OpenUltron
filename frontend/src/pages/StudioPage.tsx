@@ -6,7 +6,7 @@ import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
 type Category = { id: string; name: string; description: string; color: string };
-type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
+type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; scene_plan?: GeneratedScene[]; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };\ntype GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
@@ -216,7 +216,7 @@ export function StudioPage() {
     setSelectedProject(projectId);
     setTitle(project?.title ?? '');
     setPrompt(project?.prompt ?? '');
-    setScript(project?.script ?? '');
+    setScript(project?.script ?? '');\n    setGeneratedScenes(project?.scene_plan ?? []);
     if (project) {
       setCategoryId(project.category_id);
       setFormat(project.format);
