@@ -11,6 +11,76 @@ def _isolated_store(monkeypatch, tmp_path):
     monkeypatch.setattr(studio, "_state_path", lambda: tmp_path / "studio.json")
 
 
+def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "scene-project",
+        "title": "Ciencia",
+        "category_id": "interesting",
+        "duration_minutes": 1,
+        "prompt": "Explica la gravedad",
+        "script": "La gravedad nos mantiene en el suelo.",
+        "language": "es",
+    })
+    studio._write(state)
+
+    class Engine:
+        def generate(self, messages, model=None):
+            assert model == "test-model"
+            return {"content": '{"scenes": [' + ",".join(
+                '{"index": %d, "duration_seconds": 15, '
+                '"visual_prompt": "Plano %d", "narration": "Voz %d", '
+                '"on_screen_text": "Gravedad", "transition": "fade"}'
+                % (index, index, index)
+                for index in range(1, 5)
+            ) + ']}'}
+
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        engine=Engine(), model="test-model"
+    )))
+    result = asyncio.run(studio.generate_project_scenes(
+        "scene-project",
+        studio.SceneGenerationRequest(scene_count=4),
+        request,
+    ))
+    assert len(result["scenes"]) == 4
+    assert result["duration_seconds"] == 60
+    assert studio._read()["projects"][0]["scene_plan"][0]["visual_prompt"] == "Plano 1"
+
+
+def test_generate_scenes_rejects_malformed_engine_output(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "bad-scene-project",
+        "title": "Test",
+        "category_id": "islamic",
+        "duration_minutes": 1,
+        "prompt": "Test",
+    })
+    studio._write(state)
+
+    class Engine:
+        def generate(self, messages, model=None):
+            return {"content": "Esto no es JSON"}
+
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        engine=Engine(), model="test-model"
+    )))
+    with pytest.raises(Exception) as error:
+        asyncio.run(studio.generate_project_scenes(
+            "bad-scene-project",
+            studio.SceneGenerationRequest(scene_count=4),
+            request,
+        ))
+    assert getattr(error.value, "status_code", None) == 502
+
+
 def test_initial_categories_and_atomic_roundtrip(monkeypatch, tmp_path):
     _isolated_store(monkeypatch, tmp_path)
     state = studio._read()
