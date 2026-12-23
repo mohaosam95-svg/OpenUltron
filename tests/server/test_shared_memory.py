@@ -82,6 +82,8 @@ def test_write_uses_compare_and_swap_sha(monkeypatch):
 
 
 def test_tool_write_requires_explicit_user_request(monkeypatch):
+    monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr(shared_memory, "_repository_is_private", lambda *_args: True)
     called = []
     def fake_write(*args):
         called.append(args)
