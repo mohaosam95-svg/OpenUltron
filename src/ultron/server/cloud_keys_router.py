@@ -78,10 +78,8 @@ def _write_file_keys(values: dict[str, str]) -> None:
         raise
 
 
-def _reload_active_cloud_engine(request: Request | None) -> bool:
+def _reload_active_cloud_engine(request: Request) -> bool:
     """Refresh cloud clients through the app's transparent engine wrappers."""
-    if request is None:
-        return False
     pending = [getattr(request.app.state, "engine", None)]
     visited: set[int] = set()
     while pending:
@@ -116,7 +114,7 @@ async def get_cloud_key_status():
 
 
 @router.post("")
-async def save_cloud_key(body: CloudKeyUpdate, request: Request | None = None):
+async def save_cloud_key(body: CloudKeyUpdate, request: Request):
     """Save a provider key in the owner-local config directory."""
     if body.key_name not in _KEY_NAMES:
         raise HTTPException(status_code=400, detail="Proveedor de API no admitido")
@@ -132,7 +130,7 @@ async def save_cloud_key(body: CloudKeyUpdate, request: Request | None = None):
 
 
 @router.delete("/{key_name}")
-async def delete_cloud_key(key_name: str, request: Request | None = None):
+async def delete_cloud_key(key_name: str, request: Request):
     """Remove a persisted provider key without exposing its value."""
     if key_name not in _KEY_NAMES:
         raise HTTPException(status_code=400, detail="Proveedor de API no admitido")
