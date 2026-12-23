@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import os
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 
 from ultron.server import cloud_keys_router as cloud_keys
+
+
+def _request_without_engine():
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=None)))
 
 
 def test_cloud_key_is_saved_without_returning_secret(monkeypatch, tmp_path):
@@ -16,7 +21,7 @@ def test_cloud_key_is_saved_without_returning_secret(monkeypatch, tmp_path):
     result = asyncio.run(cloud_keys.save_cloud_key(cloud_keys.CloudKeyUpdate(
         key_name="OPENAI_API_KEY",
         key_value="sk-test-secret-value",
-    )))
+    )), request=_request_without_engine())
 
     assert result == {"ok": True, "configured": True}
     assert (
@@ -36,7 +41,7 @@ def test_cloud_key_rejects_unknown_provider(monkeypatch, tmp_path):
         asyncio.run(cloud_keys.save_cloud_key(cloud_keys.CloudKeyUpdate(
             key_name="UNSAFE_ENV_VAR",
             key_value="value",
-        )))
+        )), request=_request_without_engine())
     except HTTPException as exc:
         assert exc.status_code == 400
     else:
