@@ -131,7 +131,7 @@ def _requires_approval(tool_name: str) -> bool:
     name = tool_name.lower().replace("-", "_")
     return any(
         marker in name
-        for marker in ("start", "generate", "produce", "render", "delete")
+        for marker in ("start", "generate", "produce", "render", "delete", "create", "make", "upload")
     )
 
 
