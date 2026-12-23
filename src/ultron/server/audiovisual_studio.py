@@ -401,8 +401,10 @@ async def queue_publish(body: PublishRequest):
 
 class TimelineScene(BaseModel):
     asset_id: str = Field(min_length=1, max_length=80)
-    duration_seconds: float = Field(ge=1, le=600)
-    trim_start_seconds: float = Field(default=0, ge=0, le=86400)
+    duration_seconds: float = Field(ge=1, le=600, allow_inf_nan=False)
+    trim_start_seconds: float = Field(
+        default=0, ge=0, le=86400, allow_inf_nan=False
+    )
 
 
 class TimelineUpdate(BaseModel):
@@ -599,6 +601,12 @@ async def render_project(project_id: str):
                 detail=f"FFmpeg no pudo renderizar el proyecto: {detail}",
             )
     except TimeoutError:
+        process.terminate()
+        try:
+            await asyncio.wait_for(process.wait(), timeout=10)
+        except TimeoutError:
+            process.kill()
+            await process.wait()
         output_path.unlink(missing_ok=True)
         raise HTTPException(
             status_code=408, detail="El render superó el límite de 30 minutos"
