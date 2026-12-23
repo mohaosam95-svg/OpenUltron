@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+
+import pytest
+from fastapi import HTTPException
+
+from ultron.server import vidrush_mcp as vidrush
+
+
+def test_paid_and_destructive_tools_require_explicit_approval():
+    assert vidrush._requires_approval("start_video")
+    assert vidrush._requires_approval("generate_thumbnail")
+    assert vidrush._requires_approval("delete_project")
+    assert not vidrush._requires_approval("list_models")
+    assert not vidrush._requires_approval("get_brand_profile")
+    assert not vidrush._requires_approval("get_credits")
+
+
+def test_approval_guard_rejects_unconfirmed_paid_action():
+    with pytest.raises(HTTPException) as error:
+        vidrush._require_approval("start_video", False)
+    assert error.value.status_code == 409
+    vidrush._require_approval("start_video", True)
+    vidrush._require_approval("list_models", False)
+
+
+def test_oauth_encryption_key_is_created_once_and_stays_outside_repo(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("OPENJARVIS_VIDRUSH_STORE_KEY", raising=False)
+    first = vidrush._encryption_key()
+    second = vidrush._encryption_key()
+    key_path = tmp_path / ".openjarvis" / "vidrush" / "oauth-store.key"
+    assert first == second
+    assert len(first) == 64
+    assert key_path.read_text(encoding="utf-8") == first
+    if os.name != "nt":
+        assert key_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_configured_oauth_key_takes_precedence(monkeypatch, tmp_path):
+    monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("OPENJARVIS_VIDRUSH_STORE_KEY", "external-secret")
+    assert vidrush._encryption_key() == "external-secret"
+    assert not (tmp_path / ".openjarvis" / "vidrush" / "oauth-store.key").exists()
+
+
+def test_connection_state_roundtrip_is_atomic_and_contains_no_tokens(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
+    tools = [{
+        "name": "list_models",
+        "description": "List available video models",
+        "inputSchema": {"type": "object", "properties": {}},
+        "requires_approval": False,
+    }]
+    vidrush._write_state({"connected": True, "tools": tools})
+    assert vidrush._read_state() == {"connected": True, "tools": tools}
+    saved = json.loads(
+        (tmp_path / ".openjarvis" / "vidrush" / "connection.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert "access_token" not in json.dumps(saved)
+    assert "refresh_token" not in json.dumps(saved)
