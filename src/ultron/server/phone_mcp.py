@@ -335,7 +335,7 @@ async def _client(server_url: str, callback=None):
             detail="El SDK MCP no está instalado en esta instalación de OpenUltron.",
         ) from exc
     owns_callback = callback is None
-    callback = callback or vidrush_mcp._OAuthCallbackServer()
+    callback = callback or vidrush_mcp._OAuthCallbackServer("Phone MCP")
     try:
         auth = OAuthClientProvider(
             server_url=server_url,
