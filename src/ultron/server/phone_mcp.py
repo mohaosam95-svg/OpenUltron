@@ -559,7 +559,22 @@ def call_agent_tool(tool_name: str, arguments: dict[str, Any], *, approved: bool
             async def invoke():
                 async with _client(state["server_url"]) as client:
                     remote_result = await client.call_tool(tool_name, arguments)
-                    return _result_payload(remote_result)
+                    payload = _result_payload(remote_result)
+                    # Ultron Brain's current text tool loop cannot attach MCP
+                    # image blocks as model vision input. Keep the payload
+                    # bounded and tell the agent to use a fresh semantic read.
+                    payload["content"] = [
+                        (
+                            {
+                                "type": "text",
+                                "text": "Phone MCP returned an image. This text-only Brain route cannot inspect pixels; use a fresh phone_read or the Open-sky live-screen bridge for visual interpretation.",
+                            }
+                            if block.get("type") == "image"
+                            else block
+                        )
+                        for block in payload["content"]
+                    ]
+                    return payload
             result.append(asyncio.run(invoke()))
         except BaseException as exc:
             failure.append(exc)
