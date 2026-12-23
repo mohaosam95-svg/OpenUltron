@@ -351,7 +351,7 @@ export function StudioPage() {
               <input type="checkbox" checked={includeOriginalAudio} onChange={e => setIncludeOriginalAudio(e.target.checked)} className="accent-current"/>
               Conservar el audio original de los clips de vídeo
             </label>
-            <label className="block text-xs mb-3 space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Pista de audio (opcional)
+            <label className="block text-xs mb-3 space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Pista de voz o música (opcional)
               <select className={field} style={fieldStyle} value={audioAssetId} onChange={e => setAudioAssetId(e.target.value)}><option value="">Sin pista externa · silencio</option>{audioAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.filename}</option>)}</select>
             </label>
             <div className="grid sm:grid-cols-3 gap-3 mb-4 rounded-2xl p-3" style={{ background: 'var(--color-bg-secondary)' }}>
@@ -372,7 +372,7 @@ export function StudioPage() {
             <button disabled={rendering || !timelineScenes.length || audioFadeIn + audioFadeOut > timelineScenes.reduce((sum, scene) => sum + scene.duration_seconds, 0)} onClick={() => void saveAndRender()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Film size={16}/>{rendering ? 'Renderizando vídeo…' : 'Guardar montaje y renderizar MP4'}</button>
             {renderUrl && <div className="mt-4 space-y-2"><video controls playsInline src={renderUrl} className="w-full rounded-xl"/><a href={renderUrl} download="ultron-studio.mp4" className="inline-flex text-xs underline" style={{ color: 'var(--color-accent)' }}>Descargar vídeo MP4</a></div>}
           </>}
-          <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render conserva el audio de los clips si activas la opción, mezcla la pista externa y permite ajustar el volumen general y los fundidos. Las transiciones y los subtítulos todavía no están implementados.</p>
+          <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg; FFprobe permite detectar y conservar el audio original. La pista de voz o música se mezcla con el sonido de los clips. Puedes ajustar el volumen general y los fundidos. Las transiciones y los subtítulos todavía no están implementados.</p>
         </section>
 
         <DriveLibraryPanel localAssets={data?.library ?? []}/>
