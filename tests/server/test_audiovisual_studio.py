@@ -121,6 +121,11 @@ def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tm
             "size_bytes": 1234,
             "content_type": "video/mp4",
         }],
+        "renders": [{
+            "id": "render-1",
+            "filename": "render.mp4",
+            "path": str(tmp_path / "secret" / "render.mp4"),
+        }],
     })
     studio._write(state)
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
@@ -131,6 +136,7 @@ def test_studio_library_lists_assets_without_exposing_disk_paths(monkeypatch, tm
     assert result["library"][0]["filename"] == "nasheed.mp4"
     assert "path" not in result["library"][0]
     assert "path" not in result["projects"][0]["assets"][0]
+    assert "path" not in result["projects"][0]["renders"][0]
 
 
 def test_project_persists_generated_script(monkeypatch, tmp_path):
