@@ -148,8 +148,23 @@ async def get_studio(request: Request):
                 "category_name": category,
                 "url": f"/v1/studio/assets/{asset['id']}",
             })
+    public_projects = []
+    for project in data["projects"]:
+        public_projects.append({
+            **{key: value for key, value in project.items() if key not in {"assets", "renders"}},
+            "assets": [
+                {key: value for key, value in asset.items() if key != "path"}
+                for asset in project.get("assets", [])
+            ],
+            "renders": [
+                {key: value for key, value in render.items() if key != "path"}
+                for render in project.get("renders", [])
+            ],
+        })
     return {
-        **data,
+        "categories": data["categories"],
+        "projects": public_projects,
+        "publishing": data["publishing"],
         "library": library,
         "ai": {
             "configured": getattr(request.app.state, "engine", None) is not None,
