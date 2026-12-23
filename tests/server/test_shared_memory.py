@@ -111,3 +111,91 @@ def test_tool_write_requires_explicit_user_request(monkeypatch):
         "Guarda esto en la memoria compartida",
     )
     assert len(called) == 1
+
+
+def test_shared_task_create_assigns_task_to_chatgpt(monkeypatch):
+    document = {"schema_version": 1, "tasks": [], "event_log": []}
+    saved = {}
+
+    monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
+    def save(doc, sha, summary):
+        saved.update({"sha": sha, "summary": summary, "document": doc})
+        return {"commit_sha": "b" * 40}
+    monkeypatch.setattr(shared_memory, "_save_task_queue", save)
+
+    result = shared_memory.create_shared_task(
+        "Review OAuth flow", "Check the consent page and report issues.", "chatgpt", "high"
+    )
+
+    task = result["task"]
+    assert task["assigned_to"] == "chatgpt"
+    assert task["created_by"] == "openultron"
+    assert task["status"] == "pending"
+    assert saved["sha"] == "a" * 40
+    assert saved["document"]["event_log"][-1]["action"] == "created"
+
+
+def test_shared_task_claim_and_complete_requires_claim_owner(monkeypatch):
+    task = {
+        "id": "task-1",
+        "assigned_to": "either",
+        "status": "pending",
+        "claimed_by": None,
+    }
+    document = {"schema_version": 1, "tasks": [task], "event_log": []}
+    saved = []
+    monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
+    monkeypatch.setattr(
+        shared_memory, "_save_task_queue",
+        lambda doc, sha, summary: saved.append((sha, summary)) or {"commit_sha": "b" * 40},
+    )
+
+    claimed = shared_memory.claim_shared_task("task-1", "chatgpt")
+    assert claimed["task"]["status"] == "claimed"
+    assert claimed["task"]["claimed_by"] == "chatgpt"
+
+    completed = shared_memory.update_shared_task(
+        "task-1", "chatgpt", "completed", "OAuth page reviewed; findings reported."
+    )
+    assert completed["task"]["status"] == "completed"
+    assert completed["task"]["claimed_by"] == "chatgpt"
+    assert len(saved) == 2
+
+    with pytest.raises(ValueError, match="Only the agent"):
+        shared_memory.update_shared_task(
+            "task-1", "openultron", "completed", "Attempted to overwrite another agent's result."
+        )
+
+
+def test_shared_task_claim_rejects_wrong_agent(monkeypatch):
+    document = {
+        "schema_version": 1,
+        "tasks": [{
+            "id": "task-2",
+            "assigned_to": "chatgpt",
+            "status": "pending",
+            "claimed_by": None,
+        }],
+        "event_log": [],
+    }
+    monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
+
+    with pytest.raises(ValueError, match="assigned to the other agent"):
+        shared_memory.claim_shared_task("task-2", "openultron")
+
+
+def test_shared_task_list_filters_tasks_for_agent(monkeypatch):
+    document = {
+        "schema_version": 1,
+        "tasks": [
+            {"id": "a", "assigned_to": "chatgpt", "created_by": "openultron", "status": "pending"},
+            {"id": "b", "assigned_to": "openultron", "created_by": "chatgpt", "status": "pending"},
+            {"id": "c", "assigned_to": "either", "created_by": "chatgpt", "status": "completed"},
+        ],
+        "event_log": [],
+    }
+    monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
+
+    result = shared_memory.list_shared_tasks("chatgpt")
+    assert [task["id"] for task in result["tasks"]] == ["a", "c"]
+    assert result["count"] == 2
