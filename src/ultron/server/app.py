@@ -21,8 +21,8 @@ from ultron.server.analytics_routes import (
 )
 from ultron.server.api_routes import include_all_routes
 from ultron.server.audiovisual_studio import router as audiovisual_studio_router
-from ultron.server.comparison import comparison_router
 from ultron.server.cloud_keys_router import router as cloud_keys_router
+from ultron.server.comparison import comparison_router
 from ultron.server.connectors_router import create_connectors_router
 from ultron.server.dashboard import dashboard_router
 from ultron.server.digest_routes import create_digest_router
