@@ -51,7 +51,7 @@ def _root() -> Path:
     path = Path.home() / ".openjarvis" / "drive-memory"
     path.mkdir(parents=True, exist_ok=True)
     try:
-        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- 0700 is owner-only and protects OAuth secrets.
+        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- 0700 is owner-only.
         os.chmod(path, 0o700)
     except OSError:
         pass
@@ -408,7 +408,8 @@ async def drive_memory_oauth_callback(
     pending = vidrush_mcp._pending_oauth_by_state.get(state or "")
     if pending is None or pending.id not in _pending_drive_oauth:
         return HTMLResponse(
-            "<!doctype html><title>Drive Memory</title><p>This authorization is no longer active. Return to OpenUltron Studio.</p>",
+            "<!doctype html><title>Drive Memory</title>"
+            "<p>This authorization is no longer active. Return to OpenUltron Studio.</p>",
             status_code=404,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
@@ -420,12 +421,14 @@ async def drive_memory_oauth_callback(
         error_description=error_description,
     ):
         return HTMLResponse(
-            "<!doctype html><title>Drive Memory</title><p>The OAuth response is invalid. Return to OpenUltron Studio.</p>",
+            "<!doctype html><title>Drive Memory</title>"
+            "<p>The OAuth response is invalid. Return to OpenUltron Studio.</p>",
             status_code=400,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     return HTMLResponse(
-        "<!doctype html><title>Drive Memory</title><p>Authorization received. You can return to OpenUltron Studio.</p>",
+        "<!doctype html><title>Drive Memory</title>"
+        "<p>Authorization received. You can return to OpenUltron Studio.</p>",
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
