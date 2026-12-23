@@ -351,7 +351,6 @@ TOOLS = [
         {"path": _S, "content": _S, "sha": _S, "summary": _S},
         ["path", "content", "sha", "summary"],
     ),
-]
     _fn(
         "shared_task_create",
         "Create a cross-agent task within the user's current authorized objective. Assign it to chatgpt, openultron, or either. Never put secrets or raw private conversations in tasks.",
@@ -390,6 +389,8 @@ TOOLS = [
         },
         ["task_id", "agent", "status", "result"],
     ),
+
+]
 
 NAMES = {tool["function"]["name"] for tool in TOOLS}
 
