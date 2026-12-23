@@ -69,3 +69,11 @@ def test_connection_state_roundtrip_is_atomic_and_contains_no_tokens(
     )
     assert "access_token" not in json.dumps(saved)
     assert "refresh_token" not in json.dumps(saved)
+
+
+def test_oauth_payload_is_encrypted_at_rest(monkeypatch, tmp_path):
+    monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("OPENJARVIS_VIDRUSH_STORE_KEY", raising=False)
+    encrypted = vidrush._encrypt_payload("sensitive-oauth-token")
+    assert b"sensitive-oauth-token" not in encrypted
+    assert vidrush._decrypt_payload(encrypted) == "sensitive-oauth-token"
