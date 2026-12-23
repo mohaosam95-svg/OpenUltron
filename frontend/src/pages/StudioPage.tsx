@@ -6,7 +6,7 @@ import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
 type Category = { id: string; name: string; description: string; color: string };
-type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number };
+type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
@@ -53,6 +53,7 @@ export function StudioPage() {
   const [audioVolume, setAudioVolume] = useState(1);
   const [audioFadeIn, setAudioFadeIn] = useState(0);
   const [audioFadeOut, setAudioFadeOut] = useState(0);
+  const [includeOriginalAudio, setIncludeOriginalAudio] = useState(true);
   const [rendering, setRendering] = useState(false);
   const [renderUrl, setRenderUrl] = useState('');
 
@@ -68,7 +69,7 @@ export function StudioPage() {
     setBusy(true); setError('');
     try {
       const created = await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, script, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
-      setTitle(''); setPrompt(''); setScript(created.script ?? script); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); setAudioVolume(1); setAudioFadeIn(0); setAudioFadeOut(0); await refresh();
+      setTitle(''); setPrompt(''); setScript(created.script ?? script); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); setAudioVolume(1); setAudioFadeIn(0); setAudioFadeOut(0); setIncludeOriginalAudio(true); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -206,6 +207,7 @@ export function StudioPage() {
     setAudioVolume(project?.audio_volume ?? 1);
     setAudioFadeIn(project?.audio_fade_in_seconds ?? 0);
     setAudioFadeOut(project?.audio_fade_out_seconds ?? 0);
+    setIncludeOriginalAudio(project?.include_original_audio ?? true);
     setRenderUrl('');
   };
 
@@ -231,6 +233,7 @@ export function StudioPage() {
           audio_volume: audioVolume,
           audio_fade_in_seconds: audioFadeIn,
           audio_fade_out_seconds: audioFadeOut,
+          include_original_audio: includeOriginalAudio,
         }) });
       const rendered = await request<{ url: string }>('/projects/' + encodeURIComponent(selectedProject) + '/render', { method: 'POST' });
       const response = await apiFetch(rendered.url);
@@ -344,12 +347,16 @@ export function StudioPage() {
                 </div>;
               })}
             </div>
+            <label className="flex items-center gap-2 text-xs mb-3" style={{ color: 'var(--color-text-secondary)' }}>
+              <input type="checkbox" checked={includeOriginalAudio} onChange={e => setIncludeOriginalAudio(e.target.checked)} className="accent-current"/>
+              Conservar el audio original de los clips de vídeo
+            </label>
             <label className="block text-xs mb-3 space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Pista de audio (opcional)
               <select className={field} style={fieldStyle} value={audioAssetId} onChange={e => setAudioAssetId(e.target.value)}><option value="">Sin pista externa · silencio</option>{audioAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.filename}</option>)}</select>
             </label>
             <div className="grid sm:grid-cols-3 gap-3 mb-4 rounded-2xl p-3" style={{ background: 'var(--color-bg-secondary)' }}>
               <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>
-                Volumen · {Math.round(audioVolume * 100)}%
+                Volumen de mezcla · {Math.round(audioVolume * 100)}%
                 <input aria-label="Volumen de la pista de audio" type="range" min="0" max="200" step="5" value={Math.round(audioVolume * 100)} onChange={e => setAudioVolume(Number(e.target.value) / 100)} className="w-full accent-current"/>
               </label>
               <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>
@@ -365,7 +372,7 @@ export function StudioPage() {
             <button disabled={rendering || !timelineScenes.length || audioFadeIn + audioFadeOut > timelineScenes.reduce((sum, scene) => sum + scene.duration_seconds, 0)} onClick={() => void saveAndRender()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Film size={16}/>{rendering ? 'Renderizando vídeo…' : 'Guardar montaje y renderizar MP4'}</button>
             {renderUrl && <div className="mt-4 space-y-2"><video controls playsInline src={renderUrl} className="w-full rounded-xl"/><a href={renderUrl} download="ultron-studio.mp4" className="inline-flex text-xs underline" style={{ color: 'var(--color-accent)' }}>Descargar vídeo MP4</a></div>}
           </>}
-          <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg en el servidor. Puedes ajustar el volumen de la pista externa y aplicar fundidos de entrada y salida. El audio original de los clips, las transiciones y los subtítulos aún no están implementados.</p>
+          <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render conserva el audio de los clips si activas la opción, mezcla la pista externa y permite ajustar el volumen general y los fundidos. Las transiciones y los subtítulos todavía no están implementados.</p>
         </section>
 
         <DriveLibraryPanel localAssets={data?.library ?? []}/>
