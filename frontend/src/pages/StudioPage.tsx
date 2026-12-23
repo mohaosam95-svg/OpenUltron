@@ -166,7 +166,14 @@ export function StudioPage() {
   const selectProject = (projectId: string) => {
     const project = data?.projects.find(item => item.id === projectId);
     setSelectedProject(projectId);
+    setTitle(project?.title ?? '');
+    setPrompt(project?.prompt ?? '');
     setScript(project?.script ?? '');
+    if (project) {
+      setCategoryId(project.category_id);
+      setFormat(project.format);
+      setDuration(project.duration_minutes);
+    }
     setTimelineScenes(project?.timeline ?? []);
     setAudioAssetId(project?.audio_asset_id ?? '');
     setRenderUrl('');
