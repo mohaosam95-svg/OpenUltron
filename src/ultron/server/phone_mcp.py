@@ -34,8 +34,8 @@ _pending_phone_oauth: dict[str, vidrush_mcp._RemoteOAuthCallback] = {}
 def _root() -> Path:
     path = Path.home() / ".openjarvis" / "phone-mcp"
     path.mkdir(parents=True, exist_ok=True)
-    # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- 0700 is owner-only.
-    try:
+    # 0700 is owner-only and is the secure directory mode for OAuth secrets.
+    try:  # nosemgrep
         os.chmod(path, 0o700)
     except OSError:
         pass
