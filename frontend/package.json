@@ -11,11 +11,15 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:web": "node ../scripts/dev-web.mjs",
     "build": "tsc -b && vite build",
     "build:tauri": "tsc -b && vite build --outDir dist",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest run"
+    "test": "vitest run",
+    "predev": "node ../scripts/prepare-ecc.mjs",
+    "prebuild": "node ../scripts/prepare-ecc.mjs",
+    "prebuild:tauri": "node ../scripts/prepare-ecc.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -10,8 +10,9 @@
  * On the PC (browser HUD or desktop app) none of this applies: hub() is '' and
  * every call stays same-origin, exactly as before.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { authHeaders, isTauri } from './api';
+import { deleteCachedPhoneSecret, getCachedPhoneSecret, setCachedPhoneSecret } from './phone-secret';
 import { copyPcKeys, type Paid, type Provider } from './brain';
 
 export type PhoneLink = {
@@ -28,11 +29,12 @@ export type PhoneLink = {
   openai: string;
   paid: Paid | ''; // the one paid AI you switched on, if any
   off: Provider[]; // free ones you switched off
-  gemmaFirst: boolean;
 };
 
 const LINK = 'ultron.phone';
 const QUEUE = 'ultron.phone.queue';
+const SECRET_FIELDS = ['key', 'cloudKey', 'nvidia', 'openrouter', 'google', 'claude', 'openai'] as const;
+const LEGACY_PC_KEYS = 'ultron.phone.pckeys';
 const DEFAULTS: PhoneLink = {
   address: '',
   key: '',
@@ -47,21 +49,85 @@ const DEFAULTS: PhoneLink = {
   openai: '',
   paid: '',
   off: [],
-  gemmaFirst: false,
 };
 
 export const onPhone = (): boolean => isTauri() && /Android/i.test(navigator.userAgent);
 
 export function loadLink(): PhoneLink {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LINK) || '{}') };
+    const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LINK) || '{}') } as PhoneLink;
+    if (onPhone()) for (const field of SECRET_FIELDS) saved[field] = getCachedPhoneSecret('link.' + field) || saved[field] || '';
+    return saved;
   } catch {
-    return DEFAULTS;
+    return { ...DEFAULTS };
   }
 }
 
-export function saveLink(l: PhoneLink): void {
-  localStorage.setItem(LINK, JSON.stringify({ ...l, address: l.address.trim().replace(/\/+$/, '') }));
+/** Move phone credentials out of WebView storage and into Android Keystore. */
+export async function hydratePhoneSecrets(): Promise<void> {
+  if (!onPhone()) return;
+  let legacy: Record<string, unknown> = {};
+  try { legacy = JSON.parse(localStorage.getItem(LINK) || '{}'); } catch { legacy = {}; }
+  for (const field of SECRET_FIELDS) {
+    const name = 'link.' + field;
+    try {
+      const stored = await invoke<{ value?: string }>('plugin:ultronphone|secureGet', { name });
+      const value = stored?.value || (typeof legacy[field] === 'string' ? legacy[field] as string : '');
+      if (value) {
+        setCachedPhoneSecret(name, value);
+        if (!stored?.value) await invoke('plugin:ultronphone|secureSet', { name, value });
+      }
+      legacy[field] = '';
+    } catch {
+      // Keep legacy values in place if secure storage cannot migrate them.
+    }
+  }
+  const legacyPc = localStorage.getItem(LEGACY_PC_KEYS);
+  try {
+    const stored = await invoke<{ value?: string }>('plugin:ultronphone|secureGet', { name: 'pc.keys' });
+    const value = stored?.value || legacyPc || '';
+    if (value) {
+      setCachedPhoneSecret('pc.keys', value);
+      if (!stored?.value) await invoke('plugin:ultronphone|secureSet', { name: 'pc.keys', value });
+    }
+    if (legacyPc && value) localStorage.removeItem(LEGACY_PC_KEYS);
+  } catch {
+    // Keep the legacy copy until the encrypted copy is safely written.
+  }
+  localStorage.setItem(LINK, JSON.stringify(legacy));
+}
+
+export async function saveLink(l: PhoneLink): Promise<void> {
+  const clean = { ...l, address: l.address.trim().replace(/\/+$/, '') };
+  if (onPhone()) {
+    await Promise.all(SECRET_FIELDS.map(async (field) => {
+      const name = 'link.' + field;
+      const value = clean[field] || '';
+      setCachedPhoneSecret(name, value);
+      await invoke('plugin:ultronphone|secureSet', { name, value });
+      clean[field] = '';
+    }));
+  }
+  localStorage.setItem(LINK, JSON.stringify(clean));
+}
+
+export function getPhoneSecret(name: 'pc.keys'): string {
+  return getCachedPhoneSecret(name);
+}
+
+export async function setPhoneSecret(name: 'pc.keys', value: string): Promise<void> {
+  if (!onPhone()) {
+    localStorage.setItem(LEGACY_PC_KEYS, value);
+    return;
+  }
+  setCachedPhoneSecret(name, value);
+  await invoke('plugin:ultronphone|secureSet', { name, value });
+}
+
+export async function deletePhoneSecret(name: 'pc.keys'): Promise<void> {
+  deleteCachedPhoneSecret(name);
+  if (onPhone()) await invoke('plugin:ultronphone|secureDelete', { name });
+  localStorage.removeItem(LEGACY_PC_KEYS);
 }
 
 let synced = false;
@@ -178,6 +244,103 @@ export async function readQr(v: HTMLVideoElement): Promise<string> {
   return r?.text ?? '';
 }
 
+
+/** Android display frames are sent only during a user-started MediaProjection session. */
+export type PhoneScreenFrame = { jpegBase64: string; capturedAt: number };
+let latestPhoneScreenFrame: string | null = null;
+export const getLatestPhoneScreenFrame = (): string | null => latestPhoneScreenFrame;
+
+export async function startPhoneScreenShare(onFrame?: (imageDataUrl: string, capturedAt: number) => void): Promise<void> {
+  if (!onPhone()) throw new Error('Screen sharing is available in the Android app only.');
+  // Never let a frame from a previous capture session satisfy the new-session handshake.
+  latestPhoneScreenFrame = null;
+  const channel = new Channel<PhoneScreenFrame>();
+  channel.onmessage = (frame) => {
+    try {
+      if (!frame.jpegBase64) return;
+      const image = `data:image/jpeg;base64,${frame.jpegBase64}`;
+      latestPhoneScreenFrame = image;
+      onFrame?.(image, frame.capturedAt);
+    } finally {
+      // One in-flight frame only: Android drops newer frames until this ACK arrives.
+      void invoke('plugin:ultronphone|screenFrameAck').catch(() => undefined);
+    }
+  };
+  await invoke('plugin:ultronphone|screenStart', { onFrame: channel });
+}
+
+export async function stopPhoneScreenShare(): Promise<void> {
+  if (!onPhone()) return;
+  await invoke('plugin:ultronphone|screenStop');
+  latestPhoneScreenFrame = null;
+}
+
+export async function phoneScreenSnapshot(): Promise<string | null> {
+  if (!onPhone()) return null;
+  const frame = await invoke<PhoneScreenFrame>('plugin:ultronphone|screenSnapshot');
+  if (!frame.jpegBase64) return null;
+  latestPhoneScreenFrame = `data:image/jpeg;base64,${frame.jpegBase64}`;
+  return latestPhoneScreenFrame;
+}
+
+export async function phoneScreenShareStatus(): Promise<{ active: boolean; error?: string }> {
+  if (!onPhone()) return { active: false, error: 'La captura de pantalla solo está disponible en Android.' };
+  const status = await invoke<{ active: boolean; error?: string }>('plugin:ultronphone|screenStatus');
+  return status;
+}
+
+export async function phoneScreenShareActive(): Promise<boolean> {
+  return (await phoneScreenShareStatus()).active;
+}
+
+export async function phoneAccessibilityEnabled(): Promise<boolean> {
+  if (!onPhone()) return false;
+  const status = await invoke<{ enabled: boolean }>('plugin:ultronphone|accessibilityStatus');
+  return status.enabled;
+}
+
+export async function openPhoneAccessibilitySettings(): Promise<void> {
+  await invoke('plugin:ultronphone|accessibilitySettings');
+}
+
+/** Coordinates are normalized to the current display (0..1), not raw pixels. */
+export const phoneTap = (x: number, y: number): Promise<void> =>
+  invoke('plugin:ultronphone|phoneTap', { x, y });
+export const phoneLongPress = (x: number, y: number, durationMs = 700): Promise<void> =>
+  invoke('plugin:ultronphone|phoneLongPress', { x, y, durationMs });
+export const phoneSwipe = (x: number, y: number, x2: number, y2: number, durationMs = 450): Promise<void> =>
+  invoke('plugin:ultronphone|phoneSwipe', { x, y, x2, y2, durationMs });
+export const phoneScroll = (direction: 'up' | 'down'): Promise<void> =>
+  invoke('plugin:ultronphone|phoneScroll', { direction });
+export const phoneSetText = (text: string): Promise<void> =>
+  invoke('plugin:ultronphone|phoneSetText', { text });
+export const phoneBack = (): Promise<void> => invoke('plugin:ultronphone|phoneBack');
+export const phoneOpenApp = (packageName: string): Promise<void> =>
+  invoke('plugin:ultronphone|phoneOpenApp', { packageName });
+export const phoneListApps = (): Promise<{ apps: { name: string; packageName: string }[] }> =>
+  invoke('plugin:ultronphone|phoneListApps');
+export const phoneOpenUrl = (url: string): Promise<void> =>
+  invoke('plugin:ultronphone|phoneOpenUrl', { url });
+
+
+export type PhoneWorkspaceStatus = { selected: boolean; name: string; writeEnabled: boolean };
+export type PhoneWorkspaceFile = { path: string; name: string; directory: boolean; size: number; mimeType: string };
+
+export const pickPhoneWorkspace = (): Promise<{ selected: boolean }> =>
+  invoke('plugin:ultronphone|workspacePick');
+export const phoneWorkspaceStatus = (): Promise<PhoneWorkspaceStatus> =>
+  invoke('plugin:ultronphone|workspaceStatus');
+export const setPhoneWorkspaceWriteEnabled = (enabled: boolean): Promise<{ writeEnabled: boolean }> =>
+  invoke('plugin:ultronphone|workspaceSetWriteEnabled', { enabled });
+export const phoneWorkspaceList = (path = ''): Promise<{ files: PhoneWorkspaceFile[]; truncated: boolean }> =>
+  invoke('plugin:ultronphone|workspaceList', { path });
+export const phoneWorkspaceSearch = (query: string): Promise<{ matches: { path: string; snippet: string }[]; filesScanned: number }> =>
+  invoke('plugin:ultronphone|workspaceSearch', { query });
+export const phoneWorkspaceRead = (path: string): Promise<{ path: string; text: string; bytes: number }> =>
+  invoke('plugin:ultronphone|workspaceRead', { path });
+export const phoneWorkspaceWrite = (path: string, content: string): Promise<{ path: string; bytes: number }> =>
+  invoke('plugin:ultronphone|workspaceWrite', { path, content });
+
 // ------------------------------------------------------------------- cameras
 export type Cam = 'back' | 'front' | 'both';
 
@@ -198,12 +361,13 @@ export function cameraCommand(said: string, now: Cam): Cam | 'on' | 'off' | null
 
 type Msg = { role: string; content: string };
 /** Standalone phone: put the camera picture into the last question (OpenAI image format). */
-export function withImage(messages: Msg[], image: string | null): object[] {
+export function withImage(messages: Msg[], image: string | null, source: 'screen' | 'camera' = 'camera'): object[] {
   if (!image || !messages.length) return messages;
   const last = messages[messages.length - 1];
-  const text =
-    `${last.content}\n\n(This picture is what my phone camera sees right now. Answer from it. Name things exactly, ` +
-    'read any text, and say so if you cannot tell. If two pictures are side by side, they are my back and front cameras.)';
+  const guidance = source === 'screen'
+    ? 'This is a current screenshot of my Android phone display. Read the visible interface and text; distinguish UI elements from the wallpaper.'
+    : 'This picture is what my phone camera sees right now. Answer from it, name things exactly, read any text, and say so if you cannot tell. If two pictures are side by side, they are my back and front cameras.';
+  const text = `${last.content}\n\n(${guidance})`;
   return [...messages.slice(0, -1), { role: last.role, content: [{ type: 'text', text }, { type: 'image_url', image_url: { url: image } }] }];
 }
 

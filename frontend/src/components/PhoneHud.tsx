@@ -1,7 +1,7 @@
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import '@fontsource-variable/geist';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUp, Camera, MessageSquareText, Mic, Orbit, PersonStanding, Settings2, Square, X } from 'lucide-react';
+import { Accessibility, ArrowUp, Camera, FilePenLine, FolderOpen, MessageSquareText, Mic, MonitorUp, Orbit, PersonStanding, Settings2, Square, X } from 'lucide-react';
 
 /**
  * The phone's face: one living core, one line of large text, one glass dock in thumb
@@ -33,12 +33,20 @@ function greeting(name: string) {
 export function PhoneHud(p: {
   phase: Phase;
   linked: boolean;
-  local: boolean; // Gemma, on this phone, is answering
   log: Line[];
   heard: string;
   callMe: string;
   look: 'orb' | 'humanoid';
   vision: boolean;
+  screenSharing: boolean;
+  onScreenShare: () => void;
+  accessibilityEnabled: boolean;
+  onAccessibilitySettings: () => void;
+  workspaceSelected: boolean;
+  workspaceName: string;
+  workspaceWriteEnabled: boolean;
+  onWorkspacePick: () => void;
+  onWorkspaceWriteToggle: () => void;
   draft: string;
   orb: ReactNode;
   activity: ReactNode;
@@ -68,7 +76,7 @@ export function PhoneHud(p: {
   const waiting = phase === 'thinking' && !(last?.role === 'ultron' && last.text);
   const head = p.heard || (waiting ? asked : talked && reply ? reply : p.vision ? '' : greeting(p.callMe));
   const size = head.length < 70 ? 'l' : head.length < 190 ? 'm' : 's';
-  const state = { idle: 'Tap the core to talk', listening: 'Listening', thinking: p.local ? 'Thinking on this phone. The first answer takes the longest.' : 'Thinking', speaking: 'Speaking' }[phase];
+  const state = { idle: 'Tap the core to talk', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' }[phase];
   const busy = phase === 'thinking' || phase === 'speaking';
   const typed = !!p.draft.trim();
   const note = last?.role === 'system' ? last.text : '';
@@ -128,6 +136,18 @@ export function PhoneHud(p: {
       <form className={`ph-dock ph-dock-${phase}`} onSubmit={submit}>
         <button type="button" className={`ph-ico ${p.vision ? 'on' : ''}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? 'Close the camera' : 'Open the camera'}>
           <Camera size={22} />
+        </button>
+        <button type="button" className={`ph-ico ${p.screenSharing ? 'on' : ''}`} onClick={p.onScreenShare} aria-pressed={p.screenSharing} aria-label={p.screenSharing ? 'Stop live screen sharing' : 'Start live screen sharing'}>
+          <MonitorUp size={22} />
+        </button>
+        <button type="button" className={`ph-ico ${p.accessibilityEnabled ? 'on' : ''}`} onClick={p.onAccessibilitySettings} aria-label={p.accessibilityEnabled ? 'Phone control is enabled' : 'Enable Ultron phone control'}>
+          <Accessibility size={22} />
+        </button>
+        <button type="button" className={`ph-ico ${p.workspaceSelected ? 'on' : ''}`} onClick={p.onWorkspacePick} aria-label={p.workspaceSelected ? 'Change workspace folder' : 'Choose workspace folder'} title={p.workspaceName || 'Choose workspace folder'}>
+          <FolderOpen size={22} />
+        </button>
+        <button type="button" className={`ph-ico ${p.workspaceWriteEnabled ? 'on' : ''}`} onClick={p.onWorkspaceWriteToggle} aria-pressed={p.workspaceWriteEnabled} aria-label={p.workspaceWriteEnabled ? 'Disable workspace writes' : 'Enable workspace writes'}>
+          <FilePenLine size={22} />
         </button>
         <label className="sr-only" htmlFor="ph-input">Message Ultron</label>
         <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.vision ? 'Ask about this' : 'Ask Ultron'} autoComplete="off" enterKeyHint="send" />
