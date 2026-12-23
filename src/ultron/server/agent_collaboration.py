@@ -107,6 +107,88 @@ def _task(row: sqlite3.Row) -> dict[str, Any]:
     return dict(row)
 
 
+def _local_actor() -> str:
+    """Resolve Ultron's own identity without exposing its peer token to the model."""
+    actor = os.environ.get("ULTRON_AGENT_SELF_ID", "ultron").strip()
+    if actor not in _peer_tokens():
+        raise RuntimeError("Ultron agent identity is not configured for collaboration")
+    return actor
+
+
+def delegate_for_local_agent(assigned_to: str, title: str, description: str) -> dict[str, Any]:
+    actor = _local_actor()
+    if assigned_to not in _peer_tokens() or assigned_to == actor:
+        raise ValueError("Choose another configured agent as the recipient")
+    task_id, now = str(uuid.uuid4()), _now()
+    with _lock, _database() as db:
+        db.execute(
+            """INSERT INTO tasks
+            (id,created_by,assigned_to,title,description,status,created_at,updated_at)
+            VALUES(?,?,?,?,?,'queued',?,?)""",
+            (task_id, actor, assigned_to, title.strip()[:160],
+             description.strip()[:12000], now, now),
+        )
+        _event(db, task_id, actor, "delegated", assigned_to)
+        row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+    return _task(row)
+
+
+def list_for_local_agent(box: str = "inbox", limit: int = 30) -> list[dict[str, Any]]:
+    actor = _local_actor()
+    if box not in {"inbox", "outbox", "all"}:
+        raise ValueError("box must be inbox, outbox or all")
+    limit = max(1, min(int(limit), 100))
+    column = {"inbox": "assigned_to", "outbox": "created_by"}.get(box)
+    query, args = "SELECT * FROM tasks", ()
+    if column:
+        query, args = query + f" WHERE {column}=?", (actor,)
+    elif box == "all":
+        query, args = query + " WHERE created_by=? OR assigned_to=?", (actor, actor)
+    with _lock, _database() as db:
+        rows = db.execute(query + " ORDER BY created_at DESC LIMIT ?", (*args, limit)).fetchall()
+    return [_task(row) for row in rows]
+
+
+def claim_for_local_agent(task_id: str) -> dict[str, Any]:
+    actor = _local_actor()
+    with _lock, _database() as db:
+        row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if row is None:
+            raise ValueError("Task not found")
+        if row["assigned_to"] != actor:
+            raise PermissionError("Only the assigned agent can claim this task")
+        if row["status"] != "queued":
+            raise ValueError("Task is not available to claim")
+        now = _now()
+        db.execute(
+            "UPDATE tasks SET status='claimed',claimed_by=?,claimed_at=?,updated_at=? WHERE id=?",
+            (actor, now, now, task_id),
+        )
+        _event(db, task_id, actor, "claimed")
+        return _task(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+
+
+def complete_for_local_agent(task_id: str, status: str, result: str = "") -> dict[str, Any]:
+    actor = _local_actor()
+    if status not in {"completed", "failed"}:
+        raise ValueError("status must be completed or failed")
+    with _lock, _database() as db:
+        row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if row is None:
+            raise ValueError("Task not found")
+        if row["assigned_to"] != actor or row["claimed_by"] != actor:
+            raise PermissionError("Only the agent that claimed this task can complete it")
+        if row["status"] != "claimed":
+            raise ValueError("Task is not currently claimed")
+        now = _now()
+        db.execute(
+            "UPDATE tasks SET status=?,result=?,updated_at=?,completed_at=? WHERE id=?",
+            (status, result[:20000], now, now, task_id),
+        )
+        _event(db, task_id, actor, status, result[:4000])
+        return _task(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+
+
 class DelegateRequest(BaseModel):
     assigned_to: str = Field(min_length=1, max_length=64)
     title: str = Field(min_length=1, max_length=160)
