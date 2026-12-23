@@ -686,7 +686,7 @@ export function UltronPage() {
       // created the MediaProjection virtual display. Do not show a false "live"
       // state: wait for both the active service and its first real frame.
       let captureActive = false;
-      for (let attempt = 0; attempt < 24 && !captureActive; attempt++) {
+      for (let attempt = 0; attempt < 40 && !captureActive; attempt++) {
         await new Promise((resolve) => window.setTimeout(resolve, 250));
         const status = await phoneScreenShareStatus();
         captureActive = status.active;
@@ -699,7 +699,7 @@ export function UltronPage() {
       }
 
       let firstFrame = screenFrameRef.current || getLatestPhoneScreenFrame();
-      for (let attempt = 0; attempt < 24 && !firstFrame; attempt++) {
+      for (let attempt = 0; attempt < 40 && !firstFrame; attempt++) {
         await new Promise((resolve) => window.setTimeout(resolve, 250));
         firstFrame = screenFrameRef.current || getLatestPhoneScreenFrame();
       }
@@ -1109,7 +1109,7 @@ export function UltronPage() {
               // Android acknowledges the consent result before the foreground
               // service has necessarily finished creating its virtual display.
               let captureActive = false;
-              for (let attempt = 0; attempt < 24 && !captureActive; attempt++) {
+              for (let attempt = 0; attempt < 40 && !captureActive; attempt++) {
                 await new Promise((resolve) => setTimeout(resolve, 250));
                 const status = await phoneScreenShareStatus();
                 captureActive = status.active;
@@ -1117,7 +1117,7 @@ export function UltronPage() {
               }
               if (!captureActive) throw new Error('Android no ha iniciado el servicio de captura de pantalla.');
               let firstFrame = screenFrameRef.current || getLatestPhoneScreenFrame();
-              for (let attempt = 0; attempt < 24 && !firstFrame; attempt++) {
+              for (let attempt = 0; attempt < 40 && !firstFrame; attempt++) {
                 await new Promise((resolve) => setTimeout(resolve, 250));
                 firstFrame = screenFrameRef.current || getLatestPhoneScreenFrame();
               }
