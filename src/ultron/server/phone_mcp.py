@@ -474,7 +474,7 @@ async def phone_mcp_oauth_callback(
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     return HTMLResponse(
-        "<!doctype html><title>Phone MCP</title><p>Autorización recibida. Puedes volver a OpenUltron Studio.</p>"
+        "<!doctype html><title>Phone MCP</title><p>Autorización recibida. Puedes volver a OpenUltron Studio.</p>",
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
