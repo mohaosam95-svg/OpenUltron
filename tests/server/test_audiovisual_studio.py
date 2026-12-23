@@ -291,6 +291,7 @@ def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path)
         "audio_volume": 0.75,
         "audio_fade_in_seconds": 0.5,
         "audio_fade_out_seconds": 0.5,
+        "include_original_audio": False,
     })
     studio._write(state)
 
@@ -360,6 +361,7 @@ def test_render_timeout_terminates_ffmpeg_process(monkeypatch, tmp_path):
             "size_bytes": 10,
         }],
         "timeline": [{"asset_id": "clip-1", "duration_seconds": 2}],
+        "include_original_audio": False,
     })
     studio._write(state)
 
@@ -442,10 +444,17 @@ def test_render_creates_a_real_mp4_when_ffmpeg_is_available(
             "color=c=red:s=64x64:r=10",
             "-t",
             "1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=220:sample_rate=48000",
+            "-shortest",
             "-c:v",
             "libx264",
             "-pix_fmt",
             "yuv420p",
+            "-c:a",
+            "aac",
             str(video_path),
         ],
         check=True,
