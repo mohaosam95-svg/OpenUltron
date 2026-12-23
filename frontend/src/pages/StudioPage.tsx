@@ -9,7 +9,7 @@ type Category = { id: string; name: string; description: string; color: string }
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; project_id: string; project_title: string; category_name: string; url: string };
-type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
+type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 const field = 'w-full rounded-2xl border px-4 py-3 text-sm outline-none transition focus:ring-2';
@@ -161,7 +161,7 @@ export function StudioPage() {
 
         <section className="grid lg:grid-cols-[1.05fr_.95fr] gap-5">
           <div className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-            <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-2"><Sparkles size={17} style={{ color: 'var(--color-accent)' }}/><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Crear un vídeo</h2></div><span className="text-[10px]" style={{ color: data?.ai.configured ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>{data?.ai.configured ? 'IA activa · ' + data.ai.mode : 'Configura IA en Ajustes'}</span></div>
+            <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-2"><Sparkles size={17} style={{ color: 'var(--color-accent)' }}/><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Crear un vídeo</h2></div><span className="text-[10px]" style={{ color: data?.ai.configured ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>{data?.ai.configured ? 'IA activa · ' + data.ai.mode + (data.ai.model ? ' · ' + data.ai.model : '') : 'Configura IA en Ajustes'}</span></div>
             <div className="space-y-3">
               <input className={field} style={fieldStyle} placeholder="Título del vídeo" value={title} onChange={e => setTitle(e.target.value)}/>
               <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
