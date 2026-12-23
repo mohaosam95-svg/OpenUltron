@@ -48,7 +48,7 @@ class TestCloudEngineHealth:
             engine = CloudEngine()
             assert engine._openai_client is None
 
-            key_file.write_text("OPENAI_API_KEY=stored-test-key\\n", encoding="utf-8")
+            key_file.write_text("OPENAI_API_KEY=stored-test-key\n", encoding="utf-8")
             engine.reload_api_keys()
             assert engine._openai_client is not None
             fake_openai.OpenAI.assert_called_with(api_key="stored-test-key")
