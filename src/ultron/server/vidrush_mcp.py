@@ -30,6 +30,10 @@ SERVER_URL = "https://mcp.vidrush.ai/mcp"
 def _root() -> Path:
     path = Path.home() / ".openjarvis" / "vidrush"
     path.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
     return path
 
 
@@ -102,6 +106,10 @@ class _VidrushTokenStore:
     def __init__(self) -> None:
         self.directory = _root() / "oauth"
         self.directory.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.directory, 0o700)
+        except OSError:
+            pass
 
     def _read(self, filename: str, model: Any):
         path = self.directory / filename
