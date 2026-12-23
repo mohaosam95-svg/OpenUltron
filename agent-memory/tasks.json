@@ -1,5 +1,26 @@
 {
   "schema_version": 1,
-  "tasks": [],
-  "event_log": []
+  "tasks": [
+    {
+      "id": "chatgpt-smoke-20261223-001",
+      "title": "Smoke test: ChatGPT task queue read/write",
+      "description": "Verify the shared task ledger supports claim, completion, and read-back.",
+      "created_by": "chatgpt",
+      "assigned_to": "chatgpt",
+      "priority": "low",
+      "status": "pending",
+      "claimed_by": null,
+      "created_at": "2026-12-23T16:20:08.350Z",
+      "updated_at": "2026-12-23T16:20:08.350Z",
+      "result": null
+    }
+  ],
+  "event_log": [
+    {
+      "task_id": "chatgpt-smoke-20261223-001",
+      "actor": "chatgpt",
+      "action": "created",
+      "at": "2026-12-23T16:20:08.350Z"
+    }
+  ]
 }
