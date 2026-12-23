@@ -92,7 +92,7 @@ def _reload_active_cloud_engine(request: Request) -> bool:
         if callable(reload_keys):
             reload_keys()
             return True
-        for attribute in ("_inner", "_engine"):
+        for attribute in ("_inner", "_engine", "inner", "engine", "wrapped"):
             inner = getattr(engine, attribute, None)
             if inner is not None:
                 pending.append(inner)
