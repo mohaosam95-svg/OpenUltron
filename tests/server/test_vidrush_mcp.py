@@ -157,7 +157,10 @@ def test_vidrush_tools_are_exposed_to_ultron_only_when_connected(monkeypatch, tm
         {
             "name": "create_video",
             "description": "Create a video",
-            "inputSchema": {"type": "object", "properties": {"prompt": {"type": "string"}}},
+            "inputSchema": {
+                "type": "object",
+                "properties": {"prompt": {"type": "string"}},
+            },
         },
         {
             "name": "list_models",
