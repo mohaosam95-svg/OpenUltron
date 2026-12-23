@@ -43,6 +43,7 @@ def test_cloud_key_is_saved_without_returning_secret(monkeypatch, tmp_path):
     assert status["OPENAI_API_KEY"] is True
     assert "sk-test-secret-value" not in repr(status)
 
+
 def test_cloud_key_rejects_unknown_provider(monkeypatch, tmp_path):
     monkeypatch.setattr(cloud_keys, "_CLOUD_ENV_FILE", tmp_path / "cloud-keys.env")
     try:
@@ -56,7 +57,10 @@ def test_cloud_key_rejects_unknown_provider(monkeypatch, tmp_path):
             )
         )
     except HTTPException as exc:
-        assert exc.status_code ==
+        assert exc.status_code == 400
+    else:
+        raise AssertionError("Unknown environment keys must not be writable")
+
 
 def test_cloud_key_can_be_removed(monkeypatch, tmp_path):
     target = tmp_path / "cloud-keys.env"
