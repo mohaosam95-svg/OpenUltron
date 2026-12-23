@@ -502,6 +502,7 @@ def _modules() -> tuple[Any, ...]:
         pc_control,
         self_dev,
         sentinel_mode,
+        shared_memory,
     )
 
     modules: list[Any] = [
@@ -510,6 +511,7 @@ def _modules() -> tuple[Any, ...]:
         assistant_tools,
         sentinel_mode,
         self_dev,
+        shared_memory,
     ]
     if desktop_control_enabled():
         from ultron.server import desktop_control
