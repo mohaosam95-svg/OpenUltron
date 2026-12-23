@@ -199,3 +199,43 @@ def test_shared_task_list_filters_tasks_for_agent(monkeypatch):
     result = shared_memory.list_shared_tasks("chatgpt")
     assert [task["id"] for task in result["tasks"]] == ["a", "c"]
     assert result["count"] == 2
+
+
+def test_public_repository_blocks_curated_memory_writes(monkeypatch):
+    monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr(shared_memory, "_repository_is_private", lambda _token, _repo: False)
+
+    with pytest.raises(ValueError, match="repository is public"):
+        shared_memory.write_memory(
+            "agent-memory/shared-context.md",
+            "A harmless but non-public memory update.",
+            "a" * 40,
+            "test public-repo guard",
+        )
+
+
+def test_task_queue_writes_remain_available_on_public_repository(monkeypatch):
+    monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr(
+        shared_memory, "_repository_is_private",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("privacy lookup must be skipped")),
+    )
+    seen = {}
+
+    def handler(request):
+        seen["method"] = request.method
+        return httpx.Response(200, json={
+            "commit": {"sha": "b" * 40},
+            "content": {"sha": "c" * 40, "html_url": "https://github.com/example/repo/file"},
+        })
+
+    monkeypatch.setattr(
+        shared_memory, "_client",
+        lambda _token: httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    result = shared_memory.write_memory(
+        "agent-memory/tasks.json", '{"schema_version":1,"tasks":[],"event_log":[]}',
+        "a" * 40, "test task queue",
+    )
+    assert seen["method"] == "PUT"
+    assert result["commit_sha"] == "b" * 40
