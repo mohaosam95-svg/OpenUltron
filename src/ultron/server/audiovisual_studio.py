@@ -339,15 +339,14 @@ async def generate_project_scenes(
         "No inventes citas, datos ni fuentes. Para contenido religioso, "
         "evita atribuciones no verificadas y señala en narration cualquier "
         "dato que requiera revisión. "
-        f"Proyecto: {snapshot['title']}\\nCategoría: {category['name']}\\n"
-        f"Brief: {snapshot.get('prompt', '')}\\nGuion base: "
-        f"{snapshot.get('script', '')}\\nIdioma: {snapshot.get('language', 'es')}\\n"
-        f"Duración total: {snapshot['duration_minutes'] * 60} segundos\\n"
-        f"Número de escenas: {scene_count}\\n"
+        f"Proyecto: {snapshot['title']}\nCategoría: {category['name']}\n"
+        f"Brief: {snapshot.get('prompt', '')}\nGuion base: "
+        f"{snapshot.get('script', '')}\nIdioma: {snapshot.get('language', 'es')}\n"
+        f"Duración total: {snapshot['duration_minutes'] * 60} segundos\n"
+        f"Número de escenas: {scene_count}\n"
         f"Incluir narración: {body.include_narration}"
     )
     import asyncio
-    import inspect
 
     model = getattr(request.app.state, "model", "") or None
     try:
@@ -363,7 +362,7 @@ async def generate_project_scenes(
         ) from exc
     content = result.get("content", "") if isinstance(result, dict) else str(result)
     try:
-        match = re.search(r"\\{[\\s\\S]*\\}", content)
+        match = re.search(r"\{[\s\S]*\}", content)
         if not match:
             raise ValueError("No se encontró un objeto JSON")
         payload = json.loads(match.group(0))
