@@ -398,28 +398,25 @@ TOOLS = [
         "shared_task_list",
         "List shared tasks assigned to this agent or created by it. Use this to check work delegated by the other agent.",
         {
-            "agent": {"type": "string", "enum": ["chatgpt", "openultron"]},
             "status": {"type": "string", "enum": ["pending", "claimed", "completed", "blocked"]},
             "include_completed": {"type": "boolean"},
         },
-        ["agent"],
     ),
     _fn(
         "shared_task_claim",
         "Claim a pending shared task before working on it. The compare-and-swap write prevents two agents claiming the same task simultaneously.",
-        {"task_id": _S, "agent": {"type": "string", "enum": ["chatgpt", "openultron"]}},
-        ["task_id", "agent"],
+        {"task_id": _S},
+        ["task_id"],
     ),
     _fn(
         "shared_task_update",
         "Update a task you have claimed. Mark it completed or blocked with a concise result, or return it to pending if you cannot continue.",
         {
             "task_id": _S,
-            "agent": {"type": "string", "enum": ["chatgpt", "openultron"]},
             "status": {"type": "string", "enum": ["pending", "completed", "blocked"]},
             "result": _S,
         },
-        ["task_id", "agent", "status", "result"],
+        ["task_id", "status", "result"],
     ),
 
 ]
@@ -441,7 +438,7 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
     if name == "shared_task_list":
         try:
             return list_shared_tasks(
-                args.get("agent", "openultron"),
+                "openultron",
                 args.get("status"),
                 bool(args.get("include_completed", False)),
             )
@@ -450,7 +447,7 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
     if name == "shared_task_claim":
         try:
             return claim_shared_task(
-                args.get("task_id", ""), args.get("agent", "openultron")
+                args.get("task_id", ""), "openultron"
             )
         except Exception as exc:
             return f"Could not claim shared task: {exc}"
@@ -458,7 +455,7 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
         try:
             return update_shared_task(
                 args.get("task_id", ""),
-                args.get("agent", "openultron"),
+                "openultron",
                 args.get("status", ""),
                 args.get("result", ""),
             )
