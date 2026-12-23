@@ -357,17 +357,23 @@ def agent_tool_specs() -> list[dict[str, Any]]:
             schema = {"type": "object", "properties": {}}
         description = str(item.get("description") or "Remote VidRush MCP action")
         approval = _requires_approval(remote_name)
-        specs.append({
-            "type": "function",
-            "function": {
-                "name": _agent_tool_alias(remote_name),
-                "description": (
-                    f"VidRush MCP tool: {description} "
-                    + ("Requires explicit user confirmation before execution." if approval else "Read-only operation.")
-                )[:1000],
-                "parameters": schema,
-            },
-        })
+        specs.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": _agent_tool_alias(remote_name),
+                    "description": (
+                        f"VidRush MCP tool: {description} "
+                        + (
+                            "Requires explicit user confirmation before execution."
+                            if approval
+                            else "Read-only operation."
+                        )
+                    )[:1000],
+                    "parameters": schema,
+                },
+            }
+        )
     return specs
 
 
@@ -383,7 +389,9 @@ def resolve_agent_tool(alias: str) -> dict[str, Any] | None:
     return None
 
 
-async def _invoke_tool_async(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+async def _invoke_tool_async(
+    tool_name: str, arguments: dict[str, Any]
+) -> dict[str, Any]:
     async with _client() as client:
         result = await client.call_tool(tool_name, arguments)
     return result.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -404,7 +412,10 @@ def call_agent_tool(
         None,
     )
     if item is None:
-        raise HTTPException(status_code=404, detail="La herramienta VidRush ya no está disponible.")
+        raise HTTPException(
+            status_code=404,
+            detail="La herramienta VidRush ya no está disponible.",
+        )
     _require_approval(tool_name, approved)
 
     result: list[dict[str, Any]] = []
@@ -416,7 +427,11 @@ def call_agent_tool(
         except BaseException as exc:
             failure.append(exc)
 
-    worker = threading.Thread(target=run, name="ultron-vidrush-tool", daemon=True)
+    worker = threading.Thread(
+        target=run,
+        name="ultron-vidrush-tool",
+        daemon=True,
+    )
     worker.start()
     worker.join(timeout=330)
     if worker.is_alive():
