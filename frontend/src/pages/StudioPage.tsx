@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowLeft, ArrowUpRight, Camera, Clapperboard, FolderPlus, Film, Layers3, Loader2, Plus, Send, Settings2, Sparkles, Video } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { apiFetch, synthesizeSpeech } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
@@ -38,6 +38,7 @@ export function StudioPage() {
   const [prompt, setPrompt] = useState('');
   const [script, setScript] = useState('');
   const [generatingScript, setGeneratingScript] = useState(false);
+  const [generatingNarration, setGeneratingNarration] = useState(false);
   const selectedModel = useAppStore(s => s.selectedModel);
   const models = useAppStore(s => s.models);
   const [categoryId, setCategoryId] = useState('islamic');
@@ -96,6 +97,37 @@ export function StudioPage() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setGeneratingScript(false);
+    }
+  };
+
+  const generateNarration = async () => {
+    if (!script.trim() || !selectedProject) return;
+    if (script.trim().length > 5000) {
+      setError('El guion supera el límite actual de 5.000 caracteres para una sola generación de voz.');
+      return;
+    }
+    setGeneratingNarration(true); setError('');
+    try {
+      const audio = await synthesizeSpeech(script.trim());
+      const file = new File([audio], 'narracion-ultron.wav', { type: 'audio/wav' });
+      const form = new FormData();
+      form.append('file', file);
+      const response = await apiFetch(
+        '/v1/studio/projects/' + encodeURIComponent(selectedProject) + '/assets',
+        { method: 'POST', body: form },
+      );
+      if (!response.ok) {
+        let message = 'No se pudo guardar la narración en el proyecto';
+        try { const body = await response.json(); message = body.detail || message; } catch {}
+        throw new Error(message);
+      }
+      const asset = await response.json() as { id: string };
+      setAudioAssetId(asset.id);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGeneratingNarration(false);
     }
   };
 
@@ -200,6 +232,10 @@ export function StudioPage() {
               <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
               <button disabled={generatingScript || !prompt.trim()} onClick={() => void generateScript()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Sparkles size={16}/>{generatingScript ? 'La IA está escribiendo…' : 'Generar guion con IA'}</button>
               <textarea className={field + ' min-h-44 resize-y'} style={fieldStyle} placeholder="El guion generado aparecerá aquí. Puedes revisarlo y editarlo antes de guardar el proyecto." value={script} onChange={e => setScript(e.target.value)}/>
+              <button disabled={generatingNarration || !script.trim() || !selectedProject || script.trim().length > 5000} onClick={() => void generateNarration()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
+                <Video size={16}/>{generatingNarration ? 'Generando narración…' : 'Generar narración WAV y añadir al proyecto'}
+              </button>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>La voz se genera con el servicio TTS configurado en Ultron. Límite actual: 5.000 caracteres por narración.</p>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Categoría<select className={field} style={fieldStyle} value={categoryId} onChange={e => setCategoryId(e.target.value)}>{data?.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
                 <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Formato<select className={field} style={fieldStyle} value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="horizontal">Horizontal · 16:9</option><option value="square">Cuadrado · 1:1</option></select></label>
