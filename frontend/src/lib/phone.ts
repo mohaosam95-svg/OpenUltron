@@ -281,10 +281,14 @@ export async function phoneScreenSnapshot(): Promise<string | null> {
   return latestPhoneScreenFrame;
 }
 
+export async function phoneScreenShareStatus(): Promise<{ active: boolean; error?: string }> {
+  if (!onPhone()) return { active: false, error: 'La captura de pantalla solo está disponible en Android.' };
+  const status = await invoke<{ active: boolean; error?: string }>('plugin:ultronphone|screenStatus');
+  return status;
+}
+
 export async function phoneScreenShareActive(): Promise<boolean> {
-  if (!onPhone()) return false;
-  const status = await invoke<{ active: boolean }>('plugin:ultronphone|screenStatus');
-  return status.active;
+  return (await phoneScreenShareStatus()).active;
 }
 
 export async function phoneAccessibilityEnabled(): Promise<boolean> {
