@@ -256,6 +256,8 @@ async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
         ".mov",
         ".webm",
         ".mkv",
+        ".m4v",
+        ".avi",
         ".jpg",
         ".jpeg",
         ".png",
