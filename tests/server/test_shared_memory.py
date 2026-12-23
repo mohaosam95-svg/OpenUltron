@@ -61,13 +61,16 @@ def test_write_uses_compare_and_swap_sha(monkeypatch):
     def handler(request):
         body = json.loads(request.content)
         seen.update(body)
-        return httpx.Response(200, json={
-            "commit": {"sha": "b" * 40},
-            "content": {
-                "sha": "c" * 40,
-                "html_url": "https://github.com/example/repo/file",
+        return httpx.Response(
+            200,
+            json={
+                "commit": {"sha": "b" * 40},
+                "content": {
+                    "sha": "c" * 40,
+                    "html_url": "https://github.com/example/repo/file",
+                },
             },
-        })
+        )
 
     def client(_token):
         return httpx.Client(transport=httpx.MockTransport(handler))
@@ -85,6 +88,7 @@ def test_tool_write_requires_explicit_user_request(monkeypatch):
     monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
     monkeypatch.setattr(shared_memory, "_repository_is_private", lambda *_args: True)
     called = []
+
     def fake_write(*args):
         called.append(args)
         return {}
@@ -121,13 +125,18 @@ def test_shared_task_create_assigns_task_to_chatgpt(monkeypatch):
     saved = {}
 
     monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
+
     def save(doc, sha, summary):
         saved.update({"sha": sha, "summary": summary, "document": doc})
         return {"commit_sha": "b" * 40}
+
     monkeypatch.setattr(shared_memory, "_save_task_queue", save)
 
     result = shared_memory.create_shared_task(
-        "Review OAuth flow", "Check the consent page and report issues.", "chatgpt", "high"
+        "Review OAuth flow",
+        "Check the consent page and report issues.",
+        "chatgpt",
+        "high",
     )
 
     task = result["task"]
@@ -149,8 +158,11 @@ def test_shared_task_claim_and_complete_requires_claim_owner(monkeypatch):
     saved = []
     monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
     monkeypatch.setattr(
-        shared_memory, "_save_task_queue",
-        lambda doc, sha, summary: saved.append((sha, summary)) or {"commit_sha": "b" * 40},
+        shared_memory,
+        "_save_task_queue",
+        lambda doc, sha, summary: (
+            saved.append((sha, summary)) or {"commit_sha": "b" * 40}
+        ),
     )
 
     claimed = shared_memory.claim_shared_task("task-1", "chatgpt")
@@ -166,19 +178,24 @@ def test_shared_task_claim_and_complete_requires_claim_owner(monkeypatch):
 
     with pytest.raises(ValueError, match="Only the agent"):
         shared_memory.update_shared_task(
-            "task-1", "openultron", "completed", "Attempted to overwrite another agent's result."
+            "task-1",
+            "openultron",
+            "completed",
+            "Attempted to overwrite another agent's result.",
         )
 
 
 def test_shared_task_claim_rejects_wrong_agent(monkeypatch):
     document = {
         "schema_version": 1,
-        "tasks": [{
-            "id": "task-2",
-            "assigned_to": "chatgpt",
-            "status": "pending",
-            "claimed_by": None,
-        }],
+        "tasks": [
+            {
+                "id": "task-2",
+                "assigned_to": "chatgpt",
+                "status": "pending",
+                "claimed_by": None,
+            }
+        ],
         "event_log": [],
     }
     monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
@@ -191,9 +208,24 @@ def test_shared_task_list_filters_tasks_for_agent(monkeypatch):
     document = {
         "schema_version": 1,
         "tasks": [
-            {"id": "a", "assigned_to": "chatgpt", "created_by": "openultron", "status": "pending"},
-            {"id": "b", "assigned_to": "openultron", "created_by": "chatgpt", "status": "pending"},
-            {"id": "c", "assigned_to": "either", "created_by": "chatgpt", "status": "completed"},
+            {
+                "id": "a",
+                "assigned_to": "chatgpt",
+                "created_by": "openultron",
+                "status": "pending",
+            },
+            {
+                "id": "b",
+                "assigned_to": "openultron",
+                "created_by": "chatgpt",
+                "status": "pending",
+            },
+            {
+                "id": "c",
+                "assigned_to": "either",
+                "created_by": "chatgpt",
+                "status": "completed",
+            },
         ],
         "event_log": [],
     }
@@ -206,7 +238,9 @@ def test_shared_task_list_filters_tasks_for_agent(monkeypatch):
 
 def test_public_repository_blocks_curated_memory_writes(monkeypatch):
     monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
-    monkeypatch.setattr(shared_memory, "_repository_is_private", lambda _token, _repo: False)
+    monkeypatch.setattr(
+        shared_memory, "_repository_is_private", lambda _token, _repo: False
+    )
 
     with pytest.raises(ValueError, match="repository is public"):
         shared_memory.write_memory(
@@ -220,25 +254,37 @@ def test_public_repository_blocks_curated_memory_writes(monkeypatch):
 def test_task_queue_writes_remain_available_on_public_repository(monkeypatch):
     monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
     monkeypatch.setattr(
-        shared_memory, "_repository_is_private",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("privacy lookup must be skipped")),
+        shared_memory,
+        "_repository_is_private",
+        lambda *_args: (_ for _ in ()).throw(
+            AssertionError("privacy lookup must be skipped")
+        ),
     )
     seen = {}
 
     def handler(request):
         seen["method"] = request.method
-        return httpx.Response(200, json={
-            "commit": {"sha": "b" * 40},
-            "content": {"sha": "c" * 40, "html_url": "https://github.com/example/repo/file"},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "commit": {"sha": "b" * 40},
+                "content": {
+                    "sha": "c" * 40,
+                    "html_url": "https://github.com/example/repo/file",
+                },
+            },
+        )
 
     monkeypatch.setattr(
-        shared_memory, "_client",
+        shared_memory,
+        "_client",
         lambda _token: httpx.Client(transport=httpx.MockTransport(handler)),
     )
     result = shared_memory.write_memory(
-        "agent-memory/tasks.json", '{"schema_version":1,"tasks":[],"event_log":[]}',
-        "a" * 40, "test task queue",
+        "agent-memory/tasks.json",
+        '{"schema_version":1,"tasks":[],"event_log":[]}',
+        "a" * 40,
+        "test task queue",
     )
     assert seen["method"] == "PUT"
     assert result["commit_sha"] == "b" * 40
@@ -255,7 +301,8 @@ def test_blocked_task_can_be_reclaimed_by_the_other_agent(monkeypatch):
     document = {"schema_version": 1, "tasks": [task], "event_log": []}
     monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
     monkeypatch.setattr(
-        shared_memory, "_save_task_queue",
+        shared_memory,
+        "_save_task_queue",
         lambda *_args: {"commit_sha": "b" * 40},
     )
 
@@ -289,9 +336,7 @@ def test_generic_memory_write_tool_refuses_public_repository(monkeypatch):
 )
 def test_public_task_queue_rejects_personal_data(description):
     with pytest.raises(ValueError, match="email addresses"):
-        shared_memory.create_shared_task(
-            "A task", description, assigned_to="chatgpt"
-        )
+        shared_memory.create_shared_task("A task", description, assigned_to="chatgpt")
 
 
 def test_public_repository_blocks_curated_memory_reads(monkeypatch):

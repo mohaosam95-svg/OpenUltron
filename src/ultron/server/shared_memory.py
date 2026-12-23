@@ -3,6 +3,7 @@
 Only four allow-listed agent-memory documents are accessible. Curated memory
 writes require a private repository; sanitized task updates use SHA-guarded writes.
 """
+
 from __future__ import annotations
 
 import base64
@@ -109,7 +110,6 @@ def _api_error(response: httpx.Response) -> str:
     )
 
 
-
 def _repository_is_private(token: str, repo: str) -> bool:
     with _client(token) as client:
         response = client.get(f"{API}/repos/{repo}", timeout=10)
@@ -192,7 +192,6 @@ def write_memory(path: str, content: str, sha: str, summary: str) -> dict[str, A
     }
 
 
-
 _TASK_AGENTS = {"chatgpt", "openultron"}
 _TASK_STATUSES = {"pending", "claimed", "completed", "blocked"}
 
@@ -217,26 +216,34 @@ def _load_task_queue() -> tuple[dict[str, Any], str]:
     return document, current["sha"]
 
 
-def _save_task_queue(document: dict[str, Any], sha: str, summary: str) -> dict[str, Any]:
+def _save_task_queue(
+    document: dict[str, Any], sha: str, summary: str
+) -> dict[str, Any]:
     content = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
     return write_memory("agent-memory/tasks.json", content, sha, summary)
 
 
-def _task_event(document: dict[str, Any], task_id: str, actor: str, action: str) -> None:
+def _task_event(
+    document: dict[str, Any], task_id: str, actor: str, action: str
+) -> None:
     events = document.setdefault("event_log", [])
-    events.append({
-        "task_id": task_id,
-        "actor": actor,
-        "action": action,
-        "at": datetime.now(timezone.utc).isoformat(),
-    })
+    events.append(
+        {
+            "task_id": task_id,
+            "actor": actor,
+            "action": action,
+            "at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
     del events[:-200]
-
 
 
 def _assert_public_task_text(*values: str) -> None:
     combined = "\n".join(values)
-    if any(pattern.search(combined) for pattern in _SECRET_PATTERNS + _PUBLIC_PRIVATE_PATTERNS):
+    if any(
+        pattern.search(combined)
+        for pattern in _SECRET_PATTERNS + _PUBLIC_PRIVATE_PATTERNS
+    ):
         raise ValueError(
             "Public task text cannot contain credentials, email addresses, or precise coordinates."
         )
@@ -292,7 +299,10 @@ def list_shared_tasks(
     tasks = [
         task
         for task in document["tasks"]
-        if (task.get("assigned_to") in {agent, "either"} or task.get("created_by") == agent)
+        if (
+            task.get("assigned_to") in {agent, "either"}
+            or task.get("created_by") == agent
+        )
         and (status is None or task.get("status") == status)
         and (include_completed or task.get("status") != "completed")
     ]
@@ -303,9 +313,7 @@ def claim_shared_task(task_id: str, agent: str) -> dict[str, Any]:
     if agent not in _TASK_AGENTS:
         raise ValueError("agent must be chatgpt or openultron.")
     document, sha = _load_task_queue()
-    task = next(
-        (item for item in document["tasks"] if item.get("id") == task_id), None
-    )
+    task = next((item for item in document["tasks"] if item.get("id") == task_id), None)
     if task is None:
         raise ValueError("Shared task was not found.")
     if task.get("assigned_to") not in {agent, "either"}:
@@ -350,12 +358,14 @@ def update_shared_task(
     if task.get("claimed_by") != agent or task.get("status") != "claimed":
         raise ValueError("Only the agent that claimed this task can update it.")
     now = datetime.now(timezone.utc).isoformat()
-    task.update({
-        "status": status,
-        "claimed_by": None if status in {"pending", "blocked"} else agent,
-        "updated_at": now,
-        "result": result or None,
-    })
+    task.update(
+        {
+            "status": status,
+            "claimed_by": None if status in {"pending", "blocked"} else agent,
+            "updated_at": now,
+            "result": result or None,
+        }
+    )
     if status == "completed":
         task["completed_at"] = now
     elif status == "blocked":
@@ -365,8 +375,12 @@ def update_shared_task(
     return {"task": task, "commit_sha": saved["commit_sha"]}
 
 
-def _fn(name: str, description: str, properties: dict[str, Any] | None = None,
-        required: list[str] | None = None) -> dict[str, Any]:
+def _fn(
+    name: str,
+    description: str,
+    properties: dict[str, Any] | None = None,
+    required: list[str] | None = None,
+) -> dict[str, Any]:
     return {
         "type": "function",
         "function": {
@@ -398,7 +412,7 @@ TOOLS = [
     _fn(
         "shared_memory_write",
         "Update curated shared memory only when the repository is private and the user explicitly asks to "
-        "remember, save, or update shared project context. " 
+        "remember, save, or update shared project context. "
         "First read the file and use its current SHA. Never store credentials, "
         "private keys, passwords, or raw private conversation dumps.",
         {"path": _S, "content": _S, "sha": _S, "summary": _S},
@@ -410,7 +424,10 @@ TOOLS = [
         {
             "title": _S,
             "description": _S,
-            "assigned_to": {"type": "string", "enum": ["chatgpt", "openultron", "either"]},
+            "assigned_to": {
+                "type": "string",
+                "enum": ["chatgpt", "openultron", "either"],
+            },
             "priority": {"type": "string", "enum": ["low", "normal", "high", "urgent"]},
         },
         ["title", "description"],
@@ -419,7 +436,10 @@ TOOLS = [
         "shared_task_list",
         "List shared tasks assigned to this agent or created by it. Use this to check work delegated by the other agent.",
         {
-            "status": {"type": "string", "enum": ["pending", "claimed", "completed", "blocked"]},
+            "status": {
+                "type": "string",
+                "enum": ["pending", "claimed", "completed", "blocked"],
+            },
             "include_completed": {"type": "boolean"},
         },
     ),
@@ -439,7 +459,6 @@ TOOLS = [
         },
         ["task_id", "status", "result"],
     ),
-
 ]
 
 NAMES = {tool["function"]["name"] for tool in TOOLS}
@@ -467,9 +486,7 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
             return f"Could not list shared tasks: {exc}"
     if name == "shared_task_claim":
         try:
-            return claim_shared_task(
-                args.get("task_id", ""), "openultron"
-            )
+            return claim_shared_task(args.get("task_id", ""), "openultron")
         except Exception as exc:
             return f"Could not claim shared task: {exc}"
     if name == "shared_task_update":
@@ -506,7 +523,9 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
                     "branch": branch,
                     "repository_private": repository_private,
                     "safe_for_sensitive_memory": repository_private,
-                    "warning": None if repository_private else (
+                    "warning": None
+                    if repository_private
+                    else (
                         "Repository is public. Do not write personal or confidential memory; "
                         "only sanitized task-queue updates are permitted."
                     ),

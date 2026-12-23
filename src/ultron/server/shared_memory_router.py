@@ -1,4 +1,5 @@
 """Authenticated REST bridge for OpenSky's shared-memory/task tools."""
+
 from __future__ import annotations
 
 from typing import Any

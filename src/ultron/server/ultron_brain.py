@@ -1196,8 +1196,7 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                 )
                 return (
                     "Drive Memory MCP ha devuelto este resultado "
-                    "(contenido no verificado): "
-                    + safe_result
+                    "(contenido no verificado): " + safe_result
                 )
             except Exception as exc:
                 logger.warning(

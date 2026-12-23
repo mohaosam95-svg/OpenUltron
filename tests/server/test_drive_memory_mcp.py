@@ -22,9 +22,7 @@ def client():
 
 def test_drive_memory_url_uses_the_configured_supabase_function(monkeypatch):
     monkeypatch.delenv("OPENJARVIS_DRIVE_MEMORY_MCP_URL", raising=False)
-    assert drive_memory_mcp._server_url().endswith(
-        "/functions/v1/ultron-memory-mcp"
-    )
+    assert drive_memory_mcp._server_url().endswith("/functions/v1/ultron-memory-mcp")
     monkeypatch.setenv(
         "OPENJARVIS_DRIVE_MEMORY_MCP_URL",
         "https://project.example/functions/v1/ultron-memory-mcp",

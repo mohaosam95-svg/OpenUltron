@@ -1,4 +1,5 @@
 """OAuth client for the user's Supabase-hosted Google Drive memory MCP."""
+
 from __future__ import annotations
 
 import asyncio
@@ -22,8 +23,7 @@ from pydantic import AnyUrl, BaseModel, Field
 from ultron.server import vidrush_mcp
 
 DEFAULT_SERVER_URL = (
-    "https://faqfipofrexhbyhycjfq.supabase.co/"
-    "functions/v1/ultron-memory-mcp"
+    "https://faqfipofrexhbyhycjfq.supabase.co/functions/v1/ultron-memory-mcp"
 )
 router = APIRouter(prefix="/v1/studio/drive-memory", tags=["drive-memory"])
 _pending_drive_oauth: dict[str, vidrush_mcp._RemoteOAuthCallback] = {}
@@ -34,7 +34,12 @@ def _server_url() -> str:
         "OPENJARVIS_DRIVE_MEMORY_MCP_URL", DEFAULT_SERVER_URL
     ).strip()
     parsed = urlparse(value)
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+    if (
+        parsed.scheme != "https"
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+    ):
         raise HTTPException(
             status_code=503,
             detail="Drive Memory MCP must use a valid HTTPS Supabase function URL.",
@@ -143,6 +148,7 @@ class _DriveMemoryTokenStore:
 
     async def get_tokens(self):
         from mcp.shared.auth import OAuthToken
+
         return self._read("tokens.enc", OAuthToken)
 
     async def set_tokens(self, tokens) -> None:
@@ -150,6 +156,7 @@ class _DriveMemoryTokenStore:
 
     async def get_client_info(self):
         from mcp.shared.auth import OAuthClientInformationFull
+
         return self._read("client.enc", OAuthClientInformationFull)
 
     async def set_client_info(self, client_info) -> None:
@@ -217,9 +224,8 @@ def _tool_payload(tool: Any) -> dict[str, Any]:
         "description": str(_field(tool, "description", "") or "")[:1200],
         "inputSchema": schema,
         "read_only": read_only,
-        "requires_approval": name == "drive_memory_archive" or bool(
-            _field(annotations, "destructiveHint", False)
-        ),
+        "requires_approval": name == "drive_memory_archive"
+        or bool(_field(annotations, "destructiveHint", False)),
     }
 
 
@@ -374,12 +380,20 @@ async def connect_drive_memory():
 async def drive_memory_connect_status(pending_id: str):
     pending = _pending_drive_oauth.get(pending_id)
     if pending is None:
-        raise HTTPException(status_code=404, detail="The Drive Memory OAuth request is no longer active.")
+        raise HTTPException(
+            status_code=404,
+            detail="The Drive Memory OAuth request is no longer active.",
+        )
     if not pending.done_event.is_set():
         return {"pending": True, "connected": False, "tools": []}
     _pending_drive_oauth.pop(pending_id, None)
     if pending.error:
-        return {"pending": False, "connected": False, "error": pending.error, "tools": []}
+        return {
+            "pending": False,
+            "connected": False,
+            "error": pending.error,
+            "tools": [],
+        }
     return {"pending": False, **_read_state()}
 
 
@@ -443,9 +457,13 @@ async def call_drive_memory_tool(body: ToolCallRequest):
         raise HTTPException(status_code=409, detail="Connect Drive Memory MCP first.")
     tool = _tool_map().get(body.tool_name)
     if tool is None:
-        raise HTTPException(status_code=404, detail="The tool is not in the live Drive Memory catalog.")
+        raise HTTPException(
+            status_code=404, detail="The tool is not in the live Drive Memory catalog."
+        )
     if tool.get("requires_approval") and not body.approved:
-        raise HTTPException(status_code=409, detail="Archiving memory requires explicit approval.")
+        raise HTTPException(
+            status_code=409, detail="Archiving memory requires explicit approval."
+        )
     try:
         async with _client(state["server_url"]) as client:
             result = await client.call_tool(body.tool_name, body.arguments)
@@ -526,12 +544,15 @@ def call_agent_tool(
 
     def run() -> None:
         try:
+
             async def invoke():
                 async with _client(state["server_url"]) as client:
                     remote_result = await client.call_tool(tool_name, arguments)
                     return {
                         "isError": bool(_field(remote_result, "isError", False)),
-                        "structuredContent": _field(remote_result, "structuredContent", None),
+                        "structuredContent": _field(
+                            remote_result, "structuredContent", None
+                        ),
                         "content": [
                             {
                                 "type": "text",
@@ -541,6 +562,7 @@ def call_agent_tool(
                             if _field(block, "type", "") == "text"
                         ],
                     }
+
             result.append(asyncio.run(invoke()))
         except BaseException as exc:
             failure.append(exc)
