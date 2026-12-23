@@ -11,6 +11,7 @@ from ultron.server import shared_memory
 
 def test_read_memory_uses_allowlist_and_decodes(monkeypatch):
     monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr(shared_memory, "_repository_is_private", lambda *_args: True)
     payload = {
         "encoding": "base64",
         "content": base64.b64encode(b'{"schema_version":1}').decode(),
@@ -289,3 +290,11 @@ def test_public_task_queue_rejects_personal_data(description):
         shared_memory.create_shared_task(
             "A task", description, assigned_to="chatgpt"
         )
+
+
+def test_public_repository_blocks_curated_memory_reads(monkeypatch):
+    monkeypatch.setenv("ULTRON_SHARED_MEMORY_GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr(shared_memory, "_repository_is_private", lambda *_args: False)
+
+    with pytest.raises(ValueError, match="repository is public"):
+        shared_memory.read_memory("agent-memory/shared-context.md")
