@@ -35,7 +35,6 @@ class TestEstimateCost:
 
 
 class TestCloudEngineHealth:
-
     def test_loads_saved_openai_key_and_reloads_after_delete(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path
     ) -> None:
