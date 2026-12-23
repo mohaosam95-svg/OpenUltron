@@ -332,7 +332,14 @@ def _requires_approval(tool_name: str) -> bool:
     return any(
         marker in name
         for marker in (
-            "start", "generate", "produce", "render", "delete", "create", "make", "upload"
+            "start",
+            "generate",
+            "produce",
+            "render",
+            "delete",
+            "create",
+            "make",
+            "upload",
         )
     )
 
@@ -375,7 +382,10 @@ async def connect_vidrush():
     except Exception as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"No se pudo completar la conexión OAuth con VidRush: {exc}",
+            detail=(
+                "No se pudo completar la conexión OAuth con VidRush "
+                f"({type(exc).__name__}). Comprueba la autorización y la conexión."
+            ),
         ) from exc
     _write_state({"connected": True, "tools": tools})
     return {"connected": True, "server_url": SERVER_URL, "tools": tools}
@@ -421,6 +431,9 @@ async def call_vidrush_tool(body: ToolCallRequest):
     except Exception as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"VidRush no pudo completar la herramienta solicitada: {exc}",
+            detail=(
+                "VidRush no pudo completar la herramienta solicitada "
+                f"({type(exc).__name__}). Revisa los argumentos y el estado del proyecto."
+            ),
         ) from exc
     return result.model_dump(mode="json", by_alias=True, exclude_none=True)
