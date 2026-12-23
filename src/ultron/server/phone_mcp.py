@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import tempfile
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -550,8 +551,33 @@ def call_agent_tool(tool_name: str, arguments: dict[str, Any], *, approved: bool
         raise RuntimeError("Phone MCP tool is no longer in the live catalog.")
     if item.get("requires_approval") and not approved:
         raise PermissionError("This Phone MCP action requires explicit user approval.")
-    async def invoke():
-        async with _client(state["server_url"]) as client:
-            result = await client.call_tool(tool_name, arguments)
-            return _result_payload(result)
-    return asyncio.run(invoke())
+    result: list[dict[str, Any]] = []
+    failure: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            async def invoke():
+                async with _client(state["server_url"]) as client:
+                    remote_result = await client.call_tool(tool_name, arguments)
+                    return _result_payload(remote_result)
+            result.append(asyncio.run(invoke()))
+        except BaseException as exc:
+            failure.append(exc)
+
+    worker = threading.Thread(
+        target=run,
+        name="ultron-phone-mcp-tool",
+        daemon=True,
+    )
+    worker.start()
+    worker.join(timeout=330)
+    if worker.is_alive():
+        raise TimeoutError("Phone MCP no respondió dentro del límite de 330 segundos.")
+    if failure:
+        exc = failure[0]
+        if isinstance(exc, HTTPException):
+            raise exc
+        raise RuntimeError(
+            f"Phone MCP no pudo completar la herramienta ({type(exc).__name__})."
+        ) from exc
+    return result[0]
