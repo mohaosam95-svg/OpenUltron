@@ -481,6 +481,13 @@ class TimelineScene(BaseModel):
 class TimelineUpdate(BaseModel):
     scenes: list[TimelineScene] = Field(min_length=1, max_length=100)
     audio_asset_id: str | None = Field(default=None, max_length=80)
+    audio_volume: float = Field(default=1, ge=0, le=2, allow_inf_nan=False)
+    audio_fade_in_seconds: float = Field(
+        default=0, ge=0, le=30, allow_inf_nan=False
+    )
+    audio_fade_out_seconds: float = Field(
+        default=0, ge=0, le=30, allow_inf_nan=False
+    )
 
 
 def _find_project_asset(
@@ -514,6 +521,14 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
                 status_code=400,
                 detail="La línea de tiempo no puede superar 90 minutos",
             )
+        if (
+            body.audio_fade_in_seconds + body.audio_fade_out_seconds
+            > total_duration
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="La suma de los fundidos supera la duración del vídeo",
+            )
         for scene in body.scenes:
             asset = _find_project_asset(project, scene.asset_id)
             if asset is None:
@@ -544,12 +559,18 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
             _safe_media_path(audio)
         project["timeline"] = scenes
         project["audio_asset_id"] = audio_asset_id
+        project["audio_volume"] = body.audio_volume
+        project["audio_fade_in_seconds"] = body.audio_fade_in_seconds
+        project["audio_fade_out_seconds"] = body.audio_fade_out_seconds
         project["updated_at"] = _now()
         _write(data)
     return {
         "project_id": project_id,
         "scenes": scenes,
         "audio_asset_id": audio_asset_id,
+        "audio_volume": body.audio_volume,
+        "audio_fade_in_seconds": body.audio_fade_in_seconds,
+        "audio_fade_out_seconds": body.audio_fade_out_seconds,
         "duration_seconds": total_duration,
     }
 
@@ -594,6 +615,9 @@ async def render_project(project_id: str):
                 Path(asset["filename"]).suffix.lower(),
             ))
         audio_asset_id = project.get("audio_asset_id")
+        audio_volume = float(project.get("audio_volume", 1))
+        audio_fade_in = float(project.get("audio_fade_in_seconds", 0))
+        audio_fade_out = float(project.get("audio_fade_out_seconds", 0))
         audio_asset = assets.get(audio_asset_id) if audio_asset_id else None
         audio_path = _safe_media_path(audio_asset) if audio_asset else None
         video_format = project.get("format", "vertical")
@@ -648,10 +672,22 @@ async def render_project(project_id: str):
     filter_parts.append(
         "".join(video_labels) + f"concat=n={len(video_labels)}:v=1:a=0[outv]"
     )
+    audio_filters = [
+        f"volume={audio_volume}",
+        f"atrim=duration={total_duration}",
+        "asetpts=PTS-STARTPTS",
+    ]
+    if audio_fade_in > 0:
+        audio_filters.append(f"afade=t=in:st=0:d={audio_fade_in}")
+    if audio_fade_out > 0:
+        fade_start = max(0, total_duration - audio_fade_out)
+        audio_filters.append(
+            f"afade=t=out:st={fade_start}:d={audio_fade_out}"
+        )
     command.extend([
         "-filter_complex", ";".join(filter_parts),
         "-map", "[outv]", "-map", f"{audio_input_index}:a:0",
-        "-af", f"atrim=duration={total_duration},asetpts=PTS-STARTPTS",
+        "-af", ",".join(audio_filters),
         "-t", str(total_duration), "-c:v", "libx264", "-preset", "veryfast",
         "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac",
         "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
