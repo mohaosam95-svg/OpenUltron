@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import os
 import re
+from datetime import datetime, timezone
+from uuid import uuid4
 from typing import Any
 from urllib.parse import quote
 
@@ -165,6 +168,150 @@ def write_memory(path: str, content: str, sha: str, summary: str) -> dict[str, A
     }
 
 
+
+_TASK_AGENTS = {"chatgpt", "openultron"}
+_TASK_STATUSES = {"pending", "claimed", "completed", "blocked"}
+
+
+def _load_task_queue() -> tuple[dict[str, Any], str]:
+    current = read_memory("agent-memory/tasks.json")
+    try:
+        document = json.loads(current["content"])
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("The shared task queue is not valid JSON.") from exc
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != 1
+        or not isinstance(document.get("tasks"), list)
+    ):
+        raise RuntimeError("The shared task queue has an unsupported schema.")
+    if not isinstance(document.get("event_log", []), list):
+        raise RuntimeError("The shared task event log is invalid.")
+    document.setdefault("event_log", [])
+    return document, current["sha"]
+
+
+def _save_task_queue(document: dict[str, Any], sha: str, summary: str) -> dict[str, Any]:
+    content = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
+    return write_memory("agent-memory/tasks.json", content, sha, summary)
+
+
+def _task_event(document: dict[str, Any], task_id: str, actor: str, action: str) -> None:
+    events = document.setdefault("event_log", [])
+    events.append({
+        "task_id": task_id,
+        "actor": actor,
+        "action": action,
+        "at": datetime.now(timezone.utc).isoformat(),
+    })
+    del events[:-200]
+
+
+def create_shared_task(
+    title: str, description: str, assigned_to: str = "either", priority: str = "normal"
+) -> dict[str, Any]:
+    title = str(title or "").strip()
+    description = str(description or "").strip()
+    if not title or len(title) > 180:
+        raise ValueError("Task title must contain 1–180 characters.")
+    if not description or len(description) > 5000:
+        raise ValueError("Task description must contain 1–5000 characters.")
+    if assigned_to not in _TASK_AGENTS | {"either"}:
+        raise ValueError("assigned_to must be chatgpt, openultron, or either.")
+    if priority not in {"low", "normal", "high", "urgent"}:
+        raise ValueError("Task priority is invalid.")
+    document, sha = _load_task_queue()
+    task = {
+        "id": str(uuid4()),
+        "title": title,
+        "description": description,
+        "created_by": "openultron",
+        "assigned_to": assigned_to,
+        "priority": priority,
+        "status": "pending",
+        "claimed_by": None,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "result": None,
+    }
+    document["tasks"].append(task)
+    _task_event(document, task["id"], "openultron", "created")
+    saved = _save_task_queue(document, sha, "create delegated task")
+    return {"task": task, "commit_sha": saved["commit_sha"]}
+
+
+def list_shared_tasks(
+    agent: str = "openultron", status: str | None = None, include_completed: bool = False
+) -> dict[str, Any]:
+    if agent not in _TASK_AGENTS:
+        raise ValueError("agent must be chatgpt or openultron.")
+    if status is not None and status not in _TASK_STATUSES:
+        raise ValueError("Task status is invalid.")
+    document, _ = _load_task_queue()
+    tasks = [
+        task for task in document["tasks"]
+        if isinstance(task, dict)
+        and (task.get("assigned_to") in {agent, "either"} or task.get("created_by") == agent)
+        and (status is None or task.get("status") == status)
+        and (include_completed or task.get("status") not in {"completed"})
+    ]
+    return {"agent": agent, "tasks": tasks, "count": len(tasks)}
+
+
+def claim_shared_task(task_id: str, agent: str) -> dict[str, Any]:
+    if agent not in _TASK_AGENTS:
+        raise ValueError("agent must be chatgpt or openultron.")
+    document, sha = _load_task_queue()
+    task = next((item for item in document["tasks"] if item.get("id") == task_id), None)
+    if task is None:
+        raise ValueError("Shared task was not found.")
+    if task.get("assigned_to") not in {agent, "either"}:
+        raise ValueError("This task is assigned to the other agent.")
+    if task.get("status") == "claimed":
+        if task.get("claimed_by") == agent:
+            return {"task": task, "already_claimed": True}
+        raise ValueError("Another agent has already claimed this task.")
+    if task.get("status") != "pending":
+        raise ValueError("Only pending tasks can be claimed.")
+    now = datetime.now(timezone.utc).isoformat()
+    task.update({"status": "claimed", "claimed_by": agent, "claimed_at": now, "updated_at": now})
+    _task_event(document, task_id, agent, "claimed")
+    saved = _save_task_queue(document, sha, "claim delegated task")
+    return {"task": task, "commit_sha": saved["commit_sha"]}
+
+
+def update_shared_task(
+    task_id: str, agent: str, status: str, result: str
+) -> dict[str, Any]:
+    if agent not in _TASK_AGENTS:
+        raise ValueError("agent must be chatgpt or openultron.")
+    if status not in {"pending", "completed", "blocked"}:
+        raise ValueError("Task status must be pending, completed, or blocked.")
+    result = str(result or "").strip()
+    if status in {"completed", "blocked"} and not result:
+        raise ValueError("Provide a short result or blocker description.")
+    if len(result) > 4000:
+        raise ValueError("Task result must be no longer than 4000 characters.")
+    document, sha = _load_task_queue()
+    task = next((item for item in document["tasks"] if item.get("id") == task_id), None)
+    if task is None:
+        raise ValueError("Shared task was not found.")
+    if task.get("claimed_by") != agent or task.get("status") != "claimed":
+        raise ValueError("Only the agent that claimed this task can update it.")
+    now = datetime.now(timezone.utc).isoformat()
+    task.update({
+        "status": status,
+        "claimed_by": None if status == "pending" else agent,
+        "updated_at": now,
+        "result": result or None,
+    })
+    if status == "completed":
+        task["completed_at"] = now
+    _task_event(document, task_id, agent, status)
+    saved = _save_task_queue(document, sha, "update delegated task")
+    return {"task": task, "commit_sha": saved["commit_sha"]}
+
+
 def _fn(name: str, description: str, properties: dict[str, Any] | None = None,
         required: list[str] | None = None) -> dict[str, Any]:
     return {
@@ -205,10 +352,83 @@ TOOLS = [
         ["path", "content", "sha", "summary"],
     ),
 ]
+    _fn(
+        "shared_task_create",
+        "Create a cross-agent task within the user's current authorized objective. Assign it to chatgpt, openultron, or either. Never put secrets or raw private conversations in tasks.",
+        {
+            "title": _S,
+            "description": _S,
+            "assigned_to": {"type": "string", "enum": ["chatgpt", "openultron", "either"]},
+            "priority": {"type": "string", "enum": ["low", "normal", "high", "urgent"]},
+        },
+        ["title", "description"],
+    ),
+    _fn(
+        "shared_task_list",
+        "List shared tasks assigned to this agent or created by it. Use this to check work delegated by the other agent.",
+        {
+            "agent": {"type": "string", "enum": ["chatgpt", "openultron"]},
+            "status": {"type": "string", "enum": ["pending", "claimed", "completed", "blocked"]},
+            "include_completed": {"type": "boolean"},
+        },
+        ["agent"],
+    ),
+    _fn(
+        "shared_task_claim",
+        "Claim a pending shared task before working on it. The compare-and-swap write prevents two agents claiming the same task simultaneously.",
+        {"task_id": _S, "agent": {"type": "string", "enum": ["chatgpt", "openultron"]}},
+        ["task_id", "agent"],
+    ),
+    _fn(
+        "shared_task_update",
+        "Update a task you have claimed. Mark it completed or blocked with a concise result, or return it to pending if you cannot continue.",
+        {
+            "task_id": _S,
+            "agent": {"type": "string", "enum": ["chatgpt", "openultron"]},
+            "status": {"type": "string", "enum": ["pending", "completed", "blocked"]},
+            "result": _S,
+        },
+        ["task_id", "agent", "status", "result"],
+    ),
+
 NAMES = {tool["function"]["name"] for tool in TOOLS}
 
 
 def run(name: str, args: dict[str, Any], said: str = "") -> Any:
+    if name == "shared_task_create":
+        try:
+            return create_shared_task(
+                args.get("title", ""),
+                args.get("description", ""),
+                args.get("assigned_to", "either"),
+                args.get("priority", "normal"),
+            )
+        except Exception as exc:
+            return f"Could not create shared task: {exc}"
+    if name == "shared_task_list":
+        try:
+            return list_shared_tasks(
+                args.get("agent", "openultron"),
+                args.get("status"),
+                bool(args.get("include_completed", False)),
+            )
+        except Exception as exc:
+            return f"Could not list shared tasks: {exc}"
+    if name == "shared_task_claim":
+        try:
+            return claim_shared_task(args.get("task_id", ""), args.get("agent", "openultron"))
+        except Exception as exc:
+            return f"Could not claim shared task: {exc}"
+    if name == "shared_task_update":
+        try:
+            return update_shared_task(
+                args.get("task_id", ""),
+                args.get("agent", "openultron"),
+                args.get("status", ""),
+                args.get("result", ""),
+            )
+        except Exception as exc:
+            return f"Could not update shared task: {exc}"
     if name == "shared_memory_status":
         try:
             token, repo, branch = _config()
