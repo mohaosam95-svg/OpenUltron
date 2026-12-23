@@ -13,6 +13,8 @@ def test_paid_and_destructive_tools_require_explicit_approval():
     assert vidrush._requires_approval("start_video")
     assert vidrush._requires_approval("generate_thumbnail")
     assert vidrush._requires_approval("delete_project")
+    assert vidrush._requires_approval("create_video")
+    assert vidrush._requires_approval("upload_media")
     assert not vidrush._requires_approval("list_models")
     assert not vidrush._requires_approval("get_brand_profile")
     assert not vidrush._requires_approval("get_credits")
