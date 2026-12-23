@@ -712,6 +712,7 @@ async def vidrush_oauth_callback(
         return HTMLResponse(
             "<!doctype html><title>VidRush</title><p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>",
             status_code=404,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     if not pending.receive(
         code=code,
@@ -723,9 +724,11 @@ async def vidrush_oauth_callback(
         return HTMLResponse(
             "<!doctype html><title>VidRush</title><p>La respuesta OAuth no es válida. Vuelve a Ultron Studio.</p>",
             status_code=400,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     return HTMLResponse(
         "<!doctype html><title>VidRush</title><p>Autorización recibida. Puedes volver a Ultron Studio.</p>"
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
 
