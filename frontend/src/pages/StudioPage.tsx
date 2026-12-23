@@ -1,19 +1,47 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowLeft, ArrowUpRight, Camera, Clapperboard, FolderPlus, Film, Layers3, Loader2, Plus, Send, Settings2, Sparkles, Video } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CalendarDays, Camera, ChevronLeft, ChevronRight, Clapperboard, Clock, FolderPlus, Film, Layers3, Loader2, Plus, Send, Settings2, Sparkles, Trash2, Video } from 'lucide-react';
 import { apiFetch, synthesizeSpeech } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
 type Category = { id: string; name: string; description: string; color: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; scene_plan?: GeneratedScene[]; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
-type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };\ntype GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
+type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string; scheduled_at?: string | null; schedule_state?: string };
+type GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 const field = 'w-full rounded-2xl border px-4 py-3 text-sm outline-none transition focus:ring-2';
 const fieldStyle = { background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)', color: 'var(--color-text)' };
+
+function dateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return year + '-' + month + '-' + day;
+}
+
+function localDateTimeValue(value?: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function localDateTimeIso(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error('Selecciona una fecha y hora válidas.');
+  return date.toISOString();
+}
+
+function formatScheduledAt(value: string) {
+  return new Date(value).toLocaleString(undefined, {
+    weekday: 'short', day: '2-digit', month: 'short',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch('/v1/studio' + path, init);
@@ -37,7 +65,9 @@ export function StudioPage() {
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [script, setScript] = useState('');
-  const [generatingScript, setGeneratingScript] = useState(false);\n  const [generatingScenes, setGeneratingScenes] = useState(false);\n  const [generatedScenes, setGeneratedScenes] = useState<GeneratedScene[]>([]);
+  const [generatingScript, setGeneratingScript] = useState(false);
+  const [generatingScenes, setGeneratingScenes] = useState(false);
+  const [generatedScenes, setGeneratedScenes] = useState<GeneratedScene[]>([]);
   const [generatingNarration, setGeneratingNarration] = useState(false);
   const selectedModel = useAppStore(s => s.selectedModel);
   const models = useAppStore(s => s.models);
@@ -46,6 +76,11 @@ export function StudioPage() {
   const [duration, setDuration] = useState(1);
   const [selectedProject, setSelectedProject] = useState('');
   const [caption, setCaption] = useState('');
+  const [scheduleLocal, setScheduleLocal] = useState('');
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [calendarDate, setCalendarDate] = useState(() => dateKey(new Date()));
+  const [editingScheduleId, setEditingScheduleId] = useState('');
+  const [editingScheduleValue, setEditingScheduleValue] = useState('');
   const [platforms, setPlatforms] = useState<string[]>(['youtube']);
   const [accountsPerPlatform, setAccountsPerPlatform] = useState<Record<string, number>>({ youtube: 1, instagram: 1, tiktok: 1, facebook: 1 });
   const [timelineScenes, setTimelineScenes] = useState<{ asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]>([]);
@@ -205,18 +240,65 @@ export function StudioPage() {
     if (!selectedProject || !platforms.length) return;
     setBusy(true); setError('');
     try {
-      await request<PublishJob>('/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: selectedProject, platforms, accounts_per_platform: Object.fromEntries(platforms.map(id => [id, accountsPerPlatform[id] ?? 1])), caption }) });
+      await request<PublishJob>('/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project_id: selectedProject,
+          platforms,
+          accounts_per_platform: Object.fromEntries(platforms.map(id => [id, accountsPerPlatform[id] ?? 1])),
+          caption,
+          scheduled_at: scheduleLocal ? localDateTimeIso(scheduleLocal) : null,
+        }),
+      });
+      setScheduleLocal('');
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
+
+  const reschedulePublish = async (jobId: string) => {
+    if (!editingScheduleValue) return;
+    setBusy(true); setError('');
+    try {
+      await request('/publishing/' + encodeURIComponent(jobId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduled_at: localDateTimeIso(editingScheduleValue) }),
+      });
+      setEditingScheduleId('');
+      setEditingScheduleValue('');
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
+  const cancelScheduledPublish = async (jobId: string) => {
+    setBusy(true); setError('');
+    try {
+      await request('/publishing/' + encodeURIComponent(jobId), { method: 'DELETE' });
+      if (editingScheduleId === jobId) setEditingScheduleId('');
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
+  const scheduledJobs = (data?.publishing ?? []).filter(job => Boolean(job.scheduled_at));
+  const calendarOffset = (new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1).getDay() + 6) % 7;
+  const calendarDays = Array.from({ length: 42 }, (_, index) =>
+    new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1 - calendarOffset + index),
+  );
+  const jobsForSelectedDate = scheduledJobs
+    .filter(job => job.scheduled_at && dateKey(new Date(job.scheduled_at)) === calendarDate)
+    .sort((a, b) => new Date(a.scheduled_at || 0).getTime() - new Date(b.scheduled_at || 0).getTime());
 
   const selectProject = (projectId: string) => {
     const project = data?.projects.find(item => item.id === projectId);
     setSelectedProject(projectId);
     setTitle(project?.title ?? '');
     setPrompt(project?.prompt ?? '');
-    setScript(project?.script ?? '');\n    setGeneratedScenes(project?.scene_plan ?? []);
+    setScript(project?.script ?? '');
+    setGeneratedScenes(project?.scene_plan ?? []);
     if (project) {
       setCategoryId(project.category_id);
       setFormat(project.format);
@@ -343,9 +425,13 @@ export function StudioPage() {
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
               <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-m4v,video/x-msvideo,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
             </label>
+            <label className="block text-xs space-y-2 mb-3" style={{ color: 'var(--color-text-secondary)' }}>
+              <span className="flex items-center gap-2"><CalendarDays size={14}/> Programar fecha y hora (opcional)</span>
+              <input aria-label="Fecha y hora de publicación" type="datetime-local" min={localDateTimeValue(new Date(Date.now() + 60000).toISOString())} className={field} style={fieldStyle} value={scheduleLocal} onChange={e => setScheduleLocal(e.target.value)}/>
+            </label>
             <textarea className={field + ' min-h-20 mb-3 resize-y'} style={fieldStyle} placeholder="Texto de la publicación y hashtags" value={caption} onChange={e => setCaption(e.target.value)}/>
             <button disabled={busy || !selectedProject || !platforms.length} onClick={() => void publish()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>Preparar publicación</button>
-            <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>No se publicará nada hasta completar la conexión oficial de cada cuenta y validar el vídeo.</p>
+            <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>{scheduleLocal ? 'La fecha se guardará en la agenda local del estudio. El envío automático requiere conectar y autorizar cada red.' : 'Elige una fecha para añadirlo a la agenda. Sin fecha, se guardará como trabajo pendiente.'} No se afirmará que un vídeo se ha publicado hasta recibir confirmación de la plataforma.</p>
           </div>
         </section>
 
@@ -410,6 +496,64 @@ export function StudioPage() {
         <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
           <div className="flex items-center justify-between mb-4"><div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Tus proyectos</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Borradores y trabajos recientes.</p></div><Film size={17} style={{ color: 'var(--color-text-tertiary)' }}/></div>
           {loading ? <div className="flex items-center gap-2 text-sm py-8 justify-center" style={{ color: 'var(--color-text-secondary)' }}><Loader2 size={16} className="animate-spin"/> Cargando estudio…</div> : !data?.projects.length ? <div className="text-center py-9"><Clapperboard size={26} className="mx-auto mb-2" style={{ color: 'var(--color-text-tertiary)' }}/><p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>Todavía no hay proyectos. Crea el primero arriba.</p></div> : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{data.projects.map(project => <button key={project.id} onClick={() => selectProject(project.id)} className="rounded-2xl border p-4 text-left hover:-translate-y-0.5 transition" style={{ borderColor: selectedProject === project.id ? 'var(--color-accent)' : 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><span className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--color-text-tertiary)' }}>{data.categories.find(c => c.id === project.category_id)?.name ?? 'Sin categoría'}</span><p className="font-medium text-sm mt-2" style={{ color: 'var(--color-text)' }}>{project.title}</p><p className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{project.format === 'vertical' ? '9:16' : project.format === 'horizontal' ? '16:9' : '1:1'} · {project.duration_minutes} min · {project.status === 'rendered' ? 'Renderizado' : 'Borrador'}</p></button>)}</div>}
+        </section>
+        <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 className="font-semibold text-sm flex items-center gap-2" style={{ color: 'var(--color-text)' }}><CalendarDays size={17}/> Agenda de vídeos</h2>
+              <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>{scheduledJobs.length} publicación{scheduledJobs.length === 1 ? '' : 'es'} con fecha asignada</p>
+            </div>
+            <div className="flex items-center gap-1">
+              <button aria-label="Mes anterior" onClick={() => setCalendarMonth(current => new Date(current.getFullYear(), current.getMonth() - 1, 1))} className="rounded-xl border p-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}><ChevronLeft size={16}/></button>
+              <span className="min-w-32 text-center text-xs font-medium capitalize" style={{ color: 'var(--color-text)' }}>{calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>
+              <button aria-label="Mes siguiente" onClick={() => setCalendarMonth(current => new Date(current.getFullYear(), current.getMonth() + 1, 1))} className="rounded-xl border p-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}><ChevronRight size={16}/></button>
+            </div>
+          </div>
+          <div className="grid grid-cols-7 gap-1 mb-2">
+            {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((day, index) => <span key={day + index} className="py-1 text-center text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>{day}</span>)}
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {calendarDays.map(day => {
+              const key = dateKey(day);
+              const count = scheduledJobs.filter(job => job.scheduled_at && dateKey(new Date(job.scheduled_at)) === key).length;
+              const inMonth = day.getMonth() === calendarMonth.getMonth();
+              return <button key={key} onClick={() => setCalendarDate(key)} className="min-h-12 sm:min-h-16 rounded-xl flex flex-col items-center justify-center gap-1 border" style={{ borderColor: calendarDate === key ? 'var(--color-accent)' : 'transparent', background: calendarDate === key ? 'var(--color-accent-subtle)' : inMonth ? 'var(--color-bg-secondary)' : 'transparent', color: inMonth ? 'var(--color-text)' : 'var(--color-text-tertiary)', opacity: inMonth ? 1 : 0.45 }}>
+                <span className="text-xs">{day.getDate()}</span>
+                {count > 0 && <span className="rounded-full px-1.5 py-0.5 text-[9px]" style={{ background: 'var(--color-accent)', color: '#fff' }}>{count}</span>}
+              </button>;
+            })}
+          </div>
+          <div className="mt-5 border-t pt-4" style={{ borderColor: 'var(--color-border)' }}>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>{new Date(calendarDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h3>
+              <button onClick={() => setCalendarDate(dateKey(new Date()))} className="text-[11px] underline" style={{ color: 'var(--color-accent)' }}>Hoy</button>
+            </div>
+            {!jobsForSelectedDate.length ? <p className="text-xs py-3" style={{ color: 'var(--color-text-tertiary)' }}>No hay vídeos programados para este día.</p> : <div className="space-y-2">
+              {jobsForSelectedDate.map(job => {
+                const project = data?.projects.find(item => item.id === job.project_id);
+                const editing = editingScheduleId === job.id;
+                return <div key={job.id} className="rounded-2xl border p-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
+                  <div className="flex items-start gap-3">
+                    <div className="shrink-0 rounded-xl p-2" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}><Clock size={16}/></div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>{project?.title ?? 'Vídeo'}</p>
+                      <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>{formatScheduledAt(job.scheduled_at || '')} · {job.platforms.join(' · ')}</p>
+                      <p className="text-[10px] mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{job.status === 'needs_connection' ? 'Pendiente: conectar y autorizar las redes' : job.status}</p>
+                    </div>
+                  </div>
+                  {editing ? <div className="flex flex-wrap gap-2 mt-3">
+                    <input aria-label="Nueva fecha y hora" type="datetime-local" min={localDateTimeValue(new Date(Date.now() + 60000).toISOString())} className={field + ' flex-1 min-w-44'} style={fieldStyle} value={editingScheduleValue} onChange={e => setEditingScheduleValue(e.target.value)}/>
+                    <button disabled={busy || !editingScheduleValue} onClick={() => void reschedulePublish(job.id)} className="rounded-xl px-3 py-2 text-xs font-medium disabled:opacity-40" style={{ background: 'var(--color-accent)', color: '#fff' }}>Guardar</button>
+                    <button onClick={() => setEditingScheduleId('')} className="rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>Cerrar</button>
+                  </div> : <div className="flex gap-2 mt-3">
+                    <button onClick={() => { setEditingScheduleId(job.id); setEditingScheduleValue(localDateTimeValue(job.scheduled_at)); }} className="rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>Cambiar fecha</button>
+                    <button disabled={busy} onClick={() => void cancelScheduledPublish(job.id)} className="rounded-xl border px-3 py-2 text-xs disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-error)' }}><span className="inline-flex items-center gap-1"><Trash2 size={12}/> Cancelar</span></button>
+                  </div>}
+                </div>;
+              })}
+            </div>}
+          </div>
+          <p className="text-[11px] mt-4" style={{ color: 'var(--color-text-tertiary)' }}>La agenda organiza y guarda las fechas en Ultron. El envío a YouTube, Instagram, TikTok o Facebook seguirá pendiente hasta integrar y autorizar la publicación oficial de cada plataforma.</p>
         </section>
         {!!data?.publishing.length && <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}><h2 className="font-semibold text-sm mb-3" style={{ color: 'var(--color-text)' }}>Cola de publicación</h2>{data.publishing.map(job => <div key={job.id} className="py-3 border-t first:border-0" style={{ borderColor: 'var(--color-border)' }}><p className="text-sm" style={{ color: 'var(--color-text)' }}>{job.platforms.join(' · ')} — {job.status} · {Object.entries(job.accounts_per_platform ?? {}).map(([platform, count]) => platform + ': ' + count).join(' / ')}</p><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>{job.detail}</p></div>)}</section>}
         <footer className="text-center text-[11px] pb-5" style={{ color: 'var(--color-text-tertiary)' }}>Ultron Studio · Tus proyectos permanecen en este dispositivo.</footer>
