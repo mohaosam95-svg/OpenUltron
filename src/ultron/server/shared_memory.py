@@ -251,10 +251,10 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
             return f"Could not read shared memory: {exc}"
     if name == "shared_memory_write":
         explicit_request = re.search(
-            r"^\\s*(please\\s+)?(?:remember|save|store|update|write|añade|guarda|"
-            r"recuerda|actualiza|escribe)\\b|"
-            r"\\b(?:quiero que (?:guardes|recuerdes|actualices)|"
-            r"añade esto a (?:la )?memoria|guarda esto en (?:la )?memoria)\\b",
+            r"^\s*(please\s+)?(?:remember|save|store|update|write|añade|guarda|"
+            r"recuerda|actualiza|escribe)\b|"
+            r"\b(?:quiero que (?:guardes|recuerdes|actualices)|"
+            r"añade esto a (?:la )?memoria|guarda esto en (?:la )?memoria)\b",
             said or "",
             re.I,
         )
