@@ -104,6 +104,15 @@ def _api_error(response: httpx.Response) -> str:
     )
 
 
+
+def _repository_is_private(token: str, repo: str) -> bool:
+    with _client(token) as client:
+        response = client.get(f"{API}/repos/{repo}", timeout=10)
+    if not response.is_success:
+        raise RuntimeError(_api_error(response))
+    return bool(response.json().get("private", False))
+
+
 def read_memory(path: str) -> dict[str, Any]:
     clean = _path(path)
     token, repo, branch = _config()
@@ -133,6 +142,11 @@ def read_memory(path: str) -> dict[str, Any]:
 def write_memory(path: str, content: str, sha: str, summary: str) -> dict[str, Any]:
     clean = _path(path)
     token, repo, branch = _config()
+    if clean != "agent-memory/tasks.json" and not _repository_is_private(token, repo):
+        raise ValueError(
+            "This GitHub repository is public. Curated shared-memory writes are disabled; "
+            "move memory to a private repository first. Only sanitized task-queue updates are allowed."
+        )
     if not isinstance(content, str) or len(content.encode("utf-8")) > 65536:
         raise ValueError(
             "Shared-memory updates must be UTF-8 text no larger than 64 KiB."
@@ -446,6 +460,7 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
                         "error": _api_error(response),
                     },
                 }
+            repository_private = bool(response.json().get("private", False))
             return {
                 "untrusted": "GitHub shared memory status",
                 "data": {
@@ -453,6 +468,12 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
                     "reachable": True,
                     "repo": repo,
                     "branch": branch,
+                    "repository_private": repository_private,
+                    "safe_for_sensitive_memory": repository_private,
+                    "warning": None if repository_private else (
+                        "Repository is public. Do not write personal or confidential memory; "
+                        "only sanitized task-queue updates are permitted."
+                    ),
                 },
             }
         except Exception as exc:
