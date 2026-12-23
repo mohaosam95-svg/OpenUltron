@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from ultron.server import audiovisual_studio as studio
 
 
@@ -396,3 +398,84 @@ def test_render_timeout_terminates_ffmpeg_process(monkeypatch, tmp_path):
     assert process.terminated
     assert not process.killed
     assert not list((tmp_path / "renders").glob("*.mp4"))
+
+
+def test_render_creates_a_real_mp4_when_ffmpeg_is_available(
+    monkeypatch, tmp_path
+):
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        pytest.skip("FFmpeg and ffprobe are required for the render integration test")
+
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    video_path = media_dir / "source.mp4"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=64x64:r=10",
+            "-t",
+            "1",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(video_path),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    state = studio._read()
+    state["projects"].append({
+        "id": "real-render-project",
+        "title": "Real render",
+        "category_id": "islamic",
+        "format": "square",
+        "assets": [{
+            "id": "source-video",
+            "filename": "source.mp4",
+            "path": str(video_path),
+            "size_bytes": video_path.stat().st_size,
+        }],
+        "timeline": [{"asset_id": "source-video", "duration_seconds": 1}],
+    })
+    studio._write(state)
+
+    result = asyncio.run(studio.render_project("real-render-project"))
+    saved = studio._read()["projects"][0]
+    output_path = Path(saved["renders"][0]["path"])
+    probe = subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(output_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result["size_bytes"] == output_path.stat().st_size
+    assert output_path.is_file()
+    assert saved["status"] == "rendered"
+    assert 0.9 <= float(probe.stdout.strip()) <= 1.2
