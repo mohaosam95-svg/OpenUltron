@@ -459,6 +459,7 @@ async def phone_mcp_oauth_callback(
         return HTMLResponse(
             "<!doctype html><title>Phone MCP</title><p>Esta autorización ya no está activa. Vuelve a OpenUltron Studio.</p>",
             status_code=404,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     if not pending.receive(
         code=code,
@@ -470,9 +471,11 @@ async def phone_mcp_oauth_callback(
         return HTMLResponse(
             "<!doctype html><title>Phone MCP</title><p>La respuesta OAuth no es válida. Vuelve a OpenUltron Studio.</p>",
             status_code=400,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     return HTMLResponse(
         "<!doctype html><title>Phone MCP</title><p>Autorización recibida. Puedes volver a OpenUltron Studio.</p>"
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
 
