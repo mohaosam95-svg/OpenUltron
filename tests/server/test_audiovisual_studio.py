@@ -740,3 +740,60 @@ def test_timeline_rejects_invalid_audio_mix_values():
         except ValidationError:
             continue
         raise AssertionError(f"Invalid audio mix values were accepted: {invalid}")
+
+
+def test_render_adds_silence_when_video_has_no_audio_stream(
+    monkeypatch, tmp_path
+):
+    import shutil
+    from pathlib import Path
+
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    video_path = media_dir / "silent.mp4"
+    video_path.write_bytes(b"video-without-audio")
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        shutil,
+        "which",
+        lambda name: "/usr/bin/" + name if name in {"ffmpeg", "ffprobe"} else None,
+    )
+    state = studio._read()
+    state["projects"].append({
+        "id": "silent-project",
+        "title": "Silent clip",
+        "category_id": "islamic",
+        "assets": [{
+            "id": "silent-clip",
+            "filename": "silent.mp4",
+            "path": str(video_path),
+            "size_bytes": video_path.stat().st_size,
+        }],
+        "timeline": [{"asset_id": "silent-clip", "duration_seconds": 2}],
+    })
+    studio._write(state)
+
+    captured = {}
+
+    class FakeProcess:
+        returncode = 0
+
+        async def communicate(self):
+            return b"", b""
+
+    async def fake_create_subprocess_exec(*command, **kwargs):
+        if command[0].endswith("ffmpeg"):
+            captured["command"] = command
+            Path(command[-1]).write_bytes(b"rendered")
+        return FakeProcess()
+
+    monkeypatch.setattr(
+        asyncio, "create_subprocess_exec", fake_create_subprocess_exec
+    )
+    asyncio.run(studio.render_project("silent-project"))
+
+    command = captured["command"]
+    assert "anullsrc=channel_layout=stereo:sample_rate=48000" in command
+    graph = command[command.index("-filter_complex") + 1]
+    assert "concat=n=1:v=1:a=1[outv][outa]" in graph
