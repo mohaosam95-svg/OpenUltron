@@ -102,7 +102,12 @@ def test_tool_write_requires_explicit_user_request(monkeypatch):
 
     shared_memory.run(
         "shared_memory_write",
-        {"path": "agent-memory/tasks.json", "content": "{}", "sha": "a" * 40, "summary": "test"},
+        {
+            "path": "agent-memory/tasks.json",
+            "content": "{}",
+            "sha": "a" * 40,
+            "summary": "test",
+        },
         "Guarda esto en la memoria compartida",
     )
     assert len(called) == 1
