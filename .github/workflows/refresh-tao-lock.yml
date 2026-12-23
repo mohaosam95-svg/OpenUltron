@@ -1,0 +1,39 @@
+name: Refresh patched Tao lock
+
+on:
+  push:
+    branches:
+      - feat/phone-mcp-remote-connector
+    paths:
+      - frontend/src-tauri/Cargo.lock
+      - .github/workflows/refresh-tao-lock.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-tao-lock-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Update Tao to the first patched release
+        run: cargo update --manifest-path frontend/src-tauri/Cargo.toml -p tao --precise 0.37.2
+      - name: Commit only the refreshed Cargo lock when it changed
+        run: |
+          if git diff --quiet -- frontend/src-tauri/Cargo.lock; then
+            echo "Cargo.lock is already patched."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/src-tauri/Cargo.lock
+          git commit -m "Update Tao to patched 0.37.2"
+          git push
