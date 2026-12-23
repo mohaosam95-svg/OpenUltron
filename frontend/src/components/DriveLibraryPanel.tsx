@@ -35,7 +35,20 @@ type MirrorFile = {
   google_status: string;
   assigned_provider?: string | null;
   google_web_view_link?: string | null;
+  google_file_id?: string | null;
+  google_primary_file_id?: string | null;
+  google_secondary_file_id?: string | null;
   last_error?: string | null;
+};
+type DriveVideo = {
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+  provider: string;
+  account: string;
 };
 type StoredObject = { name: string; metadata?: { size?: number; mimetype?: string }; created_at?: string };
 
@@ -55,7 +68,8 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [accounts, setAccounts] = useState<DriveAccount[]>([]);
-  const [files, setFiles] = useState<Array<{ id: string; name: string; size: number; status: string; href: string; detail: string }>>([]);
+  const [files, setFiles] = useState<Array<{ id: string; name: string; size: number; status: string; href: string; detail: string; modified_at?: string }>>([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -88,23 +102,47 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
     try {
       const fresh = await withFreshSession(current);
       const headers = { apikey: STUDIO_PUBLIC_KEY, Authorization: 'Bearer ' + fresh.access_token };
-      const [accountResponse, mirrorResponse, objectResponse] = await Promise.all([
+      const [accountResponse, mirrorResponse, objectResponse, driveResponse] = await Promise.all([
         fetch(PROJECT_URL + '/rest/v1/external_storage_connections?select=provider,status,connected_account,total_bytes,used_bytes,remaining_bytes,quota_state,last_error&order=provider.asc', { headers }),
-        fetch(PROJECT_URL + '/rest/v1/storage_mirror_files?select=id,file_name,mime_type,size_bytes,source_object_name,google_status,assigned_provider,google_web_view_link,last_error&source_bucket=eq.reciter-media&order=created_at.desc&limit=100', { headers }),
+        fetch(PROJECT_URL + '/rest/v1/storage_mirror_files?select=id,file_name,mime_type,size_bytes,source_object_name,google_status,assigned_provider,google_web_view_link,google_file_id,google_primary_file_id,google_secondary_file_id,last_error&source_bucket=eq.reciter-media&order=created_at.desc&limit=100', { headers }),
         fetch(PROJECT_URL + '/storage/v1/object/list/reciter-media', {
           method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
           body: JSON.stringify({ prefix: fresh.user.id + '/studio/', limit: 100, offset: 0, sortBy: { column: 'created_at', order: 'desc' } }),
         }),
+        fetch(PROJECT_URL + '/functions/v1/google-drive-pool-sync', {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'list-videos' }),
+        }),
       ]);
-      const [accountBody, mirrorBody, objectBody] = await Promise.all([
-        accountResponse.json(), mirrorResponse.json(), objectResponse.json(),
+      const [accountBody, mirrorBody, objectBody, driveBody] = await Promise.all([
+        accountResponse.json(), mirrorResponse.json(), objectResponse.json(), driveResponse.json(),
       ]);
       if (!accountResponse.ok) throw new Error(readError(accountBody, 'No se pudieron leer las cuatro cuentas de Drive. Comprueba que has iniciado sesión como administrador.'));
       if (!mirrorResponse.ok) throw new Error(readError(mirrorBody, 'No se pudo consultar el índice de la biblioteca.'));
+      if (!driveResponse.ok || !driveBody.ok) throw new Error(readError(driveBody, 'No se pudieron listar los vídeos de las cuatro cuentas de Drive.'));
       const accountRows = Array.isArray(accountBody) ? accountBody as DriveAccount[] : [];
       const mirrorRows = Array.isArray(mirrorBody) ? mirrorBody as MirrorFile[] : [];
       const objectRows = objectResponse.ok && Array.isArray(objectBody) ? objectBody as StoredObject[] : [];
       const byPath = new Map(mirrorRows.map(row => [row.source_object_name, row]));
+      const driveRows = Array.isArray(driveBody.files) ? driveBody.files as DriveVideo[] : [];
+      const driveFiles = driveRows.map(video => {
+        const mirror = mirrorRows.find(row =>
+          [row.google_file_id, row.google_primary_file_id, row.google_secondary_file_id]
+            .some(fileId => fileId && fileId === video.id)
+        );
+        return {
+          id: video.provider + ':' + video.id,
+          name: video.name,
+          size: Number(video.size || mirror?.size_bytes || 0),
+          status: 'in_drive',
+          href: video.webViewLink || 'https://drive.google.com/file/d/' + encodeURIComponent(video.id) + '/view',
+          detail: (video.provider.replace('google_drive_', 'Drive ') + ' · ' + (video.account || 'Cuenta Google')),
+          modified_at: video.modifiedTime,
+          source_object_name: mirror?.source_object_name,
+        };
+      });
+      const representedSources = new Set(driveFiles.map(file => file.source_object_name).filter(Boolean));
       const cloudFiles = objectRows
         .filter(row => (row.metadata?.mimetype || '').startsWith('video/'))
         .map(row => {
@@ -117,11 +155,19 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
             size: Number(row.metadata?.size || 0),
             status: mirror?.google_status || 'pending',
             href,
-            detail: mirror?.assigned_provider || 'Copia original en Supabase',
+            detail: mirror?.assigned_provider || 'Original en Supabase · pendiente de Drive',
+            modified_at: row.created_at,
           };
-        });
+        })
+        .filter(file => !representedSources.has(file.id) && !representedSources.has(file.id.split('/').slice(-1)[0]));
+      const combinedFiles = [...driveFiles, ...cloudFiles].sort((a, b) =>
+        (b.modified_at || '').localeCompare(a.modified_at || '')
+      );
       setAccounts(accountRows);
-      setFiles(cloudFiles);
+      setFiles(combinedFiles);
+      if (Array.isArray(driveBody.accounts) && driveBody.accounts.some((account: any) => account.error)) {
+        setNotice('Una o más cuentas no se pudieron consultar; revisa su estado en las tarjetas de Drive.');
+      }
       setSession(fresh);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -239,12 +285,18 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
 
   const bytes = (value?: number | null) => value == null ? '—' : (value / (1024 ** 3)).toFixed(2) + ' GB';
   const connected = accounts.filter(account => account.status === 'connected').length;
+  const totalRemaining = accounts
+    .filter(account => account.status === 'connected')
+    .reduce((sum, account) => sum + Number(account.remaining_bytes || 0), 0);
+  const visibleFiles = files.filter(file =>
+    (file.name + ' ' + file.detail).toLowerCase().includes(search.trim().toLowerCase())
+  );
 
   return (
     <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <div className="flex items-center justify-between gap-3 mb-4">
-        <div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Biblioteca de vídeos · Google Drive</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Una biblioteca central con reparto automático entre tus cuatro cuentas.</p></div>
-        <div className="flex items-center gap-2"><span className="text-xs rounded-full px-3 py-1.5" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{connected}/4 conectadas</span>{session && <button onClick={() => session && void load(session)} className="p-2 rounded-xl border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }} title="Actualizar"><RefreshCw size={15}/></button>}</div>
+        <div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Biblioteca de vídeos · Google Drive</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Vídeos existentes y nuevas subidas, reunidos desde las cuatro unidades.</p></div>
+        <div className="flex items-center gap-2"><span className="text-xs rounded-full px-3 py-1.5" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{connected}/4 conectadas · {bytes(totalRemaining)} libres</span>{session && <button onClick={() => session && void load(session)} className="p-2 rounded-xl border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }} title="Actualizar"><RefreshCw size={15}/></button>}</div>
       </div>
       {!session ? (
         <div className="rounded-2xl p-4 space-y-3" style={{ background: 'var(--color-bg-secondary)' }}>
@@ -276,9 +328,20 @@ export function DriveLibraryPanel({ localAssets = [] }: { localAssets?: LocalAss
             <input type="file" className="hidden" accept="video/mp4,video/webm" disabled={uploading} onChange={e => { void uploadVideo(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
           </label>
           {loading && <div className="flex items-center gap-2 justify-center py-3 text-xs" style={{ color: 'var(--color-text-secondary)' }}><Loader2 size={14} className="animate-spin"/> Consultando cuentas y biblioteca…</div>}
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <input
+              type="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar vídeo o cuenta…"
+              className="min-w-0 flex-1 rounded-xl border px-3 py-2 text-xs"
+              style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+            />
+            <span className="text-[10px] whitespace-nowrap" style={{ color: 'var(--color-text-tertiary)' }}>{visibleFiles.length}/{files.length} vídeos</span>
+          </div>
           <div className="space-y-2">
-            {files.map(file => <a key={file.id} href={file.href} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border p-3 hover:opacity-80" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}><Video size={17}/></div><span className="flex-1 min-w-0"><span className="block text-xs font-medium truncate" style={{ color: 'var(--color-text)' }}>{file.name}</span><span className="block text-[10px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>{(file.size / 1048576).toFixed(1)} MB · {file.detail}</span></span><span className="text-[10px]" style={{ color: file.status === 'uploaded' ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>{file.status}</span></a>)}
-            {!loading && !files.length && <div className="text-center py-5"><HardDrive size={22} className="mx-auto mb-2" style={{ color: 'var(--color-text-tertiary)' }}/><p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Todavía no hay vídeos en esta biblioteca.</p></div>}
+            {visibleFiles.map(file => <a key={file.id} href={file.href} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border p-3 hover:opacity-80" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}><div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}><Video size={17}/></div><span className="flex-1 min-w-0"><span className="block text-xs font-medium truncate" style={{ color: 'var(--color-text)' }}>{file.name}</span><span className="block text-[10px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>{(file.size / 1048576).toFixed(1)} MB · {file.detail}</span></span><span className="text-[10px]" style={{ color: file.status === 'uploaded' ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>{file.status}</span></a>)}
+            {!loading && !visibleFiles.length && <div className="text-center py-5"><HardDrive size={22} className="mx-auto mb-2" style={{ color: 'var(--color-text-tertiary)' }}/><p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>{files.length ? 'No hay resultados para esta búsqueda.' : 'Todavía no hay vídeos en las cuatro cuentas.'}</p></div>}
           </div>
         </>
       )}
