@@ -34,3 +34,5 @@ Use a fine-grained GitHub token restricted to this repository with **Contents: R
 ## Google Drive memory
 
 The separate Supabase Edge Function \`ultron-memory-mcp\` is deployed. It provides status, list, read and append-only archive tools over the existing four-account Drive pool, while excluding the personal account configured by the user. OAuth 2.1 activation, consent-page production configuration, OAuth client registration and an authenticated archive → list → read test are still required before Drive memory can be called operational.
+
+This is currently an archive API, not automatic persistence for OpenUltron's MemoryService: its default FactStore still writes to a local \`memory_facts.jsonl\`. A Drive-backed FactStore or verified sync/restore pipeline must be implemented before claiming that all OpenUltron memory is stored in Drive.
