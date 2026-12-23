@@ -6,7 +6,7 @@ import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
 type Category = { id: string; name: string; description: string; color: string };
-type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
+type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
@@ -163,6 +163,14 @@ export function StudioPage() {
     finally { setBusy(false); }
   };
 
+  const selectProject = (projectId: string) => {
+    const project = data?.projects.find(item => item.id === projectId);
+    setSelectedProject(projectId);
+    setTimelineScenes(project?.timeline ?? []);
+    setAudioAssetId(project?.audio_asset_id ?? '');
+    setRenderUrl('');
+  };
+
   const selectedAssets = (data?.library ?? []).filter(asset => asset.project_id === selectedProject);
   const videoImageAssets = selectedAssets.filter(asset => !/\.(mp3|wav)$/i.test(asset.filename));
   const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav)$/i.test(asset.filename));
@@ -252,7 +260,7 @@ export function StudioPage() {
               {(data?.platforms ?? []).map(p => <button key={p.id} onClick={() => togglePlatform(p.id)} className="w-full flex items-center gap-3 rounded-2xl border p-3 text-left" style={{ borderColor: platforms.includes(p.id) ? 'var(--color-accent)' : 'var(--color-border)', background: platforms.includes(p.id) ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)' }}><span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}>{p.id === 'youtube' ? <Video size={17}/> : p.id === 'instagram' ? <Camera size={17}/> : <ArrowUpRight size={17}/>}</span><span className="flex-1"><span className="block text-sm font-medium" style={{ color: 'var(--color-text)' }}>{p.name}</span><span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>{p.connected ? 'Conectada' : 'Requiere autorización oficial'}</span></span><span className="text-[10px] rounded-full px-2 py-1" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}>{p.connected ? 'Lista' : 'OAuth'}</span></button>)}
             </div>
             <div className="space-y-2 mb-3">{(data?.platforms ?? []).filter(p => platforms.includes(p.id)).map(p => <label key={p.id} className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{p.name}<select className="rounded-lg border px-2 py-1.5" style={fieldStyle} value={accountsPerPlatform[p.id] ?? 1} onChange={e => setAccountsPerPlatform(current => ({ ...current, [p.id]: Number(e.target.value) }))}>{Array.from({ length: 10 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} cuenta{n > 1 ? 's' : ''}</option>)}</select></label>)}</div>
-            <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => setSelectedProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
+            <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => selectProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
             <label className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 mb-3 text-xs cursor-pointer hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
               <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-m4v,video/x-msvideo,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
@@ -268,7 +276,7 @@ export function StudioPage() {
             <div><h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Editor y render</h2><p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Ordena escenas, define su duración y añade una pista de voz o música.</p></div>
             <Film size={17} style={{ color: 'var(--color-accent)' }}/>
           </div>
-          <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => { setSelectedProject(e.target.value); setTimelineScenes([]); setAudioAssetId(''); setRenderUrl(''); }}>
+          <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => selectProject(e.target.value)}>
             <option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
           </select>
           {!selectedProject ? <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Selecciona un proyecto para montar el vídeo.</p> : <>
