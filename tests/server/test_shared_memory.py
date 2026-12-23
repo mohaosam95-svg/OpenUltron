@@ -275,3 +275,17 @@ def test_generic_memory_write_tool_refuses_public_repository(monkeypatch):
         "Guarda esto en la memoria compartida",
     )
     assert "repository is public" in result
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Send the report to private.person@example.com",
+        "Use the exact location 38.7557089, -3.3941322",
+    ],
+)
+def test_public_task_queue_rejects_personal_data(description):
+    with pytest.raises(ValueError, match="email addresses"):
+        shared_memory.create_shared_task(
+            "A task", description, assigned_to="chatgpt"
+        )
