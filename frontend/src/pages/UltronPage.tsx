@@ -337,13 +337,13 @@ export function UltronPage() {
     if (!onPhone()) return;
     let active = true;
     const refresh = () => {
-      void Promise.all([phoneAccessibilityEnabled(), phoneScreenShareActive(), phoneWorkspaceStatus()]).then(([enabled, sharing, workspace]) => {
+      void Promise.all([phoneAccessibilityEnabled(), phoneScreenShareStatus(), phoneWorkspaceStatus()]).then(([enabled, screenStatus, workspace]) => {
         if (!active) return;
         setAccessibilityEnabled(enabled);
         setWorkspaceSelected(workspace.selected);
         setWorkspaceName(workspace.name);
         setWorkspaceWriteEnabledState(workspace.writeEnabled);
-        if (sharing && !enabled) {
+        if (screenStatus.active && !enabled) {
           screenSharingRef.current = false;
           screenFrameRef.current = null;
           screenStartAtRef.current = 0;
@@ -351,10 +351,11 @@ export function UltronPage() {
           void stopPhoneScreenShare().catch(() => undefined);
           return;
         }
-        if (sharing) {
+        const hasFrame = Boolean(screenFrameRef.current || getLatestPhoneScreenFrame());
+        if (screenStatus.active && hasFrame) {
           screenSharingRef.current = true;
           setScreenSharing(true);
-        } else if (screenSharingRef.current && Date.now() - screenStartAtRef.current > 3000) {
+        } else if (!screenStatus.active && screenSharingRef.current && Date.now() - screenStartAtRef.current > 3000) {
           screenSharingRef.current = false;
           screenFrameRef.current = null;
           screenStartAtRef.current = 0;
@@ -1108,15 +1109,26 @@ export function UltronPage() {
               // Android acknowledges the consent result before the foreground
               // service has necessarily finished creating its virtual display.
               let captureActive = false;
-              for (let attempt = 0; attempt < 20 && !captureActive; attempt++) {
+              for (let attempt = 0; attempt < 24 && !captureActive; attempt++) {
                 await new Promise((resolve) => setTimeout(resolve, 250));
-                captureActive = await phoneScreenShareActive();
+                const status = await phoneScreenShareStatus();
+                captureActive = status.active;
+                if (!captureActive && status.error) throw new Error(status.error);
               }
               if (!captureActive) throw new Error('Android no ha iniciado el servicio de captura de pantalla.');
+              let firstFrame = screenFrameRef.current || getLatestPhoneScreenFrame();
+              for (let attempt = 0; attempt < 24 && !firstFrame; attempt++) {
+                await new Promise((resolve) => setTimeout(resolve, 250));
+                firstFrame = screenFrameRef.current || getLatestPhoneScreenFrame();
+              }
+              if (!firstFrame) {
+                await stopPhoneScreenShare().catch(() => undefined);
+                throw new Error('Android inició la captura, pero no entregó ningún fotograma.');
+              }
               screenStartAtRef.current = Date.now();
               screenSharingRef.current = true;
               setScreenSharing(true);
-              say({ role: 'system', text: 'Android ha autorizado la captura. Ya puedo ver la pantalla mientras dure esta sesión.' });
+              say({ role: 'system', text: 'Android ha autorizado la captura y Ultron ya ha recibido el primer fotograma de la pantalla.' });
             }
           } catch (e) {
             screenFrameRef.current = null;
