@@ -668,6 +668,7 @@ def test_timeline_persists_audio_volume_and_fades(monkeypatch, tmp_path):
             audio_volume=0.65,
             audio_fade_in_seconds=1.5,
             audio_fade_out_seconds=2,
+            include_original_audio=False,
         ),
     ))
 
@@ -676,6 +677,7 @@ def test_timeline_persists_audio_volume_and_fades(monkeypatch, tmp_path):
     assert saved["audio_volume"] == 0.65
     assert saved["audio_fade_in_seconds"] == 1.5
     assert saved["audio_fade_out_seconds"] == 2
+    assert saved["include_original_audio"] is False
 
 
 def test_timeline_rejects_fades_longer_than_total_duration(
@@ -716,3 +718,25 @@ def test_timeline_rejects_fades_longer_than_total_duration(
         assert getattr(exc, "status_code", None) == 400
     else:
         raise AssertionError("Overlapping fades must be rejected")
+
+
+def test_timeline_rejects_invalid_audio_mix_values():
+    from pydantic import ValidationError
+
+    invalid_payloads = [
+        {"audio_volume": float("nan")},
+        {"audio_volume": 2.01},
+        {"audio_fade_in_seconds": 30.1},
+        {"audio_fade_out_seconds": float("inf")},
+    ]
+    for invalid in invalid_payloads:
+        try:
+            studio.TimelineUpdate(
+                scenes=[studio.TimelineScene(
+                    asset_id="clip", duration_seconds=10
+                )],
+                **invalid,
+            )
+        except ValidationError:
+            continue
+        raise AssertionError(f"Invalid audio mix values were accepted: {invalid}")
