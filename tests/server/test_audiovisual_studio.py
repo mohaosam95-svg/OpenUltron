@@ -319,10 +319,13 @@ def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path)
     assert saved["status"] == "rendered"
     assert "-filter_complex" in captured["command"]
     assert "libx264" in captured["command"]
-    audio_filter = captured["command"][captured["command"].index("-af") + 1]
-    assert "volume=0.75" in audio_filter
-    assert "afade=t=in:st=0:d=0.5" in audio_filter
-    assert "afade=t=out:st=1.5:d=0.5" in audio_filter
+    filter_graph = captured["command"][
+        captured["command"].index("-filter_complex") + 1
+    ]
+    assert "volume=0.75" in filter_graph
+    assert "afade=t=in:st=0:d=0.5" in filter_graph
+    assert "afade=t=out:st=1.5:d=0.5" in filter_graph
+    assert "[final_audio]" in filter_graph
     assert Path(saved["renders"][0]["path"]).is_file()
 
 
