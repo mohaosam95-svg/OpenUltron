@@ -308,3 +308,91 @@ def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path)
     assert "-filter_complex" in captured["command"]
     assert "libx264" in captured["command"]
     assert Path(saved["renders"][0]["path"]).is_file()
+
+
+def test_timeline_rejects_non_finite_durations():
+    from pydantic import ValidationError
+
+    try:
+        studio.TimelineScene(asset_id="clip", duration_seconds=float("nan"))
+    except ValidationError:
+        pass
+    else:
+        raise AssertionError("NaN scene durations must be rejected")
+
+
+def test_render_timeout_terminates_ffmpeg_process(monkeypatch, tmp_path):
+    import shutil
+    from pathlib import Path
+
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    video_path = media_dir / "clip.mp4"
+    video_path.write_bytes(b"test-video")
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/ffmpeg")
+
+    state = studio._read()
+    state["projects"].append({
+        "id": "timeout-project",
+        "title": "Timeout test",
+        "category_id": "islamic",
+        "assets": [{
+            "id": "clip-1",
+            "filename": "clip.mp4",
+            "path": str(video_path),
+            "size_bytes": 10,
+        }],
+        "timeline": [{"asset_id": "clip-1", "duration_seconds": 2}],
+    })
+    studio._write(state)
+
+    class FakeProcess:
+        returncode = None
+        terminated = False
+        killed = False
+
+        async def communicate(self):
+            return b"", b""
+
+        def terminate(self):
+            self.terminated = True
+
+        def kill(self):
+            self.killed = True
+
+        async def wait(self):
+            self.returncode = -15
+
+    process = FakeProcess()
+
+    async def fake_create_subprocess_exec(*command, **kwargs):
+        Path(command[-1]).write_bytes(b"partial-output")
+        return process
+
+    wait_calls = 0
+
+    async def fake_wait_for(awaitable, timeout):
+        nonlocal wait_calls
+        wait_calls += 1
+        if wait_calls == 1:
+            awaitable.close()
+            raise TimeoutError
+        return await awaitable
+
+    monkeypatch.setattr(
+        asyncio, "create_subprocess_exec", fake_create_subprocess_exec
+    )
+    monkeypatch.setattr(asyncio, "wait_for", fake_wait_for)
+
+    try:
+        asyncio.run(studio.render_project("timeout-project"))
+    except Exception as exc:
+        assert getattr(exc, "status_code", None) == 408
+    else:
+        raise AssertionError("A timed-out render must return HTTP 408")
+
+    assert process.terminated
+    assert not process.killed
+    assert not list((tmp_path / "renders").glob("*.mp4"))
