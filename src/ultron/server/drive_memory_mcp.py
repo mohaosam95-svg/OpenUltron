@@ -52,9 +52,7 @@ def _root() -> Path:
     path.mkdir(parents=True, exist_ok=True)
     try:
         # 0700 is owner-only and protects OAuth secrets.
-        os.chmod(
-            path, 0o700
-        )  # nosemgrep
+        os.chmod(path, 0o700)  # nosemgrep
     except OSError:
         pass
     return path
