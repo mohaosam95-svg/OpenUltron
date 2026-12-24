@@ -1,0 +1,72 @@
+name: Phone agent validation
+
+on:
+  push:
+    branches: [feat/drive-memory-shared-tasks]
+    paths:
+      - 'frontend/src/lib/brain.ts'
+      - 'frontend/src/lib/brain.test.ts'
+      - 'frontend/src/lib/phone.ts'
+      - 'frontend/src/lib/phone-secret.ts'
+      - 'frontend/src/lib/api.ts'
+      - 'frontend/src/pages/UltronPage.tsx'
+      - 'src/ultron/server/ultron_brain.py'
+      - 'src/ultron/server/ecc.py'
+      - 'src/ultron/server/agent_manager_routes.py'
+      - 'src/ultron/agents/_stubs.py'
+      - 'src/ultron/agents/operative.py'
+      - 'src/ultron/agents/monitor_operative.py'
+      - 'tests/server/test_ecc.py'
+      - 'tests/server/test_mcp_tools_cache.py'
+      - 'tests/agents/test_base_agent.py'
+      - 'src/ultron/phone_link.py'
+      - 'tests/test_phone_link.py'
+      - 'tests/server/test_ultron_reply_events.py'
+      - 'tests/server/test_ultron_brain_local.py'
+      - '.github/workflows/phone-agent-validation.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/src/lib/brain.ts'
+      - 'frontend/src/lib/brain.test.ts'
+      - 'frontend/src/lib/phone.ts'
+      - 'frontend/src/lib/phone-secret.ts'
+      - 'frontend/src/lib/api.ts'
+      - 'frontend/src/pages/UltronPage.tsx'
+      - 'src/ultron/server/ultron_brain.py'
+      - 'src/ultron/server/ecc.py'
+      - 'src/ultron/server/agent_manager_routes.py'
+      - 'src/ultron/agents/_stubs.py'
+      - 'src/ultron/agents/operative.py'
+      - 'src/ultron/agents/monitor_operative.py'
+      - 'tests/server/test_ecc.py'
+      - 'tests/server/test_mcp_tools_cache.py'
+      - 'tests/agents/test_base_agent.py'
+      - 'src/ultron/phone_link.py'
+      - 'tests/test_phone_link.py'
+      - 'tests/server/test_ultron_reply_events.py'
+      - 'tests/server/test_ultron_brain_local.py'
+      - '.github/workflows/phone-agent-validation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-agent-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-phone-and-agent-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - name: Install the server and cloud test dependencies
+        run: uv sync --extra dev --extra server --extra inference-cloud
+      - name: Verify phone pairing, remote brain access, and bounded agent loops
+        run: uv run pytest tests/test_phone_link.py tests/server/test_ultron_reply_events.py tests/server/test_ultron_brain_local.py tests/server/test_ecc.py tests/server/test_mcp_tools_cache.py tests/agents/test_base_agent.py -q
