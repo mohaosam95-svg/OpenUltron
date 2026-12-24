@@ -5,6 +5,7 @@ Provider secrets are deliberately not accepted by these endpoints; the studio
 reuses Ultron's configured inference engine and platform OAuth is added only
 through official platform authorization flows.
 """
+
 from __future__ import annotations
 
 import json
@@ -152,9 +153,7 @@ class ProjectUpdate(BaseModel):
     category_id: str | None = Field(default=None, min_length=1, max_length=80)
     prompt: str | None = Field(default=None, max_length=8000)
     script: str | None = Field(default=None, max_length=24000)
-    format: str | None = Field(
-        default=None, pattern=r"^(vertical|horizontal|square)$"
-    )
+    format: str | None = Field(default=None, pattern=r"^(vertical|horizontal|square)$")
     duration_minutes: int | None = Field(default=None, ge=1, le=90)
     language: str | None = Field(default=None, min_length=2, max_length=12)
 
@@ -174,31 +173,35 @@ async def get_studio(request: Request):
             "Sin categoría",
         )
         for asset in project.get("assets", []):
-            library.append({
-                **{k: v for k, v in asset.items() if k != "path"},
-                "project_id": project["id"],
-                "project_title": project["title"],
-                "category_id": project.get("category_id"),
-                "category_name": category,
-                "url": f"/v1/studio/assets/{asset['id']}",
-            })
+            library.append(
+                {
+                    **{k: v for k, v in asset.items() if k != "path"},
+                    "project_id": project["id"],
+                    "project_title": project["title"],
+                    "category_id": project.get("category_id"),
+                    "category_name": category,
+                    "url": f"/v1/studio/assets/{asset['id']}",
+                }
+            )
     public_projects = []
     for project in data["projects"]:
-        public_projects.append({
-            **{
-                key: value
-                for key, value in project.items()
-                if key not in {"assets", "renders"}
-            },
-            "assets": [
-                {key: value for key, value in asset.items() if key != "path"}
-                for asset in project.get("assets", [])
-            ],
-            "renders": [
-                {key: value for key, value in render.items() if key != "path"}
-                for render in project.get("renders", [])
-            ],
-        })
+        public_projects.append(
+            {
+                **{
+                    key: value
+                    for key, value in project.items()
+                    if key not in {"assets", "renders"}
+                },
+                "assets": [
+                    {key: value for key, value in asset.items() if key != "path"}
+                    for asset in project.get("assets", [])
+                ],
+                "renders": [
+                    {key: value for key, value in render.items() if key != "path"}
+                    for render in project.get("renders", [])
+                ],
+            }
+        )
     return {
         "categories": data["categories"],
         "projects": public_projects,
@@ -325,15 +328,18 @@ async def generate_project_scenes(
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
         snapshot = dict(project)
         category = next(
-            (item for item in data["categories"]
-             if item["id"] == project.get("category_id")),
+            (
+                item
+                for item in data["categories"]
+                if item["id"] == project.get("category_id")
+            ),
             {"name": "General"},
         )
     scene_count = min(body.scene_count, max(2, snapshot["duration_minutes"] * 4))
     prompt = (
         "Eres un director audiovisual y guionista. Crea un plan de escenas "
         "original, coherente y producible a partir de este proyecto. "
-        "Devuelve SOLO un objeto JSON válido con la clave \"scenes\" y un "
+        'Devuelve SOLO un objeto JSON válido con la clave "scenes" y un '
         "array de exactamente el número solicitado. Cada escena debe tener "
         "index (entero empezando en 1), duration_seconds (número), "
         "visual_prompt (descripción visual concreta, sin texto incrustado), "
@@ -446,8 +452,10 @@ async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
             target.unlink(missing_ok=True)
             raise
         asset = {
-            "id": asset_id, "filename": Path(file.filename or f"asset{suffix}").name,
-            "path": str(target), "size_bytes": size,
+            "id": asset_id,
+            "filename": Path(file.filename or f"asset{suffix}").name,
+            "path": str(target),
+            "size_bytes": size,
             "content_type": file.content_type or "application/octet-stream",
             "created_at": _now(),
         }
@@ -498,9 +506,9 @@ async def update_project(project_id: str, body: ProjectUpdate):
             category["id"] == category_id for category in data["categories"]
         ):
             raise HTTPException(status_code=404, detail="Categoría no encontrada")
-        project.update({
-            key: value for key, value in updates.items() if value is not None
-        })
+        project.update(
+            {key: value for key, value in updates.items() if value is not None}
+        )
         project["updated_at"] = _now()
         _write(data)
     return {"id": project_id, "updated_fields": list(updates)}
@@ -513,9 +521,7 @@ def _cleanup_project_files(project: dict[str, Any]) -> tuple[int, int]:
     }
     removed = 0
     failed = 0
-    files = [
-        (asset, "media") for asset in project.get("assets", [])
-    ] + [
+    files = [(asset, "media") for asset in project.get("assets", [])] + [
         (render, "renders") for render in project.get("renders", [])
     ]
     for item, root_name in files:
@@ -580,9 +586,7 @@ async def queue_publish(body: PublishRequest):
     allowed = {"youtube", "instagram", "tiktok", "facebook"}
     if any(p not in allowed for p in body.platforms):
         raise HTTPException(status_code=400, detail="Plataforma no admitida")
-    scheduled_at = (
-        _validated_schedule(body.scheduled_at) if body.scheduled_at else None
-    )
+    scheduled_at = _validated_schedule(body.scheduled_at) if body.scheduled_at else None
     with _lock:
         data = _read()
         project = next(
@@ -663,21 +667,15 @@ async def cancel_publish(job_id: str):
 class TimelineScene(BaseModel):
     asset_id: str = Field(min_length=1, max_length=80)
     duration_seconds: float = Field(ge=1, le=600, allow_inf_nan=False)
-    trim_start_seconds: float = Field(
-        default=0, ge=0, le=86400, allow_inf_nan=False
-    )
+    trim_start_seconds: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
 
 
 class TimelineUpdate(BaseModel):
     scenes: list[TimelineScene] = Field(min_length=1, max_length=100)
     audio_asset_id: str | None = Field(default=None, max_length=80)
     audio_volume: float = Field(default=1, ge=0, le=2, allow_inf_nan=False)
-    audio_fade_in_seconds: float = Field(
-        default=0, ge=0, le=30, allow_inf_nan=False
-    )
-    audio_fade_out_seconds: float = Field(
-        default=0, ge=0, le=30, allow_inf_nan=False
-    )
+    audio_fade_in_seconds: float = Field(default=0, ge=0, le=30, allow_inf_nan=False)
+    audio_fade_out_seconds: float = Field(default=0, ge=0, le=30, allow_inf_nan=False)
     include_original_audio: bool = True
 
 
@@ -712,10 +710,7 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
                 status_code=400,
                 detail="La línea de tiempo no puede superar 90 minutos",
             )
-        if (
-            body.audio_fade_in_seconds + body.audio_fade_out_seconds
-            > total_duration
-        ):
+        if body.audio_fade_in_seconds + body.audio_fade_out_seconds > total_duration:
             raise HTTPException(
                 status_code=400,
                 detail="La suma de los fundidos supera la duración del vídeo",
@@ -729,8 +724,16 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
                 )
             suffix = Path(asset.get("filename", "")).suffix.lower()
             if suffix not in {
-                ".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi",
-                ".jpg", ".jpeg", ".png", ".webp",
+                ".mp4",
+                ".mov",
+                ".webm",
+                ".mkv",
+                ".m4v",
+                ".avi",
+                ".jpg",
+                ".jpeg",
+                ".png",
+                ".webp",
             }:
                 raise HTTPException(
                     status_code=400,
@@ -742,7 +745,8 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
         if audio_asset_id:
             audio = _find_project_asset(project, audio_asset_id)
             if audio is None or Path(audio.get("filename", "")).suffix.lower() not in {
-                ".mp3", ".wav"
+                ".mp3",
+                ".wav",
             }:
                 raise HTTPException(
                     status_code=400, detail="La pista de audio no es válida"
@@ -802,11 +806,13 @@ async def render_project(project_id: str):
                     status_code=400,
                     detail="La línea de tiempo contiene un archivo eliminado",
                 )
-            scene_assets.append((
-                scene,
-                _safe_media_path(asset),
-                Path(asset["filename"]).suffix.lower(),
-            ))
+            scene_assets.append(
+                (
+                    scene,
+                    _safe_media_path(asset),
+                    Path(asset["filename"]).suffix.lower(),
+                )
+            )
         audio_asset_id = project.get("audio_asset_id")
         audio_volume = float(project.get("audio_volume", 1))
         audio_fade_in = float(project.get("audio_fade_in_seconds", 0))
@@ -822,8 +828,7 @@ async def render_project(project_id: str):
         }
         width, height = dimensions.get(video_format, dimensions["vertical"])
         total_duration = sum(
-            float(scene["duration_seconds"])
-            for scene, _, _ in scene_assets
+            float(scene["duration_seconds"]) for scene, _, _ in scene_assets
         )
         render_id = uuid.uuid4().hex
         render_dir = _data_dir() / "renders"
@@ -842,14 +847,22 @@ async def render_project(project_id: str):
         is_image = suffix in {".jpg", ".jpeg", ".png", ".webp"}
         video_input_index = input_index
         if is_image:
-            command.extend([
-                "-loop", "1", "-framerate", "30", "-t", str(duration),
-                "-i", str(path),
-            ])
+            command.extend(
+                [
+                    "-loop",
+                    "1",
+                    "-framerate",
+                    "30",
+                    "-t",
+                    str(duration),
+                    "-i",
+                    str(path),
+                ]
+            )
         else:
-            command.extend([
-                "-ss", str(trim_start), "-t", str(duration), "-i", str(path)
-            ])
+            command.extend(
+                ["-ss", str(trim_start), "-t", str(duration), "-i", str(path)]
+            )
         input_index += 1
         label = f"v{index}"
         filter_parts.append(
@@ -871,10 +884,14 @@ async def render_project(project_id: str):
                 )
             probe = await asyncio.create_subprocess_exec(
                 ffprobe,
-                "-v", "error",
-                "-select_streams", "a:0",
-                "-show_entries", "stream=codec_type",
-                "-of", "csv=p=0",
+                "-v",
+                "error",
+                "-select_streams",
+                "a:0",
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "csv=p=0",
                 str(path),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -904,10 +921,16 @@ async def render_project(project_id: str):
             audio_input_index = video_input_index
         else:
             audio_input_index = input_index
-            command.extend([
-                "-f", "lavfi", "-t", str(duration), "-i",
-                "anullsrc=channel_layout=stereo:sample_rate=48000",
-            ])
+            command.extend(
+                [
+                    "-f",
+                    "lavfi",
+                    "-t",
+                    str(duration),
+                    "-i",
+                    "anullsrc=channel_layout=stereo:sample_rate=48000",
+                ]
+            )
             input_index += 1
         audio_label = f"a{index}"
         filter_parts.append(
@@ -922,8 +945,7 @@ async def render_project(project_id: str):
         for index in range(len(scene_assets))
     )
     filter_parts.append(
-        concat_inputs
-        + f"concat=n={len(scene_assets)}:v=1:a=1[outv][outa]"
+        concat_inputs + f"concat=n={len(scene_assets)}:v=1:a=1[outv][outa]"
     )
     audio_output_label = "[outa]"
     if audio_path:
@@ -944,20 +966,39 @@ async def render_project(project_id: str):
         audio_filters.append(f"afade=t=in:st=0:d={audio_fade_in}")
     if audio_fade_out > 0:
         fade_start = max(0, total_duration - audio_fade_out)
-        audio_filters.append(
-            f"afade=t=out:st={fade_start}:d={audio_fade_out}"
-        )
-    filter_parts.append(
-        f"{audio_output_label}{','.join(audio_filters)}[final_audio]"
+        audio_filters.append(f"afade=t=out:st={fade_start}:d={audio_fade_out}")
+    filter_parts.append(f"{audio_output_label}{','.join(audio_filters)}[final_audio]")
+    command.extend(
+        [
+            "-filter_complex",
+            ";".join(filter_parts),
+            "-map",
+            "[outv]",
+            "-map",
+            "[final_audio]",
+            "-t",
+            str(total_duration),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-ar",
+            "48000",
+            "-movflags",
+            "+faststart",
+            "-threads",
+            "2",
+            str(output_path),
+        ]
     )
-    command.extend([
-        "-filter_complex", ";".join(filter_parts),
-        "-map", "[outv]", "-map", "[final_audio]",
-        "-t", str(total_duration), "-c:v", "libx264", "-preset", "veryfast",
-        "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac",
-        "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
-        "-threads", "2", str(output_path),
-    ])
     try:
         process = await asyncio.create_subprocess_exec(
             *command,
