@@ -97,6 +97,8 @@ def test_agent_cannot_claim_another_agents_task_or_read_unshared_task(
             "description": "Do work.",
         },
     ).json()
+    visible = client.get("/v1/agent-collaboration/tasks", headers=chatgpt)
+    assert created["id"] in [task["id"] for task in visible.json()["tasks"]]
 
     assert (
         client.post(
