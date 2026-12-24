@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.opensky.mobile
 
 import android.app.Activity
 import android.content.ClipboardManager
