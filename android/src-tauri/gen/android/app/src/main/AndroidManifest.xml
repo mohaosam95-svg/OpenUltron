@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Ultron's ears (VoicePlugin.kt): asked for the first time you tap the core. -->
+    <!-- OpenSky's ears (VoicePlugin.kt): asked for the first time you tap the core. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Vision: asked for the first time you open the camera. -->
