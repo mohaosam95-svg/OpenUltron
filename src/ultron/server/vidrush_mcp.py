@@ -3,6 +3,7 @@
 Uses VidRush's official Streamable HTTP MCP endpoint and OAuth authorization
 code flow. OAuth tokens and client registration are encrypted at rest.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -118,9 +119,7 @@ class _VidrushTokenStore:
         if not path.is_file():
             return None
         try:
-            return model.model_validate_json(
-                _decrypt_payload(path.read_bytes())
-            )
+            return model.model_validate_json(_decrypt_payload(path.read_bytes()))
         except HTTPException:
             raise
         except Exception as exc:
@@ -153,6 +152,7 @@ class _VidrushTokenStore:
 
     async def get_tokens(self):
         from mcp.shared.auth import OAuthToken
+
         return self._read("tokens.enc", OAuthToken)
 
     async def set_tokens(self, tokens) -> None:
@@ -160,6 +160,7 @@ class _VidrushTokenStore:
 
     async def get_client_info(self):
         from mcp.shared.auth import OAuthClientInformationFull
+
         return self._read("client.enc", OAuthClientInformationFull)
 
     async def set_client_info(self, client_info) -> None:
@@ -202,9 +203,7 @@ class _OAuthCallbackServer:
                 return
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.redirect_uri = (
-            f"http://127.0.0.1:{self.server.server_port}/callback"
-        )
+        self.redirect_uri = f"http://127.0.0.1:{self.server.server_port}/callback"
         self.thread = threading.Thread(
             target=self.server.serve_forever,
             name="vidrush-oauth-callback",
@@ -214,9 +213,7 @@ class _OAuthCallbackServer:
 
     async def redirect(self, url: str) -> None:
         if not webbrowser.open(url):
-            raise RuntimeError(
-                "No se pudo abrir el navegador para autorizar VidRush."
-            )
+            raise RuntimeError("No se pudo abrir el navegador para autorizar VidRush.")
 
     async def wait(self):
         from mcp.client.auth import AuthorizationCodeResult
@@ -225,10 +222,7 @@ class _OAuthCallbackServer:
         if not received:
             raise TimeoutError("Tiempo de espera agotado al autorizar VidRush.")
         if self.data.get("error"):
-            raise RuntimeError(
-                self.data.get("error_description")
-                or self.data["error"]
-            )
+            raise RuntimeError(self.data.get("error_description") or self.data["error"])
         return AuthorizationCodeResult(
             code=self.data["code"],
             state=self.data["state"],
@@ -254,9 +248,7 @@ class _RemoteOAuthCallback:
         self.code_event = asyncio.Event()
         self.done_event = asyncio.Event()
         self.task: asyncio.Task | None = None
-        self.redirect_uri = (
-            public_url.rstrip("/") + "/v1/studio/vidrush/oauth/callback"
-        )
+        self.redirect_uri = public_url.rstrip("/") + "/v1/studio/vidrush/oauth/callback"
 
     async def redirect(self, url: str) -> None:
         state = parse_qs(urlparse(url).query).get("state", [None])[0]
@@ -355,8 +347,9 @@ def _oauth(callback):
 async def _client(callback=None):
     try:
         import httpx2
-        from mcp import Client
         from mcp.client.streamable_http import streamable_http_client
+
+        from mcp import Client
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
@@ -675,7 +668,9 @@ async def connect_vidrush():
 async def vidrush_connect_status(pending_id: str):
     pending = _pending_oauth.get(pending_id)
     if pending is None:
-        raise HTTPException(status_code=404, detail="La autorización de VidRush ya no está activa.")
+        raise HTTPException(
+            status_code=404, detail="La autorización de VidRush ya no está activa."
+        )
     if not pending.done_event.is_set():
         return {"pending": True, "connected": False, "tools": []}
     _pending_oauth.pop(pending_id, None)
