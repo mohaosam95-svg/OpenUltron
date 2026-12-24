@@ -240,16 +240,11 @@ def _requires_approval(name: str, annotations: Any = None) -> bool:
     # a confirmation even when their schema does not expose the inner action.
     if lowered in {"phone_action", "phone_ui_flow", "phone_plan_start"}:
         return True
+    # Only an explicit MCP readOnlyHint grants automatic execution.
+    # Unknown or unannotated tools may have side effects and require approval.
     if _field(annotations, "readOnlyHint", False):
         return False
-    if _field(annotations, "destructiveHint", False):
-        return True
-    return bool(
-        re.search(
-            r"(^|_)(send|reply|delete|remove|install|purchase|buy|pay|upload|write|share|submit|post|transfer|revoke)(_|$)",
-            lowered,
-        )
-    )
+    return True
 
 
 def _tool_payload(tool: Any) -> dict[str, Any]:
