@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   android:
-    name: Build OpenUltron Android APK
+    name: Build OpenSky Android companion APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -98,7 +98,7 @@ jobs:
       - name: Upload Android APKs
         uses: actions/upload-artifact@v4
         with:
-          name: openultron-android-apks
+          name: opensky-android-apks
           path: android/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
