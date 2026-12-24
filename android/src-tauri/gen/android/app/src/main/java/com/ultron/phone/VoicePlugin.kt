@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.opensky.mobile
 
 import android.Manifest
 import android.app.Activity
@@ -47,7 +47,7 @@ class QrArgs {
 }
 
 /**
- * The phone's own ears and voice for the Ultron HUD (Android's WebView has no
+ * The phone's own ears and voice for the OpenSky HUD (Android's WebView has no
  * Web Speech API). listen: one sentence via SpeechRecognizer. speak: Android
  * TextToSpeech, resolved when the sentence finishes. stop: cut both off.
  * qr: the text of a QR code in one camera picture (Android's web BarcodeDetector
