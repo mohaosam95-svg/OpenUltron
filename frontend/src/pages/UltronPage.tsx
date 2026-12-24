@@ -13,7 +13,7 @@ import { shouldAutoStartMic, transcriptStandbyHint } from '../lib/handsFree';
 import { useSupporter } from '../lib/early';
 import { checkKey, saveKey } from '../lib/license';
 import { NeuralOrb } from '../lib/neuralOrb';
-import { OpenSkyTour, VOICE } from '../components/OpenSkyTour';
+import { UltronTour, VOICE } from '../components/UltronTour';
 import { PhoneHud, useBack, type Sheet } from '../components/PhoneHud';
 import { LinkQr, PhoneLinkSettings, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
@@ -2142,7 +2142,7 @@ export function UltronPage() {
         </div>
       )}
 
-      {tour !== null && <OpenSkyTour key={tour} start={tour} onClose={closeTour} />}
+      {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
       {support && tour === null && (
         <div className="jv-scrim jv-tour-scrim" onClick={closeSupport}>
           <section className="jv-panel jv-support" role="dialog" aria-label="Support OpenSky" onClick={(e) => e.stopPropagation()}>
