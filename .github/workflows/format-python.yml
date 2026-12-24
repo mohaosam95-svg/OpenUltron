@@ -1,0 +1,60 @@
+name: Format integration Python sources
+
+on:
+  push:
+    branches:
+      - feat/vidrush-remote-oauth
+    paths:
+      - src/ultron/server/agent_collaboration.py
+      - src/ultron/server/vidrush_mcp.py
+      - src/ultron/server/app.py
+      - tests/server/test_agent_collaboration.py
+      - tests/server/test_audiovisual_studio.py
+      - tests/server/test_vidrush_mcp.py
+      - .github/workflows/format-python.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: format-integration-python-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - name: Format and sort integration Python sources
+        run: |
+          uvx --from ruff==0.17.5 ruff format \
+            src/ultron/server/agent_collaboration.py \
+            src/ultron/server/vidrush_mcp.py \
+            src/ultron/server/app.py \
+            tests/server/test_agent_collaboration.py \
+            tests/server/test_audiovisual_studio.py \
+            tests/server/test_vidrush_mcp.py
+          uvx --from ruff==0.17.5 ruff check --select I --fix \
+            src/ultron/server/agent_collaboration.py \
+            src/ultron/server/vidrush_mcp.py \
+            src/ultron/server/app.py \
+            tests/server/test_agent_collaboration.py \
+            tests/server/test_audiovisual_studio.py \
+            tests/server/test_vidrush_mcp.py
+      - name: Commit formatting changes when needed
+        run: |
+          if git diff --quiet; then
+            echo "Python sources are already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/ultron/server tests/server
+          git commit -m "Format integration Python sources"
+          git push
