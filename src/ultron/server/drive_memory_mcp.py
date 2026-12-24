@@ -228,8 +228,8 @@ def _tool_payload(tool: Any) -> dict[str, Any]:
         "description": str(_field(tool, "description", "") or "")[:1200],
         "inputSchema": schema,
         "read_only": read_only,
-        "requires_approval": name == "drive_memory_archive"
-        or bool(_field(annotations, "destructiveHint", False)),
+        # Only explicitly read-only MCP tools may run without approval.
+        "requires_approval": not read_only,
     }
 
 
