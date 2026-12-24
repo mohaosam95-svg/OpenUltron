@@ -2,12 +2,15 @@ name: Frontend CI
 
 on:
   push:
-    branches: [main, feat/vidrush-remote-oauth, feat/phone-mcp-remote-connector]
+    branches: [main, feat/vidrush-remote-oauth, feat/phone-mcp-remote-connector, feat/drive-memory-shared-tasks]
     paths:
       - 'frontend/**'
+      - 'app/skills/**'
+      - '.gitmodules'
+      - 'scripts/prepare-ecc.mjs'
       - '.github/workflows/frontend.yml'
   pull_request:
-    branches: [main, feat/audiovisual-studio-release-ci, feat/vidrush-remote-oauth]
+    branches: [main, feat/audiovisual-studio-release-ci, feat/vidrush-remote-oauth, feat/phone-mcp-remote-connector]
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend.yml'
@@ -25,6 +28,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
       - uses: actions/setup-node@v7
         with:

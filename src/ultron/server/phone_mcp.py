@@ -34,8 +34,8 @@ _pending_phone_oauth: dict[str, vidrush_mcp._RemoteOAuthCallback] = {}
 def _root() -> Path:
     path = Path.home() / ".openjarvis" / "phone-mcp"
     path.mkdir(parents=True, exist_ok=True)
-    # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- 0700 is owner-only and is the secure directory mode for OAuth secrets.
-    try:
+    # 0700 is owner-only and is the secure directory mode for OAuth secrets.
+    try:  # nosemgrep
         os.chmod(path, 0o700)
     except OSError:
         pass
@@ -92,8 +92,8 @@ class _PhoneMcpTokenStore:
     def __init__(self) -> None:
         self.directory = _root() / "oauth"
         self.directory.mkdir(parents=True, exist_ok=True)
-        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- 0700 is owner-only and is the secure directory mode for OAuth secrets.
-        try:
+        # 0700 is owner-only and protects OAuth secrets.
+        try:  # nosemgrep
             os.chmod(self.directory, 0o700)
         except OSError:
             pass
@@ -170,7 +170,10 @@ def _normalize_server_url(value: str) -> str:
     ):
         raise HTTPException(
             status_code=422,
-            detail="Phone MCP necesita una URL HTTPS válida (HTTP solo se permite en localhost).",
+            detail=(
+                "Phone MCP necesita una URL HTTPS válida "
+                "(HTTP solo se permite en localhost)."
+            ),
         )
     path = parsed.path.rstrip("/")
     if not path.endswith("/mcp"):
@@ -237,16 +240,11 @@ def _requires_approval(name: str, annotations: Any = None) -> bool:
     # a confirmation even when their schema does not expose the inner action.
     if lowered in {"phone_action", "phone_ui_flow", "phone_plan_start"}:
         return True
+    # Only an explicit MCP readOnlyHint grants automatic execution.
+    # Unknown or unannotated tools may have side effects and require approval.
     if _field(annotations, "readOnlyHint", False):
         return False
-    if _field(annotations, "destructiveHint", False):
-        return True
-    return bool(
-        re.search(
-            r"(^|_)(send|reply|delete|remove|install|purchase|buy|pay|upload|write|share|submit|post|transfer|revoke)(_|$)",
-            lowered,
-        )
-    )
+    return True
 
 
 def _tool_payload(tool: Any) -> dict[str, Any]:
@@ -298,7 +296,10 @@ def _result_payload(result: Any) -> dict[str, Any]:
                 content.append(
                     {
                         "type": "text",
-                        "text": "Phone MCP returned an image that exceeded the supported format/size limit.",
+                        "text": (
+                            "Phone MCP returned an image that exceeded "
+                            "the supported format/size limit."
+                        ),
                     }
                 )
         else:
@@ -453,7 +454,9 @@ async def connect_phone_mcp(body: ConnectRequest):
         _pending_phone_oauth.pop(pending.id, None)
         raise HTTPException(
             status_code=502,
-            detail="Phone MCP no devolvió una URL de autorización en el tiempo esperado.",
+            detail=(
+                "Phone MCP no devolvió una URL de autorización en el tiempo esperado."
+            ),
         )
 
     try:
@@ -503,7 +506,8 @@ async def phone_mcp_oauth_callback(
     pending = vidrush_mcp._pending_oauth_by_state.get(state or "")
     if pending is None or pending.id not in _pending_phone_oauth:
         return HTMLResponse(
-            "<!doctype html><title>Phone MCP</title><p>Esta autorización ya no está activa. Vuelve a OpenUltron Studio.</p>",
+            "<!doctype html><title>Phone MCP</title>"
+            "<p>Esta autorización ya no está activa. Vuelve a OpenUltron Studio.</p>",
             status_code=404,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
@@ -515,12 +519,14 @@ async def phone_mcp_oauth_callback(
         error_description=error_description,
     ):
         return HTMLResponse(
-            "<!doctype html><title>Phone MCP</title><p>La respuesta OAuth no es válida. Vuelve a OpenUltron Studio.</p>",
+            "<!doctype html><title>Phone MCP</title>"
+            "<p>La respuesta OAuth no es válida. Vuelve a OpenUltron Studio.</p>",
             status_code=400,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
     return HTMLResponse(
-        "<!doctype html><title>Phone MCP</title><p>Autorización recibida. Puedes volver a OpenUltron Studio.</p>",
+        "<!doctype html><title>Phone MCP</title>"
+        "<p>Autorización recibida. Puedes volver a OpenUltron Studio.</p>",
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
@@ -636,7 +642,12 @@ def call_agent_tool(
                         (
                             {
                                 "type": "text",
-                                "text": "Phone MCP returned an image. This text-only Brain route cannot inspect pixels; use a fresh phone_read or the Open-sky live-screen bridge for visual interpretation.",
+                                "text": (
+                                    "Phone MCP returned an image. This text-only "
+                                    "Brain route cannot inspect pixels; use a fresh "
+                                    "phone_read or the Open-sky live-screen bridge "
+                                    "for visual interpretation."
+                                ),
                             }
                             if block.get("type") == "image"
                             else block

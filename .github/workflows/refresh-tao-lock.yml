@@ -3,8 +3,9 @@ name: Refresh patched Tao lock
 on:
   push:
     branches:
-      - feat/phone-mcp-remote-connector
+      - feat/drive-memory-shared-tasks
     paths:
+      - frontend/src-tauri/Cargo.toml
       - frontend/src-tauri/Cargo.lock
       - .github/workflows/refresh-tao-lock.yml
   workflow_dispatch:

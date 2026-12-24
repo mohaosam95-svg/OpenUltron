@@ -4,6 +4,7 @@ Keys are written only on the Ultron server, never returned to the browser.
 The API is protected by AuthMiddleware when OPENJARVIS_API_KEY is configured;
 keyless servers are required to bind to loopback by the CLI.
 """
+
 from __future__ import annotations
 
 import os
@@ -102,8 +103,7 @@ def _reload_active_cloud_engine(request: Request) -> bool:
 def _status() -> dict[str, bool]:
     file_values = _read_file_keys()
     return {
-        name: bool(os.environ.get(name) or file_values.get(name))
-        for name in _KEY_NAMES
+        name: bool(os.environ.get(name) or file_values.get(name)) for name in _KEY_NAMES
     }
 
 

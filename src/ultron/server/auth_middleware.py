@@ -91,6 +91,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if path in {
             "/v1/studio/vidrush/oauth/callback",
             "/v1/studio/phone-mcp/oauth/callback",
+            "/v1/studio/drive-memory/oauth/callback",
         }:
             return False
         return (
