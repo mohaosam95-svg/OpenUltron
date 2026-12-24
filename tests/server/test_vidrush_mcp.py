@@ -288,6 +288,7 @@ async def test_remote_oauth_callback_accepts_public_code_state_and_issuer():
     assert result.code == "remote-code"
     assert result.state == "opaque"
     assert result.iss == "https://auth.vidrush.example"
+    assert callback.event.is_set()
     vidrush._pending_oauth_by_state.pop("opaque", None)
 
 
