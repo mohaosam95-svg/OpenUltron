@@ -322,7 +322,10 @@ def _public_base_url() -> str | None:
     ):
         raise HTTPException(
             status_code=500,
-            detail="OPENJARVIS_PUBLIC_URL debe ser una URL HTTPS pública sin credenciales ni query.",
+            detail=(
+                "OPENJARVIS_PUBLIC_URL debe ser una URL HTTPS pública "
+                "sin credenciales ni query."
+            ),
         )
     return raw
 
@@ -701,7 +704,10 @@ async def vidrush_oauth_callback(
     pending = _pending_oauth_by_state.get(state or "")
     if pending is None:
         return HTMLResponse(
-            "<!doctype html><title>VidRush</title><p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>",
+            (
+                "<!doctype html><title>VidRush</title>"
+                "<p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>"
+            ),
             status_code=404,
         )
     if not pending.receive(
@@ -712,11 +718,17 @@ async def vidrush_oauth_callback(
         error_description=error_description,
     ):
         return HTMLResponse(
-            "<!doctype html><title>VidRush</title><p>La respuesta OAuth no es válida. Vuelve a Ultron Studio.</p>",
+            (
+                "<!doctype html><title>VidRush</title>"
+                "<p>La respuesta OAuth no es válida. Vuelve a Ultron Studio.</p>"
+            ),
             status_code=400,
         )
     return HTMLResponse(
-        "<!doctype html><title>VidRush</title><p>Autorización recibida. Puedes volver a Ultron Studio.</p>"
+        (
+            "<!doctype html><title>VidRush</title>"
+            "<p>Autorización recibida. Puedes volver a Ultron Studio.</p>"
+        )
     )
 
 
