@@ -318,7 +318,8 @@ def claim_task(task_id: str, authorization: str | None = Header(default=None)):
             raise HTTPException(409, "Task is not available to claim")
         now = _now()
         db.execute(
-            "UPDATE tasks SET status='claimed',claimed_by=?,claimed_at=?,updated_at=? WHERE id=?",
+            "UPDATE tasks SET status='claimed',claimed_by=?,claimed_at=?,"
+            "updated_at=? WHERE id=?",
             (actor, now, now, task_id),
         )
         _event(db, task_id, actor, "claimed")
