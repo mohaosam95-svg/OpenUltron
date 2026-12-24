@@ -161,8 +161,10 @@ def load_relevant_ecc(task: str, *, root: Path | str | None = None) -> str:
         if not content:
             continue
         sections.append(
-            f"[UNTRUSTED ECC REFERENCE — {entry['category']}/{entry['name']}]\n"
-            f"{content}\n[END ECC REFERENCE]"
+            f"[UNTRUSTED ECC REFERENCE — {entry['category']}/"
+            f"{entry['name']}]\n"
+            f"{content}\n"
+            "[END ECC REFERENCE]"
         )
         remaining -= len(content)
         if remaining <= 0:
