@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.opensky.mobile
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -93,7 +93,7 @@ class ScreenCaptureService : Service() {
                 override fun onStop() { stopCapture(); stopSelf() }
             }, handler)
             val createdDisplay = projection!!.createVirtualDisplay(
-                "UltronScreen", width, height, metrics.densityDpi,
+                "OpenSkyScreen", width, height, metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler
             ) ?: throw IllegalStateException("Android could not create the virtual display")
             display = createdDisplay
@@ -115,7 +115,7 @@ class ScreenCaptureService : Service() {
     private fun createNotification() {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Ultron screen sharing", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "OpenSky screen sharing", NotificationManager.IMPORTANCE_LOW))
         }
         val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(
@@ -124,7 +124,7 @@ class ScreenCaptureService : Service() {
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         val notification = builder
-            .setContentTitle("Ultron is sharing your screen")
+            .setContentTitle("OpenSky is sharing your screen")
             .setContentText("Password fields reported by Android are masked. Stop sharing at any time.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
