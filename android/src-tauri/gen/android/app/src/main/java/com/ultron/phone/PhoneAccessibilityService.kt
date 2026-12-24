@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.opensky.mobile
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -13,7 +13,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
- * Phone actions are only available after the user explicitly enables Ultron in
+ * Phone actions are only available after the user explicitly enables OpenSky in
  * Android Accessibility settings. No hidden activation or arbitrary shell access.
  */
 class PhoneAccessibilityService : AccessibilityService() {
