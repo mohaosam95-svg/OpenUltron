@@ -24,6 +24,9 @@ def test_two_independent_agents_can_delegate_claim_and_return_result(monkeypatch
     client = _client(monkeypatch, tmp_path)
     ultron = {"Authorization": "Bearer " + "u" * 48}
     chatgpt = {"Authorization": "Bearer " + "c" * 48}
+    visible = client.get("/v1/agent-collaboration/tasks", headers=chatgpt)
+    assert visible.status_code == 200
+    assert visible.json()["tasks"][0]["id"]
 
     status = client.get("/v1/agent-collaboration/status", headers=ultron)
     assert status.status_code == 200
