@@ -189,6 +189,7 @@ class _OAuthCallbackServer:
                     owner.data["state"] = params["state"][0]
                     if params.get("iss"):
                         owner.data["iss"] = params["iss"][0]
+                owner.event.set()
                 self.send_response(200 if owner.data.get("code") else 400)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
@@ -196,7 +197,6 @@ class _OAuthCallbackServer:
                     b"<!doctype html><title>VidRush</title>"
                     b"<p>Autorizacion recibida. Puedes volver a Ultron Studio.</p>"
                 )
-                owner.event.set()
 
             def log_message(self, format, *args):
                 return
