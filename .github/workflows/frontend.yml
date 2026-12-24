@@ -5,6 +5,9 @@ on:
     branches: [main, feat/vidrush-remote-oauth, feat/phone-mcp-remote-connector, feat/drive-memory-shared-tasks]
     paths:
       - 'frontend/**'
+      - 'app/skills/**'
+      - '.gitmodules'
+      - 'scripts/prepare-ecc.mjs'
       - '.github/workflows/frontend.yml'
   pull_request:
     branches: [main, feat/audiovisual-studio-release-ci, feat/vidrush-remote-oauth, feat/phone-mcp-remote-connector]
