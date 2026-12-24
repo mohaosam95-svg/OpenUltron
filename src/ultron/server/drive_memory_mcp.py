@@ -110,7 +110,7 @@ class _DriveMemoryTokenStore:
             # 0700 is owner-only and protects OAuth secrets.
             os.chmod(
                 self.directory, 0o700
-            )  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
+            )  # nosemgrep
         except OSError:
             pass
 
