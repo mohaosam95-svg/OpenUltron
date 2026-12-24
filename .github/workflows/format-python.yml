@@ -75,7 +75,8 @@ jobs:
             tests/server/test_vidrush_mcp.py \
             tests/server/test_auth_middleware.py \
             tests/server/test_agent_collaboration.py \
-            tests/server/test_audiovisual_studio.py
+            tests/server/test_audiovisual_studio.py \
+            tests/server/test_ecc.py
           uvx --from ruff==0.17.5 ruff check --select I --fix \
             src/ultron/engine/cloud.py \
             src/ultron/server/audiovisual_studio.py \
@@ -98,7 +99,8 @@ jobs:
             tests/server/test_vidrush_mcp.py \
             tests/server/test_auth_middleware.py \
             tests/server/test_agent_collaboration.py \
-            tests/server/test_audiovisual_studio.py
+            tests/server/test_audiovisual_studio.py \
+            tests/server/test_ecc.py
       - name: Commit formatting changes when needed
         run: |
           if git diff --quiet; then
