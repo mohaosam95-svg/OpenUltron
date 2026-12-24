@@ -203,7 +203,7 @@ export default function App() {
           <Route path="logs" element={<LogsPage />} />
         </Route>
         {/* Full-screen, outside the sidebar layout. */}
-        <Route path="ultron" element={<UltronPage />} />
+        <Route path="opensky" element={<UltronPage />} />
       </Routes>
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
