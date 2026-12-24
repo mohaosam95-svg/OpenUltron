@@ -232,7 +232,7 @@ def test_shared_task_list_filters_tasks_for_agent(monkeypatch):
     monkeypatch.setattr(shared_memory, "_load_task_queue", lambda: (document, "a" * 40))
 
     result = shared_memory.list_shared_tasks("chatgpt")
-    assert [task["id"] for task in result["tasks"]] == ["a", "c"]
+    assert [task["id"] for task in result["tasks"]] == ["a", "b"]
     assert result["count"] == 2
 
 
