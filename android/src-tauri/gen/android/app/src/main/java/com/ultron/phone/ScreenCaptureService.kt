@@ -219,7 +219,7 @@ class ScreenCaptureService : Service() {
     override fun onDestroy() { stopCapture(); super.onDestroy() }
 
     companion object {
-        const val ACTION_STOP = "com.ultron.phone.STOP_SCREEN"
+        const val ACTION_STOP = "com.opensky.mobile.STOP_SCREEN"
         const val EXTRA_RESULT = "projection_result"
         const val EXTRA_DATA = "projection_data"
         const val CHANNEL = "ultron_screen_share"
