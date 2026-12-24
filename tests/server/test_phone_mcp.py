@@ -44,6 +44,7 @@ def test_phone_mcp_aliases_are_stable_and_namespaced():
 
 def test_sensitive_phone_mcp_actions_require_approval():
     assert not phone_mcp._requires_approval("phone_connection", {"readOnlyHint": True})
+    assert phone_mcp._requires_approval("unknown_unannotated_tool")
     assert phone_mcp._requires_approval(
         "phone_notification_reply", {"readOnlyHint": False}
     )
