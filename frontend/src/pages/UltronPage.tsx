@@ -24,8 +24,7 @@ import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, 
 
 /**
  * OpenSky voice mode — a holographic HUD around a reactive core.
- * Loop: listen (browser VAD) -> transcribe -> stream reply (OmniRoute cloud
- * combo, local model as backup) -> speak sentence by sentence -> listen.
+ * Loop: listen (browser VAD) -> transcribe -> stream reply from connected cloud providers -> speak sentence by sentence -> listen.
  * Rings are SVG rotated by CSS (GPU, crisp at any DPI); the core is the v3
  * neural orb (WebGL, lib/neuralOrb.ts), with the classic canvas web as fallback.
  */
@@ -173,9 +172,9 @@ function systemPrompt(s: Settings, brief = false): string {
   return (
     'Your name is OpenSky: a calm, confident, precise and highly capable personal AI assistant. You are speaking out loud. ' +
     'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
-    'If asked who you are or who made you, say exactly: I am OpenSky, an Artificial Intelligence created by your creator. ' +
+    'If asked who you are or who made you, say exactly: I am OpenSky, your connected AI assistant. ' +
     // Without this it gave that line to every question about OmniRoute, models or speed.
-    'Questions about your setup are not that question: say plainly that you run on free cloud models through OmniRoute, ' +
+    'Questions about your setup are not that question: explain that OpenSky uses connected cloud providers, tries enabled free providers first, and uses paid providers only after the user enables them. Never fall back to an offline model. ' +
     'and if asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
     'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
     `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
