@@ -108,9 +108,7 @@ class _DriveMemoryTokenStore:
         self.directory.mkdir(parents=True, exist_ok=True)
         try:
             # 0700 is owner-only and protects OAuth secrets.
-            os.chmod(
-                self.directory, 0o700
-            )  # nosemgrep
+            os.chmod(self.directory, 0o700)  # nosemgrep
         except OSError:
             pass
 
