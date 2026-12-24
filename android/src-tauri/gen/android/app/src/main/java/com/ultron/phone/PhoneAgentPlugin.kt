@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.opensky.mobile
 
 import android.app.Activity
 import android.content.Context
@@ -192,7 +192,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("Invalid screen coordinates or gesture duration")
             return
         }
-        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
+        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable OpenSky in Android Accessibility settings first")
         val accepted = service.gesture(listOf(a.x to a.y), if (long) a.durationMs else 70) { ok ->
             if (ok) invoke.resolve() else invoke.reject("Android did not complete the gesture")
         }
@@ -203,7 +203,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     fun phoneSwipe(invoke: Invoke) {
         val a = invoke.parseArgs(GestureArgs::class.java)
         if (!valid(a.x, a.y) || !valid(a.x2, a.y2)) return invoke.reject("Invalid screen coordinates")
-        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
+        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable OpenSky in Android Accessibility settings first")
         val accepted = service.gesture(listOf(a.x to a.y, a.x2 to a.y2), a.durationMs) { ok ->
             if (ok) invoke.resolve() else invoke.reject("Android did not complete the swipe")
         }
@@ -213,20 +213,20 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun phoneScroll(invoke: Invoke) {
         val a = invoke.parseArgs(DirectionArgs::class.java)
-        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
+        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable OpenSky in Android Accessibility settings first")
         if (service.scroll(a.direction)) invoke.resolve() else invoke.reject("No scrollable view accepted the action")
     }
 
     @Command
     fun phoneSetText(invoke: Invoke) {
         val a = invoke.parseArgs(TextArgs::class.java)
-        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
+        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable OpenSky in Android Accessibility settings first")
         if (service.setFocusedText(a.text)) invoke.resolve() else invoke.reject("No editable field is focused")
     }
 
     @Command
     fun phoneBack(invoke: Invoke) {
-        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable Ultron in Android Accessibility settings first")
+        val service = PhoneAccessibilityService.instance ?: return invoke.reject("Enable OpenSky in Android Accessibility settings first")
         if (service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) invoke.resolve()
         else invoke.reject("Android did not accept Back")
     }
@@ -439,7 +439,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(WorkspaceWriteArgs::class.java)
         workspaceIo.execute {
             try {
-                if (!workspaceWriteEnabled) return@execute invoke.reject("Workspace writes are disabled. Enable them from the folder control in Ultron first.")
+                if (!workspaceWriteEnabled) return@execute invoke.reject("Workspace writes are disabled. Enable them from the folder control in OpenSky first.")
                 if (args.path.length > 1024 || args.content.length > MAX_WORKSPACE_FILE) return@execute invoke.reject("File is too large or path is invalid")
                 val fileBytes = args.content.toByteArray(Charsets.UTF_8)
                 if (fileBytes.size > MAX_WORKSPACE_FILE) return@execute invoke.reject("File is too large")
