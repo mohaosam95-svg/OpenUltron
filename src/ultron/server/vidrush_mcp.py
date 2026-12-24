@@ -350,8 +350,9 @@ def _oauth(callback):
 async def _client(callback=None):
     try:
         import httpx2
-        from mcp import Client
         from mcp.client.streamable_http import streamable_http_client
+
+        from mcp import Client
     except ImportError as exc:
         raise HTTPException(
             status_code=503,

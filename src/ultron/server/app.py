@@ -15,8 +15,10 @@ from fastapi.staticfiles import StaticFiles
 from ultron.server.agent_collaboration import router as agent_collaboration_router
 from ultron.server.analytics_routes import (
     configure_analytics,
-    router as analytics_router,
     stop_analytics,
+)
+from ultron.server.analytics_routes import (
+    router as analytics_router,
 )
 from ultron.server.api_routes import include_all_routes
 from ultron.server.audiovisual_studio import router as audiovisual_studio_router
