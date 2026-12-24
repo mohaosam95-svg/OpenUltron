@@ -74,6 +74,11 @@ jobs:
             tests/server/test_agent_collaboration.py \
             tests/server/test_audiovisual_studio.py
           uvx --from ruff==0.17.5 ruff check --select I --fix \
+            src/ultron/engine/cloud.py \
+            src/ultron/server/audiovisual_studio.py \
+            src/ultron/server/cloud_keys_router.py \
+            tests/engine/test_cloud.py \
+            tests/server/test_cloud_keys_router.py \
             src/ultron/server/agent_collaboration.py \
             src/ultron/server/phone_mcp.py \
             src/ultron/server/drive_memory_mcp.py \
