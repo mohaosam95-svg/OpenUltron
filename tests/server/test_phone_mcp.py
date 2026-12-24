@@ -71,6 +71,13 @@ def test_tool_payload_preserves_live_schema_and_security_annotations():
     assert payload["inputSchema"]["properties"]["text"]["type"] == "string"
     assert payload["requires_approval"] is True
     assert payload["annotations"]["openWorldHint"] is True
+    unannotated = SimpleNamespace(
+        name="phone_future_action",
+        description="A future action without MCP annotations.",
+        inputSchema={"type": "object", "properties": {}},
+        annotations=None,
+    )
+    assert phone_mcp._tool_payload(unannotated)["requires_approval"] is True
 
 
 def test_mcp_image_results_are_bounded_and_typed():
