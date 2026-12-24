@@ -52,7 +52,9 @@ def _root() -> Path:
     path.mkdir(parents=True, exist_ok=True)
     try:
         # 0700 is owner-only and protects OAuth secrets.
-        os.chmod(path, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
+        os.chmod(
+            path, 0o700
+        )  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     except OSError:
         pass
     return path
@@ -108,7 +110,9 @@ class _DriveMemoryTokenStore:
         self.directory.mkdir(parents=True, exist_ok=True)
         try:
             # 0700 is owner-only and protects OAuth secrets.
-            os.chmod(self.directory, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
+            os.chmod(
+                self.directory, 0o700
+            )  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
         except OSError:
             pass
 
