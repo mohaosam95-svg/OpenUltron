@@ -399,8 +399,6 @@ def test_render_requires_ffmpeg(monkeypatch, tmp_path):
 def test_render_records_output_and_marks_project_rendered(monkeypatch, tmp_path):
     import shutil
     from pathlib import Path
-    from types import SimpleNamespace
-
     media_dir = tmp_path / "media"
     media_dir.mkdir()
     video_path = media_dir / "clip.mp4"
