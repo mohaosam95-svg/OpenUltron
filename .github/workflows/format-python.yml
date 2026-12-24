@@ -19,6 +19,7 @@ on:
       - src/ultron/server/vidrush_mcp.py
       - src/ultron/server/ultron_brain.py
       - src/ultron/server/app.py
+      - src/ultron/server/ecc.py
       - src/ultron/server/auth_middleware.py
       - tests/server/test_phone_mcp.py
       - tests/server/test_drive_memory_mcp.py
@@ -28,6 +29,7 @@ on:
       - tests/server/test_auth_middleware.py
       - tests/server/test_agent_collaboration.py
       - tests/server/test_audiovisual_studio.py
+      - tests/server/test_ecc.py
       - .github/workflows/format-python.yml
   workflow_dispatch:
 
@@ -64,6 +66,7 @@ jobs:
             src/ultron/server/vidrush_mcp.py \
             src/ultron/server/ultron_brain.py \
             src/ultron/server/app.py \
+            src/ultron/server/ecc.py \
             src/ultron/server/auth_middleware.py \
             tests/server/test_phone_mcp.py \
             tests/server/test_drive_memory_mcp.py \
