@@ -598,7 +598,7 @@ class PhoneAgentPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private companion object {
-        const val SECRET_ALIAS = "com.ultron.phone.secret-key.v1"
+        const val SECRET_ALIAS = "com.opensky.mobile.secret-key.v1"
         const val SECRET_PREFS = "ultron_encrypted_secrets"
         const val WORKSPACE_PREFS = "ultron_workspace"
         const val WORKSPACE_TREE = "tree_uri"
