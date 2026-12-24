@@ -82,3 +82,8 @@ def test_rejects_path_traversal_and_oversized_task(tmp_path):
     )
     assert load_relevant_ecc("Android accessibility", root=tmp_path) == ""
     assert load_relevant_ecc("x" * 12_001, root=tmp_path) == ""
+
+def test_empty_task_returns_no_ecc_context(tmp_path):
+    _bundle(tmp_path)
+    assert load_relevant_ecc("", root=tmp_path) == ""
+
