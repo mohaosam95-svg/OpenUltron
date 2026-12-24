@@ -448,20 +448,16 @@ class CloudEngine(InferenceEngine):
                 name, value = line.split("=", 1)
                 name = name.strip()
                 value = value.strip()
-                if (
-                    name
-                    in {
-                        "OPENAI_API_KEY",
-                        "ANTHROPIC_API_KEY",
-                        "GEMINI_API_KEY",
-                        "GOOGLE_API_KEY",
-                        "OPENROUTER_API_KEY",
-                        "ATLASCLOUD_API_KEY",
-                        "MINIMAX_API_KEY",
-                        "DEEPSEEK_API_KEY",
-                    }
-                    and value
-                ):
+                if name in {
+                    "OPENAI_API_KEY",
+                    "ANTHROPIC_API_KEY",
+                    "GEMINI_API_KEY",
+                    "GOOGLE_API_KEY",
+                    "OPENROUTER_API_KEY",
+                    "ATLASCLOUD_API_KEY",
+                    "MINIMAX_API_KEY",
+                    "DEEPSEEK_API_KEY",
+                } and value:
                     persisted[name] = value
         except OSError:
             pass
