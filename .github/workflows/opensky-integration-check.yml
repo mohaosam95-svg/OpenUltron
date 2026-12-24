@@ -1,0 +1,73 @@
+name: OpenSky branch verification
+
+on:
+  push:
+    branches:
+      - ci-opensky-integration-check
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-opensky:
+    name: Verify OpenSky connected-integration branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout OpenSky integration branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: mohaosam95-svg/Open-sky
+          ref: feat/unified-connected-integrations
+          path: opensky
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: opensky/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+        working-directory: opensky
+
+      - name: Format touched source before validation
+        run: npx prettier --write app/main.js app/providers.js app/ai.js app/settings.js app/setup-window.js app/setup-preload.js app/programmer-agent.js scripts/verify-package.js test/programmer-agent.test.js test/verify-programs.test.js test/setup-window.test.js package.json
+        working-directory: opensky
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check app/main.js
+          node --check app/providers.js
+          node --check app/ai.js
+          node --check app/settings.js
+          node --check app/setup-window.js
+          node --check app/programmer-agent.js
+        working-directory: opensky
+
+      - name: Run formatting and complete test suite
+        run: npm run check
+        working-directory: opensky
+
+      - name: Upload formatted integration files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: opensky-branch-formatted-source
+          path: |
+            opensky/app/main.js
+            opensky/app/providers.js
+            opensky/app/ai.js
+            opensky/app/settings.js
+            opensky/app/setup-window.js
+            opensky/app/setup-preload.js
+            opensky/app/programmer-agent.js
+            opensky/scripts/verify-package.js
+            opensky/test/programmer-agent.test.js
+            opensky/test/verify-programs.test.js
+            opensky/test/setup-window.test.js
+            opensky/package.json
+          if-no-files-found: error
