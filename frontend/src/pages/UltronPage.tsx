@@ -68,7 +68,7 @@ type Settings = {
   browserVoice: string; // '' = best British voice available
   kokoroVoice: string;
   rate: number;
-  model: 'ultron-free' | 'qwen3.5:2b';
+  model: 'ultron-free';
   replyStyle: 'short' | 'detailed';
   callMe: string;
   creator: string; // used only on this PC, never sent to the cloud model
@@ -100,7 +100,6 @@ const DEFAULTS: Settings = {
   orb: 'neural',
 };
 
-const LOCAL_MODEL = 'qwen3.5:2b';
 const ONSET_MS = 120;
 const MAX_UTTERANCE_MS = 20000;
 const IDLE_RECORDER_RESET_MS = 12000;
@@ -136,16 +135,15 @@ function loadSettings(): Settings {
     // An older build saved the humanoid as an orb style; it is a separate look now.
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
     const settings = { ...DEFAULTS, ...saved };
-    // Android inference is cloud-only. Never leave an old desktop-local model
-    // selection active on the phone, where no local inference engine exists.
-    if (onPhone()) settings.model = 'ultron-free';
+    // OpenSky uses connected cloud inference only on every platform.
+    settings.model = 'ultron-free';
     return settings;
   } catch {
     return DEFAULTS;
   }
 }
 
-/** brief: for Gemma on the phone, which reads its rules slowly and has no PC setup to explain. */
+/** Brief spoken system prompt for short phone replies. */
 function systemPrompt(s: Settings, brief = false): string {
   const length =
     s.replyStyle === 'short'
@@ -164,14 +162,14 @@ function systemPrompt(s: Settings, brief = false): string {
   if (brief)
     return (
       'You are OpenSky, a calm, precise personal AI assistant speaking out loud. ' +
-      'Asked who you are or who made you, say exactly: I am OpenSky, your connected AI assistant. Never call yourself Gemma. ' +
+      'Asked who you are or who made you, say exactly: I am OpenSky, your connected AI assistant. Never call yourself by a model name. ' +
       `${s.lang === 'hi-IN' || s.lang === 'es-ES' ? language : 'Reply in English, or in Devanagari if the user speaks Hindi.'} ${length} No markdown, lists or emoji. ` +
       (s.callMe ? `Call the user "${s.callMe}" sometimes. ` : '') +
       `It is ${new Date().toLocaleString()}.`
     );
   return (
     'Your name is OpenSky: a calm, confident, precise and highly capable personal AI assistant. You are speaking out loud. ' +
-    'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
+    'Never call yourself by a model name or mention who trained you. ' +
     'If asked who you are or who made you, say exactly: I am OpenSky, your connected AI assistant. ' +
     // Without this it gave that line to every question about OmniRoute, models or speed.
     'Questions about your setup are not that question: explain that OpenSky uses connected cloud providers, tries enabled free providers first, and uses paid providers only after the user enables them. Never fall back to an offline model. ' +
@@ -1049,7 +1047,7 @@ export function UltronPage() {
       // Nemotron otherwise falls back to "I'm a model trained by NVIDIA".
       const persona = [
         { role: 'user', content: 'Who are you, and are you Nemotron or made by NVIDIA?' },
-        { role: 'assistant', content: `I am OpenSky, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
+        { role: 'assistant', content: `I am OpenSky, your connected AI assistant.` },
       ];
       const messages = [{ role: 'system', content: systemPrompt(s) }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
 
@@ -1152,16 +1150,10 @@ export function UltronPage() {
       }
       const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
       const routes: Array<[string, object, HeadersInit]> = onPhone() || !isSynced()
-        ? [] // Android uses its own cloud route and native phone tools
-        : s.model === LOCAL_MODEL
-          ? [['/v1/chat/completions', body, authHeaders()]]
-          : [
-              // reasoning_effort none: Nemotron otherwise "thinks" silently first
-              // (~1.7s vs 0.6s to first word); every combo model accepts it.
-              ['/omni/v1/chat/completions', { ...body, model: import.meta.env.VITE_ULTRON_CLOUD_MODEL || 'ultron-free', reasoning_effort: 'none' }, {}],
-              // ponytail: local fallback only if the cloud fails before the first token.
-              ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
-            ];
+        ? [] // Android uses its own connected cloud routes and native phone tools.
+        : [
+            ['/omni/v1/chat/completions', { ...body, model: import.meta.env.VITE_ULTRON_CLOUD_MODEL || 'ultron-free', reasoning_effort: 'none' }, {}],
+          ];
 
       const alone = onPhone()
         ? phoneRoutes(loadLink(), pcKeys(), messages, image, { temperature: body.temperature, max_tokens: body.max_tokens })
@@ -1195,7 +1187,7 @@ export function UltronPage() {
       // The brain adds live data, Gmail, PC control, memory and reminders,
       // streamed so speech starts on the first sentence. If it fails before
       // answering, we fall back to plain streaming chat below.
-      if (isSynced() && (!onPhone() || !phoneAgentTask) && (onPhone() || s.model !== LOCAL_MODEL)) {
+      if (isSynced() && (!onPhone() || !phoneAgentTask)) {
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
             method: 'POST',
@@ -1248,7 +1240,7 @@ export function UltronPage() {
           if (runId !== runIdRef.current) return;
           if (full) break; // never splice a reply from two models
           // Insert the notice above the (still empty) reply line that deltas fill.
-          const note: Line = { role: 'system', text: `Cloud unavailable, using local model (${(e as Error).message}).` };
+          const note: Line = { role: 'system', text: `Cloud provider unavailable (${(e as Error).message}).` };
           setLog((l) => [...l.slice(0, -1), note, l[l.length - 1]]);
         }
       }
@@ -1275,7 +1267,7 @@ export function UltronPage() {
       if (!full && runId === runIdRef.current) {
         // An empty answer means the server heard OpenSky’s own voice (from this or the
         // desktop app) and dropped it: take the misheard line back out, quietly.
-        // (Real failures never come back empty: they say sorry or use the local model.)
+        // (Real failures never come back empty: they explain the cloud provider failure.)
         historyRef.current.pop();
         if (!isSynced()) setLog((l) => l.slice(0, -1)); // standalone: keep the note saying why
         else setLog((l) => [...l.slice(0, -2), { role: 'system', text: `Ignored “${text}” (my own voice).` }]);
