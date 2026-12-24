@@ -16,7 +16,7 @@ cd ../android
 ../frontend/node_modules/.bin/tauri android build --apk --target aarch64
 ```
 
-The GitHub Actions workflow `Android app validation` builds debug and release APKs, runs frontend tests, Android lint, and Android unit tests. The release artifact is named `opensky-android-apks`.
+The Android application id is `com.opensky.mobile`, so it installs as OpenSky Mobile rather than updating an older Ultron package. The GitHub Actions workflow `Android app validation` builds debug and release APKs, runs frontend tests, Android lint, and Android unit tests. The artifact is named `opensky-android-apks`.
 
 ## Android permissions
 
