@@ -2,12 +2,12 @@ name: Frontend CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/vidrush-remote-oauth]
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend.yml'
   pull_request:
-    branches: [main]
+    branches: [main, feat/audiovisual-studio-release-ci]
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend.yml'

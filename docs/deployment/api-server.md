@@ -22,6 +22,20 @@ For a cloud-hosted example, see [Deploy on Render](render.md). Its free-tier
 Blueprint is intended for evaluation only because local Ultron state is
 ephemeral.
 
+### VidRush OAuth on a remote server
+
+When Ultron Studio is accessed through a remote HTTPS deployment, set
+`OPENJARVIS_PUBLIC_URL` to the exact public base URL, for example
+`https://ultron.example.com`. If the service is mounted under a path, include
+that path. The reverse proxy must forward
+`/v1/studio/vidrush/oauth/callback` to this FastAPI server.
+
+With this setting, the VidRush panel returns an authorization link for the
+user's browser and waits for the HTTPS callback. Without it, the connector uses
+a loopback callback and opens a browser on the server host; that mode is only
+appropriate when the user can access that same host. Keep the public callback
+HTTPS-only and protect the API with server authentication.
+
 The server reads defaults from `~/.openjarvis/config.toml` and auto-detects available engines and models. Override any option via CLI flags:
 
 ```bash

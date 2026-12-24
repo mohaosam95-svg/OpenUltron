@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/vidrush-remote-oauth]
   pull_request:
-    branches: [main]
+    branches: [main, feat/audiovisual-studio-release-ci]
 
 concurrency:
   group: ci-${{ github.ref }}

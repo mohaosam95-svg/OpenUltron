@@ -55,12 +55,14 @@ def test_connection_state_roundtrip_is_atomic_and_contains_no_tokens(
     monkeypatch, tmp_path
 ):
     monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
-    tools = [{
-        "name": "list_models",
-        "description": "List available video models",
-        "inputSchema": {"type": "object", "properties": {}},
-        "requires_approval": False,
-    }]
+    tools = [
+        {
+            "name": "list_models",
+            "description": "List available video models",
+            "inputSchema": {"type": "object", "properties": {}},
+            "requires_approval": False,
+        }
+    ]
     vidrush._write_state({"connected": True, "tools": tools})
     assert vidrush._read_state() == {"connected": True, "tools": tools}
     saved = json.loads(
@@ -140,34 +142,45 @@ def test_oauth_provider_uses_local_loopback_redirect(monkeypatch, tmp_path):
         callback.close()
 
 
-
 def test_vidrush_tools_are_exposed_to_ultron_only_when_connected(monkeypatch, tmp_path):
     monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
-    vidrush._write_state({"connected": False, "tools": [{
-        "name": "create_video",
-        "description": "Create a video",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"prompt": {"type": "string"}},
-        },
-    }]})
+    vidrush._write_state(
+        {
+            "connected": False,
+            "tools": [
+                {
+                    "name": "create_video",
+                    "description": "Create a video",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"prompt": {"type": "string"}},
+                    },
+                }
+            ],
+        }
+    )
     assert vidrush.agent_tool_specs() == []
 
-    vidrush._write_state({"connected": True, "tools": [
+    vidrush._write_state(
         {
-            "name": "create_video",
-            "description": "Create a video",
-            "inputSchema": {
-                "type": "object",
-                "properties": {"prompt": {"type": "string"}},
-            },
-        },
-        {
-            "name": "list_models",
-            "description": "List models",
-            "inputSchema": {"type": "object", "properties": {}},
-        },
-    ]})
+            "connected": True,
+            "tools": [
+                {
+                    "name": "create_video",
+                    "description": "Create a video",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"prompt": {"type": "string"}},
+                    },
+                },
+                {
+                    "name": "list_models",
+                    "description": "List models",
+                    "inputSchema": {"type": "object", "properties": {}},
+                },
+            ],
+        }
+    )
     specs = vidrush.agent_tool_specs()
     assert len(specs) == 2
     create = specs[0]["function"]
@@ -192,15 +205,19 @@ def test_ultron_brain_offers_connected_vidrush_tools_to_natural_language_planner
 
     monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
     monkeypatch.setattr(ultron_brain, "_modules", lambda: ())
-    vidrush._write_state({"connected": True, "tools": [{
-        "name": "list_models",
-        "description": "List video models",
-        "inputSchema": {"type": "object", "properties": {}},
-    }]})
-    names = {
-        item["function"]["name"]
-        for item in ultron_brain._tools()
-    }
+    vidrush._write_state(
+        {
+            "connected": True,
+            "tools": [
+                {
+                    "name": "list_models",
+                    "description": "List video models",
+                    "inputSchema": {"type": "object", "properties": {}},
+                }
+            ],
+        }
+    )
+    names = {item["function"]["name"] for item in ultron_brain._tools()}
     assert vidrush._agent_tool_alias("list_models") in names
 
 
@@ -233,18 +250,23 @@ def test_ultron_brain_requires_confirmation_before_vidrush_mutation(
 
 def test_agent_tool_invocation_checks_catalog_and_confirmation(monkeypatch, tmp_path):
     monkeypatch.setattr(vidrush.Path, "home", lambda: tmp_path)
-    vidrush._write_state({"connected": True, "tools": [
+    vidrush._write_state(
         {
-            "name": "create_video",
-            "description": "Create a video",
-            "inputSchema": {"type": "object", "properties": {}},
-        },
-        {
-            "name": "list_models",
-            "description": "List models",
-            "inputSchema": {"type": "object", "properties": {}},
-        },
-    ]})
+            "connected": True,
+            "tools": [
+                {
+                    "name": "create_video",
+                    "description": "Create a video",
+                    "inputSchema": {"type": "object", "properties": {}},
+                },
+                {
+                    "name": "list_models",
+                    "description": "List models",
+                    "inputSchema": {"type": "object", "properties": {}},
+                },
+            ],
+        }
+    )
 
     async def fake_invoke(name, arguments):
         return {"tool": name, "arguments": arguments, "ok": True}
@@ -254,9 +276,7 @@ def test_agent_tool_invocation_checks_catalog_and_confirmation(monkeypatch, tmp_
         vidrush.call_agent_tool("create_video", {"prompt": "demo"})
     assert error.value.status_code == 409
 
-    result = vidrush.call_agent_tool(
-        "create_video", {"prompt": "demo"}, approved=True
-    )
+    result = vidrush.call_agent_tool("create_video", {"prompt": "demo"}, approved=True)
     assert result == {
         "tool": "create_video",
         "arguments": {"prompt": "demo"},
@@ -267,3 +287,43 @@ def test_agent_tool_invocation_checks_catalog_and_confirmation(monkeypatch, tmp_
     with pytest.raises(HTTPException) as missing:
         vidrush.call_agent_tool("delete_project", {}, approved=True)
     assert missing.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_remote_oauth_callback_accepts_public_code_state_and_issuer():
+    callback = vidrush._RemoteOAuthCallback("https://ultron.example")
+    assert callback.redirect_uri == (
+        "https://ultron.example/v1/studio/vidrush/oauth/callback"
+    )
+    await callback.redirect("https://auth.vidrush.example/authorize?state=opaque")
+    assert callback.auth_url.startswith("https://auth.vidrush.example/authorize")
+    assert callback.url_event.is_set()
+    assert not callback.receive(code="wrong-code", state="wrong-state")
+    assert callback.receive(
+        code="remote-code",
+        state="opaque",
+        iss="https://auth.vidrush.example",
+    )
+    result = await callback.wait()
+    assert result.code == "remote-code"
+    assert result.state == "opaque"
+    assert result.iss == "https://auth.vidrush.example"
+    assert callback.event.is_set()
+    vidrush._pending_oauth_by_state.pop("opaque", None)
+
+
+def test_public_oauth_base_url_requires_https(monkeypatch):
+    monkeypatch.setenv("OPENJARVIS_PUBLIC_URL", "http://ultron.example")
+    with pytest.raises(HTTPException) as error:
+        vidrush._public_base_url()
+    assert error.value.status_code == 500
+
+    monkeypatch.setenv("OPENJARVIS_PUBLIC_URL", "https://ultron.example/base/")
+    assert vidrush._public_base_url() == "https://ultron.example/base"
+
+
+def test_oauth_provider_uses_public_callback_redirect():
+    callback = vidrush._RemoteOAuthCallback("https://ultron.example")
+    auth = vidrush._oauth(callback)
+    assert str(auth.context.client_metadata.redirect_uris[0]) == callback.redirect_uri
+    assert auth.context.server_url == vidrush.SERVER_URL

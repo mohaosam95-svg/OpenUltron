@@ -3,6 +3,7 @@
 Uses VidRush's official Streamable HTTP MCP endpoint and OAuth authorization
 code flow. OAuth tokens and client registration are encrypted at rest.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,6 +23,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import AnyUrl, BaseModel, Field
 
 router = APIRouter(prefix="/v1/studio/vidrush", tags=["vidrush"])
@@ -117,9 +119,7 @@ class _VidrushTokenStore:
         if not path.is_file():
             return None
         try:
-            return model.model_validate_json(
-                _decrypt_payload(path.read_bytes())
-            )
+            return model.model_validate_json(_decrypt_payload(path.read_bytes()))
         except HTTPException:
             raise
         except Exception as exc:
@@ -152,6 +152,7 @@ class _VidrushTokenStore:
 
     async def get_tokens(self):
         from mcp.shared.auth import OAuthToken
+
         return self._read("tokens.enc", OAuthToken)
 
     async def set_tokens(self, tokens) -> None:
@@ -159,6 +160,7 @@ class _VidrushTokenStore:
 
     async def get_client_info(self):
         from mcp.shared.auth import OAuthClientInformationFull
+
         return self._read("client.enc", OAuthClientInformationFull)
 
     async def set_client_info(self, client_info) -> None:
@@ -188,6 +190,7 @@ class _OAuthCallbackServer:
                     owner.data["state"] = params["state"][0]
                     if params.get("iss"):
                         owner.data["iss"] = params["iss"][0]
+                owner.event.set()
                 self.send_response(200 if owner.data.get("code") else 400)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
@@ -195,18 +198,22 @@ class _OAuthCallbackServer:
                     b"<!doctype html><title>VidRush</title>"
                     b"<p>Autorizacion recibida. Puedes volver a Ultron Studio.</p>"
                 )
-                owner.event.set()
 
             def log_message(self, format, *args):
                 return
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.redirect_uri = f"http://127.0.0.1:{self.server.server_port}/callback"
         self.thread = threading.Thread(
             target=self.server.serve_forever,
             name="vidrush-oauth-callback",
             daemon=True,
         )
         self.thread.start()
+
+    async def redirect(self, url: str) -> None:
+        if not webbrowser.open(url):
+            raise RuntimeError("No se pudo abrir el navegador para autorizar VidRush.")
 
     async def wait(self):
         from mcp.client.auth import AuthorizationCodeResult
@@ -215,10 +222,7 @@ class _OAuthCallbackServer:
         if not received:
             raise TimeoutError("Tiempo de espera agotado al autorizar VidRush.")
         if self.data.get("error"):
-            raise RuntimeError(
-                self.data.get("error_description")
-                or self.data["error"]
-            )
+            raise RuntimeError(self.data.get("error_description") or self.data["error"])
         return AuthorizationCodeResult(
             code=self.data["code"],
             state=self.data["state"],
@@ -231,42 +235,131 @@ class _OAuthCallbackServer:
         self.thread.join(timeout=1)
 
 
-def _oauth(callback: _OAuthCallbackServer):
+class _RemoteOAuthCallback:
+    """OAuth callback delivered to the public HTTPS server, not its host browser."""
+
+    def __init__(self, public_url: str) -> None:
+        self.id = secrets.token_urlsafe(24)
+        self.data: dict[str, str] = {}
+        self.auth_url: str | None = None
+        self.state: str | None = None
+        self.error: str | None = None
+        self.url_event = asyncio.Event()
+        self.code_event = asyncio.Event()
+        self.done_event = asyncio.Event()
+        self.task: asyncio.Task | None = None
+        self.redirect_uri = public_url.rstrip("/") + "/v1/studio/vidrush/oauth/callback"
+
+    async def redirect(self, url: str) -> None:
+        state = parse_qs(urlparse(url).query).get("state", [None])[0]
+        if not state:
+            raise RuntimeError("VidRush no incluyó el estado OAuth esperado.")
+        self.auth_url = url
+        self.state = state
+        _pending_oauth_by_state[state] = self
+        self.url_event.set()
+
+    def receive(
+        self,
+        *,
+        code: str | None = None,
+        state: str | None = None,
+        iss: str | None = None,
+        error: str | None = None,
+        error_description: str | None = None,
+    ) -> bool:
+        if state != self.state or not state:
+            return False
+        if error:
+            self.error = (error_description or error)[:300]
+            self.data["error"] = error
+            self.data["state"] = state
+        elif code:
+            self.data.update({"code": code, "state": state})
+            if iss:
+                self.data["iss"] = iss
+        else:
+            return False
+        self.code_event.set()
+        return True
+
+    async def wait(self):
+        from mcp.client.auth import AuthorizationCodeResult
+
+        try:
+            received = await asyncio.wait_for(self.code_event.wait(), 300)
+        except TimeoutError as exc:
+            raise TimeoutError(
+                "Tiempo de espera agotado al autorizar VidRush."
+            ) from exc
+        if not received:
+            raise TimeoutError("Tiempo de espera agotado al autorizar VidRush.")
+        if self.error:
+            raise RuntimeError("El usuario canceló la autorización de VidRush.")
+        return AuthorizationCodeResult(
+            code=self.data["code"],
+            state=self.data["state"],
+            iss=self.data.get("iss"),
+        )
+
+
+_pending_oauth: dict[str, _RemoteOAuthCallback] = {}
+_pending_oauth_by_state: dict[str, _RemoteOAuthCallback] = {}
+
+
+def _public_base_url() -> str | None:
+    raw = os.environ.get("OPENJARVIS_PUBLIC_URL", "").strip().rstrip("/")
+    if not raw:
+        return None
+    parsed = urlparse(raw)
+    if (
+        parsed.scheme != "https"
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "OPENJARVIS_PUBLIC_URL debe ser una URL HTTPS pública "
+                "sin credenciales ni query."
+            ),
+        )
+    return raw
+
+
+def _oauth(callback):
     from mcp.client.auth import OAuthClientProvider
     from mcp.shared.auth import OAuthClientMetadata
-
-    async def redirect_handler(url: str) -> None:
-        if not webbrowser.open(url):
-            raise RuntimeError(
-                "No se pudo abrir el navegador para autorizar VidRush."
-            )
 
     return OAuthClientProvider(
         server_url=SERVER_URL,
         client_metadata=OAuthClientMetadata(
             client_name="OpenUltron Studio",
-            redirect_uris=[
-                AnyUrl(f"http://127.0.0.1:{callback.server.server_port}/callback")
-            ],
+            redirect_uris=[AnyUrl(callback.redirect_uri)],
         ),
         storage=_VidrushTokenStore(),
-        redirect_handler=redirect_handler,
+        redirect_handler=callback.redirect,
         callback_handler=callback.wait,
     )
 
 
 @asynccontextmanager
-async def _client():
+async def _client(callback=None):
     try:
         import httpx2
-        from mcp import Client
         from mcp.client.streamable_http import streamable_http_client
+
+        from mcp import Client
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
             detail="El SDK MCP no está instalado en esta instalación de OpenUltron.",
         ) from exc
-    callback = _OAuthCallbackServer()
+    owns_callback = callback is None
+    callback = callback or _OAuthCallbackServer()
     try:
         auth = _oauth(callback)
         async with httpx2.AsyncClient(
@@ -280,7 +373,8 @@ async def _client():
                 async with Client(transport) as client:
                     yield client
     finally:
-        callback.close()
+        if owns_callback:
+            callback.close()
 
 
 def _state_path() -> Path:
@@ -488,8 +582,73 @@ async def vidrush_status():
     }
 
 
+async def _finish_remote_connect(pending: _RemoteOAuthCallback) -> None:
+    try:
+        async with _client(callback=pending) as client:
+            result = await client.list_tools()
+            tools = [_tool_payload(tool) for tool in result.tools]
+        _write_state({"connected": True, "tools": tools})
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        pending.error = (
+            "No se pudo completar la autorización de VidRush "
+            f"({type(exc).__name__}). Revisa OAuth y la URL pública."
+        )
+    finally:
+        if pending.state:
+            _pending_oauth_by_state.pop(pending.state, None)
+        pending.done_event.set()
+
+
 @router.post("/connect")
 async def connect_vidrush():
+    public_url = _public_base_url()
+    if public_url:
+        pending = _RemoteOAuthCallback(public_url)
+        _pending_oauth[pending.id] = pending
+        pending.task = asyncio.create_task(_finish_remote_connect(pending))
+        url_wait = asyncio.create_task(pending.url_event.wait())
+        done_wait = asyncio.create_task(pending.done_event.wait())
+        try:
+            await asyncio.wait(
+                {url_wait, done_wait},
+                timeout=20,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        finally:
+            for waiter in (url_wait, done_wait):
+                if not waiter.done():
+                    waiter.cancel()
+        if pending.done_event.is_set():
+            if pending.error:
+                _pending_oauth.pop(pending.id, None)
+                raise HTTPException(status_code=502, detail=pending.error)
+            state = _read_state()
+            _pending_oauth.pop(pending.id, None)
+            if pending.state:
+                _pending_oauth_by_state.pop(pending.state, None)
+            return {
+                "connected": True,
+                "server_url": SERVER_URL,
+                "tools": state["tools"],
+            }
+        if pending.auth_url:
+            return {
+                "connected": False,
+                "pending": True,
+                "pending_id": pending.id,
+                "authorization_url": pending.auth_url,
+                "server_url": SERVER_URL,
+            }
+        if pending.task and not pending.task.done():
+            pending.task.cancel()
+        _pending_oauth.pop(pending.id, None)
+        raise HTTPException(
+            status_code=502,
+            detail="VidRush no devolvió una URL de autorización en el tiempo esperado.",
+        )
+
     try:
         async with _client() as client:
             result = await client.list_tools()
@@ -508,8 +667,78 @@ async def connect_vidrush():
     return {"connected": True, "server_url": SERVER_URL, "tools": tools}
 
 
+@router.get("/connect/status/{pending_id}")
+async def vidrush_connect_status(pending_id: str):
+    pending = _pending_oauth.get(pending_id)
+    if pending is None:
+        raise HTTPException(
+            status_code=404, detail="La autorización de VidRush ya no está activa."
+        )
+    if not pending.done_event.is_set():
+        return {"pending": True, "connected": False, "tools": []}
+    _pending_oauth.pop(pending_id, None)
+    if pending.error:
+        return {
+            "pending": False,
+            "connected": False,
+            "error": pending.error,
+            "tools": [],
+        }
+    state = _read_state()
+    return {
+        "pending": False,
+        "connected": state["connected"],
+        "server_url": SERVER_URL,
+        "tools": state["tools"],
+    }
+
+
+@router.get("/oauth/callback", response_class=HTMLResponse)
+async def vidrush_oauth_callback(
+    code: str | None = None,
+    state: str | None = None,
+    iss: str | None = None,
+    error: str | None = None,
+    error_description: str | None = None,
+):
+    pending = _pending_oauth_by_state.get(state or "")
+    if pending is None:
+        return HTMLResponse(
+            (
+                "<!doctype html><title>VidRush</title>"
+                "<p>Esta autorización ya no está activa. Vuelve a Ultron Studio.</p>"
+            ),
+            status_code=404,
+        )
+    if not pending.receive(
+        code=code,
+        state=state,
+        iss=iss,
+        error=error,
+        error_description=error_description,
+    ):
+        return HTMLResponse(
+            (
+                "<!doctype html><title>VidRush</title>"
+                "<p>La respuesta OAuth no es válida. Vuelve a Ultron Studio.</p>"
+            ),
+            status_code=400,
+        )
+    return HTMLResponse(
+        (
+            "<!doctype html><title>VidRush</title>"
+            "<p>Autorización recibida. Puedes volver a Ultron Studio.</p>"
+        )
+    )
+
+
 @router.post("/disconnect")
 async def disconnect_vidrush():
+    for pending in list(_pending_oauth.values()):
+        if pending.task and not pending.task.done():
+            pending.task.cancel()
+    _pending_oauth.clear()
+    _pending_oauth_by_state.clear()
     _VidrushTokenStore().clear()
     _write_state({"connected": False, "tools": []})
     return {

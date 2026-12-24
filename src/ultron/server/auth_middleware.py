@@ -85,6 +85,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         endpoints. This only applies when an API key is configured at all, so
         keyless local use is unchanged.
         """
+        # OAuth providers cannot attach the OpenUltron Bearer key to their
+        # browser redirect. This single callback is protected by a random
+        # pending authorization and the OAuth client's state/PKCE validation.
+        if path == "/v1/studio/vidrush/oauth/callback":
+            return False
         return (
             path.startswith("/v1/")
             or path.startswith("/api/")

@@ -32,6 +32,14 @@ def _make_app(api_key: str) -> FastAPI:
     async def metrics():
         return {"requests": 0}
 
+    @app.get("/v1/studio/vidrush/oauth/callback")
+    async def vidrush_oauth_callback():
+        return {"status": "callback"}
+
+    @app.get("/v1/studio/vidrush/status")
+    async def vidrush_status():
+        return {"connected": False}
+
     return app
 
 
@@ -68,6 +76,16 @@ class TestAuthMiddleware:
     def test_webhooks_exempt(self, client):
         resp = client.post("/webhooks/twilio")
         assert resp.status_code == 200
+
+    def test_vidrush_oauth_callback_exempt(self, client):
+        # The OAuth provider redirects the browser without the OpenUltron API
+        # key. The callback validates its one-time pending ID and OAuth state.
+        resp = client.get("/v1/studio/vidrush/oauth/callback")
+        assert resp.status_code == 200
+
+    def test_vidrush_status_still_requires_auth(self, client):
+        resp = client.get("/v1/studio/vidrush/status")
+        assert resp.status_code == 401
 
     def test_metrics_requires_auth(self, client):
         resp = client.get("/metrics")
