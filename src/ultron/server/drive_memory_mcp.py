@@ -54,7 +54,7 @@ def _root() -> Path:
         # 0700 is owner-only and protects OAuth secrets.
         os.chmod(
             path, 0o700
-        )  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
+        )  # nosemgrep
     except OSError:
         pass
     return path
