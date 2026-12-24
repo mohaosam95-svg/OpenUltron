@@ -104,6 +104,6 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/ultron/server tests/server
+          git add src/ultron/server src/ultron/engine/cloud.py tests/server tests/engine/test_cloud.py
           git commit -m "Format remote MCP connector Python sources"
           git push
