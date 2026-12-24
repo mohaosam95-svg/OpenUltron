@@ -2261,15 +2261,10 @@ export function UltronPage() {
               </select>
             </label>
 
-            {!onPhone() && (
-              <label>
-                Brain
-                <select value={settings.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                  <option value="ultron-free">Cloud first (fast, free, auto-fallback)</option>
-                  <option value="qwen3.5:2b">Local only (private, slower)</option>
-                </select>
-              </label>
-            )}
+            <label>
+              Brain
+              <span>Connected cloud inference only. No offline model is installed or used.</span>
+            </label>
 
             {!onPhone() && (<>
             <label>
