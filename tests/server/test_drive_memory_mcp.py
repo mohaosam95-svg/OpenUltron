@@ -59,6 +59,13 @@ def test_drive_memory_tool_payload_marks_archive_as_sensitive():
         annotations=SimpleNamespace(readOnlyHint=False, destructiveHint=False),
     )
     assert drive_memory_mcp._tool_payload(unknown)["requires_approval"] is True
+    unannotated = SimpleNamespace(
+        name="future_tool_without_annotations",
+        description="A tool with no MCP annotations.",
+        inputSchema={"type": "object", "properties": {}},
+        annotations=None,
+    )
+    assert drive_memory_mcp._tool_payload(unannotated)["requires_approval"] is True
 
 
 def test_drive_memory_alias_is_stable_and_namespaced():
