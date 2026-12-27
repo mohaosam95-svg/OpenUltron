@@ -379,18 +379,44 @@ async def generate_project_scenes(
     import asyncio
 
     model = getattr(request.app.state, "model", "") or None
-    try:
-        result = await asyncio.to_thread(
-            engine.generate,
-            [{"role": "user", "content": prompt}],
+
+    def _generate_text(text: str) -> str:
+        result = engine.generate(
+            [{"role": "user", "content": text}],
             **({"model": model} if model else {}),
         )
+        return result.get("content", "") if isinstance(result, dict) else str(result)
+
+    try:
+        content = await asyncio.to_thread(_generate_text, prompt)
     except Exception as exc:
         raise HTTPException(
             status_code=502,
             detail=f"El motor de IA no pudo generar las escenas: {exc}",
         ) from exc
-    content = result.get("content", "") if isinstance(result, dict) else str(result)
+
+    # A second model pass acts as a continuity editor and returns strict JSON.
+    review_prompt = (
+        "Actúa como supervisor de continuidad y editor audiovisual. Revisa "
+        "el plan de escenas siguiente. Corrige repeticiones visuales, escenas "
+        "genéricas, duración incoherente, narración redundante y audio que "
+        "no encaje. Refuerza variedad de planos, acciones concretas, "
+        "iluminación, composición y continuidad. Respeta estrictamente la "
+        "política de audio de la categoría. Para contenido islámico no "
+        "inventes referencias ni representes profetas. Mantén exactamente "
+        f"{scene_count} escenas y una duración total cercana a {snapshot['duration_minutes'] * 60} segundos. "
+        "Cada escena debe contener index, duration_seconds, visual_prompt, "
+        "narration, on_screen_text, transition y audio_search_terms. "
+        "Devuelve SOLO JSON válido con la clave scenes. No añadas Markdown. "
+        "\n\nPLAN ORIGINAL:\n" + content
+    )
+    try:
+        reviewed_content = await asyncio.to_thread(_generate_text, review_prompt)
+        if reviewed_content.strip():
+            content = reviewed_content
+    except Exception:
+        # Keep the first plan if the editorial pass is temporarily unavailable.
+        pass
     try:
         match = re.search(r"\{[\s\S]*\}", content)
         if not match:
