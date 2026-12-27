@@ -3,7 +3,6 @@ name: Refresh patched UltraJSON lock
 on:
   push:
     branches:
-      - feat/vidrush-remote-oauth
     paths:
       - pyproject.toml
       - uv.lock
