@@ -119,25 +119,47 @@ export function StudioPage() {
     if (!prompt.trim()) return;
     setGeneratingScript(true); setError('');
     try {
-      const categoryName = data?.categories.find(c => c.id === categoryId)?.name ?? 'General';
-      const response = await apiFetch('/v1/chat/completions', {
+      const category = data?.categories.find(item => item.id === categoryId);
+      const categoryName = category?.name ?? 'General';
+      const audioPolicy = category?.audio_policy ?? 'Audio coherente con el tema y narración inteligible.';
+      const model = selectedModel || models[0]?.id || 'default';
+      const draftResponse = await apiFetch('/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: selectedModel || models[0]?.id || 'default',
+          model,
           temperature: 0.65,
-          max_tokens: 4096,
+          max_tokens: 5000,
           messages: [
-            { role: 'system', content: 'Eres director creativo, guionista, investigador y productor audiovisual. Escribe en español. Entrega un guion listo para producir, con gancho inicial, narración completa, escenas numeradas con duración aproximada, indicaciones visuales, texto en pantalla, música/sonido y cierre con llamada a la acción. Respeta el formato y la duración solicitados. No inventes datos, citas, fuentes ni estadísticas. Si el tema es islámico, no inventes ayat ni hadices: incluye referencias verificables cuando las conozcas y marca explícitamente lo que deba verificarse antes de publicar.' },
-            { role: 'user', content: 'Crea el guion de este vídeo. Título: ' + (title.trim() || 'Por definir') + '. Categoría: ' + categoryName + '. Formato: ' + format + '. Duración objetivo: ' + duration + ' minutos. Brief del usuario: ' + prompt.trim() + '. Devuelve el guion estructurado y las escenas.' }
+            { role: 'system', content: 'Eres director creativo, guionista, investigador y productor audiovisual senior. Escribe en español natural. Diseña un vídeo con gancho fuerte en los primeros 2 segundos, promesa clara, ritmo que mantenga la atención, progresión narrativa, escenas visualmente distintas y cierre memorable. Entrega: título optimizado, concepto, guion con marcas de escena y duración, narración completa, indicaciones de cámara/acción/iluminación/composición, texto breve en pantalla, sonido sugerido y descripción para publicar. No inventes datos, estadísticas, testimonios, citas ni fuentes. Si el tema es islámico, no inventes ayat, hadices, traducciones o atribuciones; no representes visualmente a profetas; marca [VERIFICAR FUENTE] cuando no puedas confirmar una referencia exacta. Evita promesas engañosas, clickbait falso y repetir frases.' },
+            { role: 'user', content: 'Prepara el borrador de producción. Título: ' + (title.trim() || 'Por definir') + '. Categoría: ' + categoryName + '. Política de audio: ' + audioPolicy + '. Formato: ' + format + '. Duración objetivo: ' + duration + ' minutos. Brief: ' + prompt.trim() + '. Especifica qué se ve en cada escena y qué se oye.' }
           ]
         })
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.detail || body.error?.message || body.error || 'El motor de IA no pudo generar el guion.');
-      const generated = body.choices?.[0]?.message?.content;
-      if (!generated) throw new Error('El motor no devolvió texto para el guion.');
-      setScript(generated);
+      const draftBody = await draftResponse.json();
+      if (!draftResponse.ok) throw new Error(draftBody.detail || draftBody.error?.message || 'El motor de IA no pudo generar el guion.');
+      const draft = draftBody.choices?.[0]?.message?.content;
+      if (!draft) throw new Error('El motor no devolvió texto para el guion.');
+
+      const reviewResponse = await apiFetch('/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          temperature: 0.3,
+          max_tokens: 6000,
+          messages: [
+            { role: 'system', content: 'Eres un editor ejecutivo audiovisual, verificador de hechos y supervisor de continuidad. Audita el borrador: detecta repeticiones, afirmaciones sin respaldo, escenas genéricas, saltos lógicos, exceso de texto en pantalla y problemas de ritmo. Reescribe la versión final corrigiendo esos problemas. No inventes fuentes ni afirmes haber verificado datos si no hay evidencia. Mantén [VERIFICAR FUENTE] en las afirmaciones que requieran comprobación. Para contenido islámico, jamás fabriques ayat, hadices, traducciones o atribuciones y no sugieras representar profetas. La versión final debe ser producible: cada escena necesita duración, visual concreto, cámara/acción, narración exacta, texto en pantalla corto y sonido sugerido. Al final incluye NARRACIÓN POR ESCENAS con solo el texto hablado, separado por escena, y DESCRIPCIÓN Y HASHTAGS. Devuelve únicamente el guion final.' },
+            { role: 'user', content: 'Haz una revisión editorial exigente y mejora el borrador sin cambiar el propósito del usuario. Mantén el formato ' + format + ' y una duración de ' + duration + ' minutos. Política de audio: ' + audioPolicy + '. Brief original: ' + prompt.trim() + '\\n\\nBORRADOR:\\n' + draft }
+          ]
+        })
+      });
+      const reviewed = await reviewResponse.json();
+      if (!reviewResponse.ok) throw new Error(reviewed.detail || reviewed.error?.message || 'La revisión editorial no se pudo completar.');
+      const finalScript = reviewed.choices?.[0]?.message?.content;
+      if (!finalScript) throw new Error('El editor IA no devolvió la versión final.');
+      setScript(finalScript);
+      setGeneratedScenes([]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
