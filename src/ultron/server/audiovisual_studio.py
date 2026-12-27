@@ -488,7 +488,6 @@ async def generate_project_scenes(
     }
 
 
-
 class VisualGenerationRequest(BaseModel):
     scene_indices: list[int] = Field(default_factory=list, max_length=20)
 
@@ -566,13 +565,19 @@ async def _create_motion_clip(
         "30",
         "-i",
         str(image_path),
-        "-t", str(duration),
-        "-vf", filter_graph,
+        "-t",
+        str(duration),
+        "-vf",
+        filter_graph,
         "-an",
-        "-c:v", "libx264",
-        "-preset", "veryfast",
-        "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
         str(clip_path),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -644,9 +649,11 @@ async def generate_project_visuals(
             status_code=409,
             detail="Genera primero el plan de escenas.",
         )
-    selected = set(body.scene_indices) if body.scene_indices else {
-        int(scene["index"]) for scene in scenes
-    }
+    selected = (
+        set(body.scene_indices)
+        if body.scene_indices
+        else {int(scene["index"]) for scene in scenes}
+    )
     available = {int(scene["index"]) for scene in scenes}
     if not selected or not selected.issubset(available):
         raise HTTPException(
