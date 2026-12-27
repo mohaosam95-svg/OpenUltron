@@ -239,7 +239,7 @@ async def get_studio(request: Request):
                 or os.environ.get("OPENAI_API_KEY", "").strip()
             ),
             "provider": "OpenAI Images API",
-            "model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1"),
+            "model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst"),
             "clip_renderer": bool(shutil.which("ffmpeg")),
         },
         "platforms": [
@@ -512,10 +512,11 @@ def _studio_image_client(request: Request):
 
 def _generate_scene_image(client: Any, prompt: str, size: str) -> bytes:
     response = client.images.generate(
-        model=os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1"),
+        model=os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst"),
         prompt=prompt,
         size=size,
         quality="medium",
+        output_format="png",
         n=1,
     )
     encoded = response.data[0].b64_json
