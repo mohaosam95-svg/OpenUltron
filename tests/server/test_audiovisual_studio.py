@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,8 +13,6 @@ def _isolated_store(monkeypatch, tmp_path):
 
 
 def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_path):
-    from types import SimpleNamespace
-
     _isolated_store(monkeypatch, tmp_path)
     state = studio._read()
     state["projects"].append({
