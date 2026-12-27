@@ -8,6 +8,7 @@ import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 type Category = { id: string; name: string; description: string; color: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
+type AudioResult = { title: string; url: string; mime: string; artist: string; license: string; license_url: string; description_url: string; source: string };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
@@ -49,6 +50,9 @@ export function StudioPage() {
   const [musicAssetId, setMusicAssetId] = useState('');
   const [rendering, setRendering] = useState(false);
   const [renderNotice, setRenderNotice] = useState('');
+  const [audioQuery, setAudioQuery] = useState('');
+  const [audioResults, setAudioResults] = useState<AudioResult[]>([]);
+  const [searchingAudio, setSearchingAudio] = useState(false);
   const [caption, setCaption] = useState('');
   const [platforms, setPlatforms] = useState<string[]>(['youtube']);
   const [accountsPerPlatform, setAccountsPerPlatform] = useState<Record<string, number>>({ youtube: 1, instagram: 1, tiktok: 1, facebook: 1 });
@@ -120,6 +124,14 @@ export function StudioPage() {
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setUploading(false); }
+  };
+
+  const searchAudio = async () => {
+    if (audioQuery.trim().length < 2) return;
+    setSearchingAudio(true); setError('');
+    try { const result = await request<{ results: AudioResult[] }>('/audio/search?q=' + encodeURIComponent(audioQuery.trim())); setAudioResults(result.results); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setSearchingAudio(false); }
   };
 
   const renderVideo = async () => {
@@ -208,7 +220,13 @@ export function StudioPage() {
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
               <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
             </label>
-            {selectedProject && <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
+            <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
+              <div><p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Buscador independiente de audio</p><p className="text-[11px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>Busca música y efectos en Wikimedia Commons. Se muestran licencias que permiten reutilización y edición; revisa siempre la atribución antes de publicar.</p></div>
+              <div className="flex gap-2"><input className={field} style={fieldStyle} placeholder="Ej. ambiente tranquilo, naturaleza, percusión…" value={audioQuery} onChange={e => setAudioQuery(e.target.value)}/><button disabled={searchingAudio || audioQuery.trim().length < 2} onClick={() => void searchAudio()} className="rounded-2xl px-3 text-xs font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>{searchingAudio ? 'Buscando…' : 'Buscar'}</button></div>
+              {!!audioResults.length && <div className="space-y-2 max-h-56 overflow-y-auto">{audioResults.map((audio, index) => <div key={audio.url + index} className="rounded-xl border p-2 text-xs" style={{ borderColor: 'var(--color-border)' }}><p className="font-medium" style={{ color: 'var(--color-text)' }}>{audio.title}</p><p className="mt-1" style={{ color: 'var(--color-text-secondary)' }}>{audio.artist} · {audio.license}</p><div className="flex gap-3 mt-2"><a className="underline" href={audio.url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-accent)' }}>Escuchar / abrir audio</a><a className="underline" href={audio.description_url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-text-secondary)' }}>Ver atribución</a></div></div>)}</div>}
+              {audioResults.length === 0 && audioQuery && !searchingAudio && <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Aún no hay resultados para esta búsqueda.</p>}
+            </div>
+                        {selectedProject && <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
               <div><p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Montaje y render</p><p className="text-[11px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>Selecciona imágenes en el orden de las escenas. Puedes añadir narración y música por separado.</p></div>
               <div className="space-y-1.5">
                 <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Escenas · imágenes</p>
