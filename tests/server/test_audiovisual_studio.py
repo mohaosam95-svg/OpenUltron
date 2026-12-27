@@ -1074,3 +1074,29 @@ def test_audio_suggestion_respects_category_policy(monkeypatch, tmp_path):
     result = asyncio.run(studio.suggest_project_audio(project["id"], request))
     assert result["audio_policy"] == "nasheed_only"
     assert result["query"] == "nasheed islamic vocal background"
+
+
+def test_legacy_categories_are_migrated_with_audio_preferences(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    studio._write({
+        "categories": [
+            {
+                "id": "islamic",
+                "name": "Vídeos islámicos",
+                "description": "Contenido islámico",
+                "color": "#16a37a",
+            },
+            {
+                "id": "interesting",
+                "name": "Vídeos interesantes",
+                "description": "Historias y curiosidades",
+                "color": "#6d7cff",
+            },
+        ],
+        "projects": [],
+        "publishing": [],
+    })
+    categories = {item["id"]: item for item in studio._read()["categories"]}
+    assert categories["islamic"]["audio_policy"] == "nasheed_only"
+    assert categories["interesting"]["audio_policy"] == "music_ok"
+    assert categories["interesting"]["name"] == "Entretenimiento"
