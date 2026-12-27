@@ -744,15 +744,19 @@ async def search_audio(
 @router.post("/audio/import")
 async def import_audio(body: AudioImportRequest):
     parsed = urlsplit(body.url)
-    suffix = Path(parsed.path).suffix.lower()
+    source_page = urlsplit(body.source_page)
     allowed = {".mp3", ".ogg", ".oga", ".opus", ".wav", ".flac", ".m4a"}
+    suffix = Path(parsed.path).suffix.lower()
     if (
         parsed.scheme != "https"
         or parsed.hostname != "upload.wikimedia.org"
         or parsed.port not in (None, 443)
-        or suffix not in allowed
         or parsed.username
         or parsed.password
+        or suffix not in allowed
+        or source_page.scheme != "https"
+        or source_page.hostname != "commons.wikimedia.org"
+        or not source_page.path.startswith("/wiki/File:")
     ):
         raise HTTPException(
             status_code=400,
@@ -764,6 +768,18 @@ async def import_audio(body: AudioImportRequest):
         if not any(item.get("id") == body.project_id for item in initial["projects"]):
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
 
+    file_title = body.title.removeprefix("File:")
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": "2",
+        "titles": "File:" + file_title,
+        "prop": "imageinfo",
+        "iiprop": "url|mime|size|extmetadata",
+        "iiextmetadatafilter": (
+            "LicenseShortName|Artist|AttributionRequired|LicenseUrl|Attribution"
+        ),
+    }
     media_dir = _data_dir() / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
     asset_id = uuid.uuid4().hex
@@ -775,7 +791,48 @@ async def import_audio(body: AudioImportRequest):
             follow_redirects=False,
             headers={"User-Agent": "OpenUltronStudio/1.0"},
         ) as client:
-            async with client.stream("GET", body.url) as response:
+            metadata_response = await client.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params=params,
+            )
+            metadata_response.raise_for_status()
+            pages = metadata_response.json().get("query", {}).get("pages", [])
+            page = pages[0] if pages else {}
+            info = (page.get("imageinfo") or [{}])[0]
+            verified_url = info.get("url", "")
+            verified_page = info.get("descriptionurl", "")
+            verified_parsed = urlsplit(verified_url)
+            metadata = info.get("extmetadata") or {}
+            license_name = _metadata_text(
+                metadata, "LicenseShortName", "Licencia no indicada"
+            )
+            if (
+                verified_url != body.url
+                or verified_parsed.scheme != "https"
+                or verified_parsed.hostname != "upload.wikimedia.org"
+                or verified_parsed.port not in (None, 443)
+                or Path(verified_parsed.path).suffix.lower() != suffix
+                or not str(info.get("mime", "")).startswith("audio/")
+                or not _license_is_editable(license_name)
+                or (
+                    verified_page
+                    and verified_page.rstrip("/") != body.source_page.rstrip("/")
+                )
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Commons no confirma esta pista o su licencia no permite "
+                        "la reutilización y edición."
+                    ),
+                )
+            declared = int(info.get("size") or 0)
+            if declared > 30 * 1024 * 1024:
+                raise HTTPException(
+                    status_code=413,
+                    detail="El audio supera el límite de 30 MB",
+                )
+            async with client.stream("GET", verified_url) as response:
                 if response.status_code != 200:
                     raise HTTPException(
                         status_code=502,
@@ -792,8 +849,10 @@ async def import_audio(body: AudioImportRequest):
                         status_code=415,
                         detail="La fuente no parece ser un archivo de audio",
                     )
-                declared = int(response.headers.get("content-length", "0") or 0)
-                if declared > 30 * 1024 * 1024:
+                declared_header = int(
+                    response.headers.get("content-length", "0") or 0
+                )
+                if declared_header > 30 * 1024 * 1024:
                     raise HTTPException(
                         status_code=413,
                         detail="El audio supera el límite de 30 MB",
@@ -815,19 +874,26 @@ async def import_audio(body: AudioImportRequest):
     except HTTPException:
         target.unlink(missing_ok=True)
         raise
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, ValueError) as exc:
         target.unlink(missing_ok=True)
         raise HTTPException(
             status_code=502,
-            detail="No se pudo descargar el audio desde Wikimedia Commons",
+            detail="No se pudo verificar o descargar el audio de Wikimedia Commons",
         ) from exc
     except Exception:
         target.unlink(missing_ok=True)
         raise
 
-    safe_filename = Path(body.title).name[:180]
+    safe_filename = Path(file_title).name[:180]
     if Path(safe_filename).suffix.lower() != suffix:
         safe_filename += suffix
+    artist = _metadata_text(metadata, "Artist", "Autor no indicado")
+    attribution = _metadata_text(metadata, "Attribution", "")
+    attribution_required = (
+        _metadata_text(metadata, "AttributionRequired").lower()
+        in {"true", "yes", "1"}
+    )
+    license_url = _metadata_text(metadata, "LicenseUrl", "")
     asset = {
         "id": asset_id,
         "filename": safe_filename,
@@ -835,13 +901,13 @@ async def import_audio(body: AudioImportRequest):
         "size_bytes": size,
         "content_type": content_type,
         "created_at": _now(),
-        "artist": body.artist,
-        "attribution": body.attribution,
-        "attribution_required": body.attribution_required,
-        "license": body.license,
-        "license_url": body.license_url,
-        "source_url": body.url,
-        "source_page": body.source_page,
+        "artist": artist,
+        "attribution": attribution,
+        "attribution_required": attribution_required,
+        "license": license_name,
+        "license_url": license_url,
+        "source_url": verified_url,
+        "source_page": verified_page or body.source_page,
     }
     with _lock:
         data = _read()
@@ -859,7 +925,6 @@ async def import_audio(body: AudioImportRequest):
         project["updated_at"] = _now()
         _write(data)
     return {key: value for key, value in asset.items() if key != "path"}
-
 
 @router.get("/assets/{asset_id}")
 async def get_project_asset(asset_id: str):
