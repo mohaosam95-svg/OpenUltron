@@ -257,7 +257,7 @@ git_describe_command = [
 fallback_version = "0.0.0+unknown"
 
 [tool.uv]
-override-dependencies = ["ujson>=6.1.0"]
+override-dependencies = ["ujson>=6.1.0,<7"]
 
 [tool.uv.sources]
 openjarvis-rust = { path = "rust/crates/ultron-python" }
