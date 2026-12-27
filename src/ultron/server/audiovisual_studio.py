@@ -516,7 +516,7 @@ def _generate_scene_image(client: Any, prompt: str, size: str) -> bytes:
         prompt=prompt,
         size=size,
         quality="medium",
-        output_format="png",
+        extra_body={"output_format": "png"},
         n=1,
     )
     encoded = response.data[0].b64_json
@@ -698,10 +698,20 @@ async def generate_project_visuals(
                 "asset_type": "generated_clip",
             }
             created.append(clip_asset)
-    except Exception:
+    except HTTPException:
         for asset in created:
             Path(asset["path"]).unlink(missing_ok=True)
         raise
+    except Exception as exc:
+        for asset in created:
+            Path(asset["path"]).unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "El proveedor de imágenes no pudo generar una escena. "
+                "Comprueba la clave API, el modelo y la cuota disponible."
+            ),
+        ) from exc
 
     with _lock:
         latest = _read()
