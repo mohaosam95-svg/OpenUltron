@@ -40,6 +40,7 @@ class RenderRequest(BaseModel):
     music_asset_id: str | None = None
     music_volume: float = Field(default=0.16, ge=0, le=1)
     narration_volume: float = Field(default=1.0, ge=0, le=2)
+    scene_durations: list[int] | None = Field(default=None, max_length=80)
 
 
 
@@ -94,10 +95,14 @@ def _build_ffmpeg_command(
     music: Path | None = None,
     narration_volume: float = 1.0,
     music_volume: float = 0.16,
+    scene_durations: list[int] | None = None,
 ) -> list[str]:
+    durations = scene_durations or [scene_seconds] * len(images)
+    if len(durations) != len(images) or any(value < 2 or value > 30 for value in durations):
+        raise ValueError("Scene durations must match the image list and be between 2 and 30 seconds")
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
-    for image in images:
-        command.extend(["-loop", "1", "-t", str(scene_seconds), "-i", str(image)])
+    for image, duration in zip(images, durations):
+        command.extend(["-loop", "1", "-t", str(duration), "-i", str(image)])
     audio_inputs: list[tuple[str, float]] = []
     if narration:
         command.extend(["-i", str(narration)])
@@ -140,7 +145,7 @@ def _build_ffmpeg_command(
     command.extend([
         "-c:v", "libx264", "-preset", "medium", "-crf", "20",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-        "-t", str(len(images) * scene_seconds), str(output),
+        "-t", str(sum(durations)), str(output),
     ])
     return command
 
@@ -450,6 +455,19 @@ async def render_project(project_id: str, body: RenderRequest):
             _asset_path(project, asset_id, _IMAGE_EXTENSIONS)
             for asset_id in body.scene_asset_ids
         ]
+        scene_durations = body.scene_durations or [body.scene_seconds] * len(images)
+        if (
+            len(scene_durations) != len(images)
+            or any(value < 2 or value > 30 for value in scene_durations)
+            or sum(scene_durations) > 1800
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Cada escena debe durar entre 2 y 30 segundos y el vídeo "
+                    "no puede superar 30 minutos."
+                ),
+            )
         narration = (
             _asset_path(project, body.narration_asset_id, _AUDIO_EXTENSIONS)
             if body.narration_asset_id
@@ -474,6 +492,7 @@ async def render_project(project_id: str, body: RenderRequest):
             music,
             body.narration_volume,
             body.music_volume,
+            scene_durations,
         )
 
     await run_in_threadpool(_render, command, output)
@@ -493,7 +512,7 @@ async def render_project(project_id: str, body: RenderRequest):
         "created_at": studio._now(),
         "kind": "render",
         "format": body.format,
-        "duration_seconds": len(images) * body.scene_seconds,
+        "duration_seconds": sum(scene_durations),
     }
     with studio._lock:
         latest = studio._read()
