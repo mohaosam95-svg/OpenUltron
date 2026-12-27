@@ -930,3 +930,147 @@ def test_render_adds_silence_when_video_has_no_audio_stream(
     assert "anullsrc=channel_layout=stereo:sample_rate=48000" in command
     graph = command[command.index("-filter_complex") + 1]
     assert "concat=n=1:v=1:a=1[outv][outa]" in graph
+
+
+def test_default_categories_have_distinct_audio_policies(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    categories = {item["id"]: item for item in studio._read()["categories"]}
+    assert categories["islamic"]["audio_policy"] == "nasheed_only"
+    assert categories["interesting"]["audio_policy"] == "music_ok"
+    assert categories["documentary"]["audio_policy"] == "contextual"
+
+
+def test_audio_search_returns_only_direct_commons_audio(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "query": {
+                    "pages": [
+                        {
+                            "pageid": 1,
+                            "title": "File:Nasheed.ogg",
+                            "imageinfo": [{
+                                "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Nasheed.ogg",
+                                "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nasheed.ogg",
+                                "mime": "audio/ogg",
+                                "size": 1234,
+                                "extmetadata": {
+                                    "LicenseShortName": {"value": "CC BY 4.0"},
+                                    "Artist": {"value": "<a>Creator</a>"},
+                                },
+                            }],
+                        },
+                        {
+                            "pageid": 2,
+                            "title": "File:Bad.ogg",
+                            "imageinfo": [{
+                                "url": "https://example.com/Bad.ogg",
+                                "mime": "audio/ogg",
+                                "extmetadata": {},
+                            }],
+                        },
+                    ]
+                }
+            }
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url, params):
+            assert params["gsrsearch"] == "filemime:audio nasheed"
+            return Response()
+
+    monkeypatch.setattr(studio.httpx, "AsyncClient", lambda **kwargs: Client())
+    result = asyncio.run(studio.search_audio("nasheed", 10))
+    assert len(result["results"]) == 1
+    assert result["results"][0]["license"] == "CC BY 4.0"
+    assert result["results"][0]["artist"] == "Creator"
+
+
+def test_audio_import_rejects_non_commons_hosts(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    body = studio.AudioImportRequest(
+        project_id="missing",
+        url="https://example.com/audio.mp3",
+        title="audio.mp3",
+    )
+    with pytest.raises(Exception) as error:
+        asyncio.run(studio.import_audio(body))
+    assert getattr(error.value, "status_code", None) == 400
+
+
+def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    asyncio.run(studio.create_project(studio.ProjectCreate(
+        title="Audio test", category_id="islamic"
+    )))
+
+    class Stream:
+        status_code = 200
+        headers = {"content-type": "audio/ogg", "content-length": "3"}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def aiter_bytes(self, chunk_size):
+            yield b"ogg"
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        def stream(self, method, url):
+            assert method == "GET"
+            return Stream()
+
+    monkeypatch.setattr(studio.httpx, "AsyncClient", lambda **kwargs: Client())
+    project_id = studio._read()["projects"][0]["id"]
+    result = asyncio.run(studio.import_audio(studio.AudioImportRequest(
+        project_id=project_id,
+        url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg",
+        title="Nasheed test.ogg",
+        artist="Author",
+        license="CC BY 4.0",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        source_page="https://commons.wikimedia.org/wiki/File:Test.ogg",
+    )))
+    assert result["size_bytes"] == 3
+    saved = studio._read()["projects"][0]["assets"][0]
+    assert saved["license"] == "CC BY 4.0"
+    assert saved["artist"] == "Author"
+    assert (tmp_path / "media" / f"{result['id']}.ogg").read_bytes() == b"ogg"
+
+
+def test_audio_suggestion_respects_category_policy(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    _isolated_store(monkeypatch, tmp_path)
+    project = asyncio.run(studio.create_project(studio.ProjectCreate(
+        title="Recordatorio", category_id="islamic", prompt="Un recordatorio sobre la paciencia"
+    )))
+
+    class Engine:
+        def generate(self, messages, model=None):
+            assert "nasheed_only" in messages[0]["content"]
+            return {"content": "nasheed islamic vocal background"}
+
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        engine=Engine(), model="test-model"
+    )))
+    result = asyncio.run(studio.suggest_project_audio(project["id"], request))
+    assert result["audio_policy"] == "nasheed_only"
+    assert result["query"] == "nasheed islamic vocal background"
