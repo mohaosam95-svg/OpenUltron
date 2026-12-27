@@ -8,7 +8,7 @@ import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 type Category = { id: string; name: string; description: string; color: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
-type LibraryAsset = { id: string; filename: string; size_bytes: number; project_id: string; project_title: string; category_name: string; url: string };
+type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
@@ -44,6 +44,11 @@ export function StudioPage() {
   const [format, setFormat] = useState('vertical');
   const [duration, setDuration] = useState(1);
   const [selectedProject, setSelectedProject] = useState('');
+  const [sceneAssetIds, setSceneAssetIds] = useState<string[]>([]);
+  const [narrationAssetId, setNarrationAssetId] = useState('');
+  const [musicAssetId, setMusicAssetId] = useState('');
+  const [rendering, setRendering] = useState(false);
+  const [renderNotice, setRenderNotice] = useState('');
   const [caption, setCaption] = useState('');
   const [platforms, setPlatforms] = useState<string[]>(['youtube']);
   const [accountsPerPlatform, setAccountsPerPlatform] = useState<Record<string, number>>({ youtube: 1, instagram: 1, tiktok: 1, facebook: 1 });
@@ -117,6 +122,21 @@ export function StudioPage() {
     finally { setUploading(false); }
   };
 
+  const renderVideo = async () => {
+    if (!selectedProject || !sceneAssetIds.length) return;
+    setRendering(true); setError(''); setRenderNotice('');
+    try {
+      const result = await request<{ filename: string; url: string }>('/projects/' + encodeURIComponent(selectedProject) + '/render', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scene_asset_ids: sceneAssetIds, format, scene_seconds: 5, narration_asset_id: narrationAssetId || null, music_asset_id: musicAssetId || null, music_volume: 0.16, narration_volume: 1.0 })
+      });
+      setRenderNotice('Vídeo renderizado: ' + result.filename); await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setRendering(false); }
+  };
+
+  const toggleSceneAsset = (id: string) => setSceneAssetIds(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
+
   const publish = async () => {
     if (!selectedProject || !platforms.length) return;
     setBusy(true); setError('');
@@ -188,6 +208,23 @@ export function StudioPage() {
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
               <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
             </label>
+            {selectedProject && <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
+              <div><p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Montaje y render</p><p className="text-[11px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>Selecciona imágenes en el orden de las escenas. Puedes añadir narración y música por separado.</p></div>
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Escenas · imágenes</p>
+                {(data?.library ?? []).filter(a => a.project_id === selectedProject && a.content_type?.startsWith('image/')).map(asset => <label key={asset.id} className="flex items-center gap-2 text-xs" style={{ color: 'var(--color-text)' }}><input type="checkbox" checked={sceneAssetIds.includes(asset.id)} onChange={() => toggleSceneAsset(asset.id)}/>{asset.filename}</label>)}
+                {!(data?.library ?? []).some(a => a.project_id === selectedProject && a.content_type?.startsWith('image/')) && <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Sube primero imágenes para construir las escenas.</p>}
+              </div>
+              <label className="block text-xs space-y-1" style={{ color: 'var(--color-text-secondary)' }}>Narración (opcional)
+                <select className={field} style={fieldStyle} value={narrationAssetId} onChange={e => setNarrationAssetId(e.target.value)}><option value="">Sin narración</option>{(data?.library ?? []).filter(a => a.project_id === selectedProject && a.content_type?.startsWith('audio/')).map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}</select>
+              </label>
+              <label className="block text-xs space-y-1" style={{ color: 'var(--color-text-secondary)' }}>Música / ambiente (opcional)
+                <select className={field} style={fieldStyle} value={musicAssetId} onChange={e => setMusicAssetId(e.target.value)}><option value="">Sin música</option>{(data?.library ?? []).filter(a => a.project_id === selectedProject && a.content_type?.startsWith('audio/')).map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}</select>
+              </label>
+              <button disabled={rendering || !sceneAssetIds.length} onClick={() => void renderVideo()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Film size={16}/>{rendering ? 'Renderizando vídeo…' : 'Renderizar MP4'}</button>
+              {renderNotice && <p className="text-xs" role="status" style={{ color: 'var(--color-success)' }}>{renderNotice}</p>}
+              <p className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg instalado en el equipo servidor. Imágenes: 5 segundos por escena; salida H.264/AAC y formato seleccionado.</p>
+            </div>}
             <textarea className={field + ' min-h-20 mb-3 resize-y'} style={fieldStyle} placeholder="Texto de la publicación y hashtags" value={caption} onChange={e => setCaption(e.target.value)}/>
             <button disabled={busy || !selectedProject || !platforms.length} onClick={() => void publish()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>Preparar publicación</button>
             <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>No se publicará nada hasta completar la conexión oficial de cada cuenta y validar el vídeo.</p>
