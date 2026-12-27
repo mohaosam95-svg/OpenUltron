@@ -144,9 +144,7 @@ def test_generate_visuals_creates_original_image_and_motion_clip(monkeypatch, tm
     monkeypatch.setattr(studio, "_generate_scene_image", fake_generate)
     monkeypatch.setattr(studio, "_create_motion_clip", fake_clip)
     request = SimpleNamespace(
-        app=SimpleNamespace(
-            state=SimpleNamespace(image_generation_client=object())
-        )
+        app=SimpleNamespace(state=SimpleNamespace(image_generation_client=object()))
     )
     result = asyncio.run(
         studio.generate_project_visuals(
@@ -1300,27 +1298,31 @@ def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
         def json(self):
             return {
                 "query": {
-                    "pages": [{
-                        "title": "File:Nasheed test.ogg",
-                        "imageinfo": [{
-                            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg",
-                            "descriptionurl": (
-                                "https://commons.wikimedia.org/"
-                                "wiki/File:Nasheed%20test.ogg"
-                            ),
-                            "mime": "audio/ogg",
-                            "size": 3,
-                            "extmetadata": {
-                                "LicenseShortName": {"value": "CC BY 4.0"},
-                                "Artist": {"value": "Author"},
-                                "Attribution": {"value": "Author, CC BY 4.0"},
-                                "AttributionRequired": {"value": "true"},
-                                "LicenseUrl": {
-                                    "value": "https://creativecommons.org/licenses/by/4.0/"
-                                },
-                            },
-                        }],
-                    }]
+                    "pages": [
+                        {
+                            "title": "File:Nasheed test.ogg",
+                            "imageinfo": [
+                                {
+                                    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg",
+                                    "descriptionurl": (
+                                        "https://commons.wikimedia.org/"
+                                        "wiki/File:Nasheed%20test.ogg"
+                                    ),
+                                    "mime": "audio/ogg",
+                                    "size": 3,
+                                    "extmetadata": {
+                                        "LicenseShortName": {"value": "CC BY 4.0"},
+                                        "Artist": {"value": "Author"},
+                                        "Attribution": {"value": "Author, CC BY 4.0"},
+                                        "AttributionRequired": {"value": "true"},
+                                        "LicenseUrl": {
+                                            "value": "https://creativecommons.org/licenses/by/4.0/"
+                                        },
+                                    },
+                                }
+                            ],
+                        }
+                    ]
                 }
             }
 
