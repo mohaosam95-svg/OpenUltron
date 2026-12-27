@@ -734,9 +734,7 @@ async def generate_project_visuals(
             clip_path = media_dir / f"{clip_id}.mp4"
             temporary_paths.append(clip_path)
             duration = float(scene.get("duration_seconds", 5))
-            await _create_motion_clip(
-                image_path, clip_path, duration, width, height
-            )
+            await _create_motion_clip(image_path, clip_path, duration, width, height)
             temporary_paths.remove(clip_path)
             clip_asset = {
                 "id": clip_id,
@@ -785,8 +783,7 @@ async def generate_project_visuals(
         superseded = [
             asset
             for asset in target.get("assets", [])
-            if asset.get("generated")
-            and int(asset.get("scene_index", -1)) in selected
+            if asset.get("generated") and int(asset.get("scene_index", -1)) in selected
         ]
         superseded_ids = {asset["id"] for asset in superseded}
         target["assets"] = [
@@ -1211,9 +1208,7 @@ async def import_audio(body: AudioImportRequest):
                         status_code=415,
                         detail="La fuente no parece ser un archivo de audio",
                     )
-                declared_header = int(
-                    response.headers.get("content-length", "0") or 0
-                )
+                declared_header = int(response.headers.get("content-length", "0") or 0)
                 if declared_header > 30 * 1024 * 1024:
                     raise HTTPException(
                         status_code=413,
@@ -1251,10 +1246,11 @@ async def import_audio(body: AudioImportRequest):
         safe_filename += suffix
     artist = _metadata_text(metadata, "Artist", "Autor no indicado")
     attribution = _metadata_text(metadata, "Attribution", "")
-    attribution_required = (
-        _metadata_text(metadata, "AttributionRequired").lower()
-        in {"true", "yes", "1"}
-    )
+    attribution_required = _metadata_text(metadata, "AttributionRequired").lower() in {
+        "true",
+        "yes",
+        "1",
+    }
     license_url = _metadata_text(metadata, "LicenseUrl", "")
     asset = {
         "id": asset_id,
