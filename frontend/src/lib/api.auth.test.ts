@@ -88,6 +88,13 @@ describe('authHeaders', () => {
       Authorization: 'Bearer sk-local-123',
     });
   });
+
+  it('adds the paired-phone key from the in-memory Keystore cache', async () => {
+    const { setCachedPhoneSecret } = await import('./phone-secret');
+    setCachedPhoneSecret('link.key', 'paired-device-secret');
+    const { authHeaders } = await freshApi();
+    expect(authHeaders()).toEqual({ 'X-Ultron-Phone': 'paired-device-secret' });
+  });
 });
 
 describe('managed agent channels', () => {
