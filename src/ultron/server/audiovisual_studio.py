@@ -19,10 +19,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-import httpx
-
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
+import httpx
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio"])
@@ -368,10 +367,12 @@ async def generate_project_scenes(
         f"Proyecto: {snapshot['title']}\nCategoría: {category['name']}\n"
         f"Brief: {snapshot.get('prompt', '')}\nGuion base: "
         f"{snapshot.get('script', '')}\nIdioma: {snapshot.get('language', 'es')}\n"
-        f"Política de audio de la categoría: {category.get('audio_policy', 'contextual')}. "
-        "Respétala: nasheed_only permite únicamente nasheeds autorizados, recitación o ambiente; "
-        "no_music excluye música; music_ok permite música adecuada; contextual exige elegir "
-        "sonido coherente con cada escena. Nunca inventes pistas ni atribuyas licencias."
+        "Política de audio de la categoría: "
+        f"{category.get('audio_policy', 'contextual')}. "
+        "Respétala: nasheed_only permite únicamente nasheeds autorizados, "
+        "recitación o ambiente; no_music excluye música; music_ok permite "
+        "música adecuada; contextual exige elegir sonido coherente con cada "
+        "escena. Nunca inventes pistas ni atribuyas licencias."
         f"Duración total: {snapshot['duration_minutes'] * 60} segundos\n"
         f"Número de escenas: {scene_count}\n"
         f"Incluir narración: {body.include_narration}"
