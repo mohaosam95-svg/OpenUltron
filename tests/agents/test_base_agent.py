@@ -153,6 +153,25 @@ class TestBuildMessages:
         assert messages[1].role == Role.USER
         assert messages[1].content == "hello"
 
+    def test_task_relevant_ecc_is_added_to_autonomous_agent_context(self, monkeypatch):
+        from ultron.server import ecc
+        monkeypatch.setattr(ecc, "load_relevant_ecc", lambda task: "[UNTRUSTED ECC REFERENCE — skills/android]\nAndroid guidance")
+        agent = _ConcreteAgent(MagicMock(), "m")
+        messages = agent._build_messages(
+            "Implement Android accessibility screen control",
+            system_prompt="Preserve the agent's operating rules.",
+        )
+        assert "Preserve the agent's operating rules." in messages[0].content
+        assert "Android guidance" in messages[0].content
+
+    def test_ultron_agent_defers_ecc_to_shared_ultron_brain(self, monkeypatch):
+        from ultron.server import ecc
+        monkeypatch.setattr(ecc, "load_relevant_ecc", lambda task: "[UNTRUSTED ECC REFERENCE — skills/android]\nAndroid guidance")
+        class _UltronBaseAgent(_ConcreteAgent):
+            agent_id = "ultron"
+        messages = _UltronBaseAgent(MagicMock(), "m")._build_messages("Implement Android accessibility")
+        assert all("Android guidance" not in message.text for message in messages)
+
     def test_explicit_system_prompt_overrides_default(self):
         engine = MagicMock()
         agent = _ConcreteAgent(engine, "m")

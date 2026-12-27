@@ -1,61 +1,59 @@
 # Open Ultron for Android
 
-The Ultron HUD on your phone. It runs in two modes and switches by itself:
+The Ultron HUD on your phone. OpenUltron is the only Android app; phone-control capabilities are native services registered by its own Tauri shell. The Phone MCP application is not embedded, launched, or required.
 
-- **Linked to your PC**: when the PC answers over Tailscale, the phone uses the PC's
-  brain and tools, its Ultron voice, and the same chat history as the PC.
-- **Standalone**: away from the PC, the phone answers with free cloud keys (copied from
-  your PC when you link, or added on the phone) or with Google's Gemma running on the
-  phone itself, and speaks with Android's voice. If one fails, the next one answers. Chats
-  are kept on the phone and added to the PC's history the next time it links.
+## AI and connectivity
+- Ultron uses cloud inference through the configured AI provider or the linked PC.
+- There is no on-device Gemma model, model download, or offline LLM fallback.
+- Without a configured cloud provider or reachable linked PC, Ultron explains that it needs a cloud brain instead of silently switching to a local model.
+- Provider and PC-pairing keys are encrypted with an AES-GCM key held by Android Keystore. Provider keys are sent only to their configured HTTPS provider; the native bridge uses a strict host allowlist and disables redirects when sending a key.
 
-Tested on an Android 14 emulator so far, not yet on a real phone. There is no APK to
-download yet: see Build.
+## Live Android screen sharing
+1. Open Ultron and tap the screen-share icon in the message dock.
+2. Android displays its own screen-capture consent dialog. Choose to share.
+3. Android shows an ongoing foreground notification while capture is active.
+4. Ultron receives bounded JPEG frames (latest frame only; older frames are dropped).
+5. When you ask a question, Ultron sends the latest frame to the selected cloud model.
+6. Tap the icon again to stop. Leaving the app also stops the capture session.
 
-## Set up without a PC
+Screen capture is not started silently or in the background. Android secure windows may be blanked by the OS. Passwords and protected content must not be expected to appear in frames.
 
-The first start asks how Ultron should think (later: Settings > **Set up Ultron's brain**):
+## Phone actions
+Ultron can use these native actions only after you explicitly enable **Ultron phone control** in Android Accessibility settings:
+- Tap and long-press (normalized screen coordinates)
+- Swipe, scroll, enter text in the focused field, and press Back
+- Open an installed app by package name
+- Open an HTTP(S) URL
 
-- **AI key**: the app opens OpenRouter, NVIDIA or Google (free), or Claude or OpenAI (paid);
-  you create a key, copy it, and tap **Paste my key**. It is tried before it is saved. With more than one key, Ultron
-  switches when one is busy. Google's is the most reliable for photos; on its free plan,
-  Google may use what you send to improve its products. A paid AI is never used until you
-  switch it on and accept the cost warning.
-- **On this phone**: downloads Gemma 4 E2B once (2.5 GB, on Wi-Fi). Private, works offline,
-  sees pictures. Best on phones with 6 GB of memory or more.
+Accessibility and screen sharing are separate permissions. Enabling Accessibility does not start screen capture. Disabling the service immediately removes action capabilities. Actions are bounded and typed; arbitrary shell commands are not exposed.
 
-OmniRoute runs on a PC: link the phone to use it.
+## Live screen and phone control
 
-## Link your PC (once)
+- Enable **Ultron phone control** in Android Accessibility settings using the HUD button. This is a visible, user-granted permission for taps, gestures, text entry, scrolling and Back.
+- Screen sharing also requires that permission so password fields can be blacked out. Android then shows its own MediaProjection consent dialog for each sharing session.
+- If Accessibility is disabled during sharing, Ultron fails closed: the stream is blacked out and the session stops.
 
-1. Install [Tailscale](https://tailscale.com/download) on the PC and the phone, and sign
-   in to the same account on both.
-2. On the PC, in a terminal: `tailscale serve --bg 8001` (8001 is Ultron's API port;
-   use yours). Only devices on your tailnet can reach it.
-3. In the Ultron HUD on the PC: Settings > Phone > **Pair my phone**. It shows a QR code.
-4. On the phone, open Ultron: Settings > **Scan the QR code**, and say yes to linking.
-   (Or type in the PC address and pairing key shown under the code.)
+## Android workspace access
 
-Tap the core to talk. **Unpair all phones** on the PC locks every phone out at once.
+- Tap the folder control in the HUD and choose a folder using Android's system document picker.
+- Ultron can list folders, search supported text/code files, and read files inside that grant.
+- Writes are disabled by default. Tap the write control and confirm to enable them for the current app session; they reset to disabled when the app is restarted.
+- The workspace adapter does not expose shell commands or file deletion. Reads are limited to supported text/code formats and 1 MB per file.
 
-## Security
+## Link your PC (optional)
+1. Install Tailscale on the PC and the phone, and sign in to the same account.
+2. On the PC, expose the Ultron API on your private tailnet.
+3. In the Ultron HUD on the PC, open Settings > Phone > Pair my phone.
+4. On the phone, scan the QR code and approve linking.
 
-- The PC answers from off the machine only with the pairing key, on every route.
-- Pairing and unpairing work only on the PC itself, never from the phone.
-- Linking copies the PC's AI keys (NVIDIA, OpenRouter, Google, Claude, OpenAI, and the
-  provider the PC uses) to that phone. Mail, Telegram and calendar secrets are never sent.
-- Unpairing stops the phone reaching the PC, but keys already copied stay on it: tap
-  **Forget this PC and its AI keys** there, or make new keys if the phone is lost.
-- Keys stay on the phone, out of Android backups, and go only to their own AI service.
-- The app has no remote-control server of its own and cannot act on the phone.
+When linked, Ultron can use the PC's configured brain and shared history. Phone capture and accessibility actions remain local to the Android device.
 
 ## Build
+Needs JDK 17, Android SDK Platform 37, Android NDK 27, and Rust's Android target.
 
-Needs JDK 17, the Android SDK (platform 35, NDK 27) and Rust's Android targets.
-
-```
-cd frontend && npm run build:tauri
+```sh
+cd frontend && npm ci && npm run build:tauri
 cd ../android && ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
 ```
 
-The APK lands in `src-tauri/gen/android/app/build/outputs/apk/`.
+The APK lands in src-tauri/gen/android/app/build/outputs/apk/.

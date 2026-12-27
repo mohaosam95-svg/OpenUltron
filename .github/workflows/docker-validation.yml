@@ -1,11 +1,27 @@
 name: Docker validation
 
 on:
+  push:
+    branches: [feat/ultron-native-phone-agent]
+    paths:
+      - ".github/workflows/docker-validation.yml"
+      - "deploy/docker/**"
+      - "app/skills/**"
+      - ".gitmodules"
+      - "scripts/prepare-ecc.mjs"
+      - "frontend/**"
+      - "src/**"
+      - "pyproject.toml"
+      - "uv.lock"
   pull_request:
     branches: [main]
     paths:
       - ".github/workflows/docker-validation.yml"
       - "deploy/docker/**"
+      - "app/skills/**"
+      - ".gitmodules"
+      - "scripts/prepare-ecc.mjs"
+      - "src/ultron/server/ecc.py"
       - "pyproject.toml"
       - "uv.lock"
       - "rust/**"
@@ -31,13 +47,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          submodules: recursive
 
       - name: Build the CPU image from tracked source
         env:
           IMAGE: openjarvis-validation:${{ github.sha }}
         run: |
-          git archive --format=tar HEAD | docker build \
-            --progress=plain --file deploy/docker/Dockerfile --tag "$IMAGE" -
+          docker build --progress=plain --file deploy/docker/Dockerfile --tag "$IMAGE" .
 
       - name: Verify installed CLI, native extension, UI, and presets
         env:
@@ -75,13 +91,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          submodules: recursive
       - name: Build a GPU image from tracked source
         env:
           IMAGE: openjarvis-validation:${{ matrix.variant }}-${{ github.sha }}
           DOCKERFILE: ${{ matrix.dockerfile }}
         run: |
-          git archive --format=tar HEAD | docker build \
-            --progress=plain --file "$DOCKERFILE" --tag "$IMAGE" -
+          docker build --progress=plain --file "$DOCKERFILE" --tag "$IMAGE" .
       - name: Verify the supported Python and installed runtime
         env:
           IMAGE: openjarvis-validation:${{ matrix.variant }}-${{ github.sha }}

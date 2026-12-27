@@ -54,6 +54,27 @@ def test_phone_needs_key_everywhere(client):
     assert client.get("/v1/models", headers=good).status_code == 403
 
 
+def test_paired_phone_can_use_the_full_pc_brain(client, monkeypatch):
+    from ultron.server import ultron_brain
+
+    monkeypatch.setattr(
+        ultron_brain, "reply_events", lambda _conv, _messages: iter(["PC brain ", "reply."])
+    )
+    key = client.post("/v1/ultron/phone", headers=LOCAL).json()["key"]
+    body = {
+        "conversation_id": "phone-voice",
+        "messages": [{"role": "user", "content": "Use the PC agent"}],
+    }
+
+    # The remote phone cannot call the agent endpoint without its pairing key.
+    assert client.post("/v1/ultron/reply/stream", headers=PHONE, json=body).status_code == 403
+
+    paired = {**PHONE, "x-ultron-phone": key}
+    response = client.post("/v1/ultron/reply/stream", headers=paired, json=body)
+    assert response.status_code == 200
+    assert response.text == "PC brain reply."
+
+
 def test_history_dedups_by_id(client):
     e = [
         {"id": "a1", "role": "user", "text": "hi", "from": "phone", "ts": 1},

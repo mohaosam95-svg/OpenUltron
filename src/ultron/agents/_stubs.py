@@ -178,29 +178,30 @@ class BaseAgent(ABC):
             payload.update(data)
             self._bus.publish(EventType.AGENT_TURN_END, payload)
 
-    def _apply_persona(self, system_prompt: Optional[str]) -> Optional[str]:
-        """Append SOUL/MEMORY/USER persona to a self-assembled system prompt.
-
-        Agents like ``monitor_operative`` / ``operative`` build their own
-        system prompt and bypass ``_build_messages`` (and thus the prompt
-        builder). This lets them honor the same persona files as one-shot
-        ``ultron ask`` (#376) by *appending* persona to — never replacing —
-        their specialized instructions. The user's current time section is
-        appended the same way. No-op when no ``prompt_builder`` is wired.
-        """
-        if self._prompt_builder is None:
-            return system_prompt
-        extra = "\n\n".join(
-            part
-            for part in (
-                self._prompt_builder.persona_sections(),
-                self._prompt_builder.current_time_section(),
+    def _apply_persona(
+        self, system_prompt: Optional[str], *, task: str = ""
+    ) -> Optional[str]:
+        """Append persona and task-relevant ECC without replacing agent instructions."""
+        extra = []
+        if self._prompt_builder is not None:
+            extra.extend(
+                part
+                for part in (
+                    self._prompt_builder.persona_sections(),
+                    self._prompt_builder.current_time_section(),
+                )
+                if part
             )
-            if part
-        )
-        if not extra:
-            return system_prompt
-        return f"{system_prompt}\n\n{extra}" if system_prompt else extra
+        combined = "\n\n".join(
+            part for part in ((system_prompt or "").strip(), *extra) if part
+        ) or None
+        if getattr(self, "agent_id", "") == "ultron":
+            return combined
+        try:
+            from ultron.server.ecc import append_relevant_ecc
+            return append_relevant_ecc(combined, task)
+        except Exception:
+            return combined
 
     def _build_messages(
         self,
@@ -260,6 +261,14 @@ class BaseAgent(ABC):
         context_messages = [
             message for message in context_messages if message.role != Role.SYSTEM
         ]
+        if getattr(self, "agent_id", "") != "ultron":
+            try:
+                from ultron.server.ecc import append_relevant_ecc
+                combined_system = append_relevant_ecc("\n\n".join(system_parts), input)
+                system_parts = [combined_system] if combined_system else []
+            except Exception:
+                # ECC is helpful context, never a dependency that blocks a task.
+                pass
         if system_parts:
             messages.append(
                 Message(role=Role.SYSTEM, content="\n\n".join(system_parts))
