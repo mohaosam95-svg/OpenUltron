@@ -9,7 +9,7 @@ type Category = { id: string; name: string; description: string; color: string }
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; format: string; duration_minutes: number; language: string; status: string; created_at: string };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string };
 type AudioResult = { title: string; url: string; mime: string; artist: string; license: string; license_url: string; description_url: string; source: string };
-type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type: string; project_id: string; project_title: string; category_name: string; url: string };
+type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type: string; kind?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
@@ -38,6 +38,9 @@ export function StudioPage() {
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [script, setScript] = useState('');
+  const [narrationText, setNarrationText] = useState('');
+  const [voice, setVoice] = useState('es-ES-ElviraNeural');
+  const [generatingVoice, setGeneratingVoice] = useState(false);
   const [generatingScript, setGeneratingScript] = useState(false);
   const selectedModel = useAppStore(s => s.selectedModel);
   const models = useAppStore(s => s.models);
@@ -95,9 +98,30 @@ export function StudioPage() {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail || body.error?.message || body.error || 'El motor de IA no pudo generar el guion.');
-      const generated = body.choices?.[0]?.message?.content;
-      if (!generated) throw new Error('El motor no devolvió texto para el guion.');
-      setScript(generated);
+      const draft = body.choices?.[0]?.message?.content;
+      if (!draft) throw new Error('El motor no devolvió texto para el guion.');
+
+      // A separate editorial pass improves retention, visual specificity and factual care.
+      const reviewResponse = await apiFetch('/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: selectedModel || models[0]?.id || 'default',
+          temperature: 0.35,
+          max_tokens: 6000,
+          messages: [
+            { role: 'system', content: 'Eres un editor ejecutivo audiovisual exigente, verificador de hechos y supervisor de continuidad. Revisa y mejora el borrador sin inventar datos, fuentes, testimonios, citas ni referencias. Conserva el idioma español. Si es contenido islámico, nunca fabriques ayat, hadices, traducciones ni atribuciones; marca [VERIFICAR FUENTE] cuando no puedas garantizar una referencia exacta. Mejora el gancho, ritmo, claridad, coherencia, transiciones y variedad visual. Cada escena debe indicar duración, narración exacta, plano/acción, prompt visual independiente sin texto incrustado, texto en pantalla y diseño sonoro. Mantén una narración natural, no repitas ideas y adapta la densidad al tiempo solicitado. Devuelve el guion completo y al final una sección NARRACIÓN COMPLETA con solo las palabras que debe pronunciar la voz, sin instrucciones de cámara.' },
+            { role: 'user', content: 'Haz una revisión crítica y entrega la versión final lista para producción. Brief: ' + prompt.trim() + '\nTítulo: ' + (title.trim() || 'Por definir') + '\nCategoría: ' + categoryName + '\nFormato: ' + format + '\nDuración: ' + duration + ' minutos.\nBORRADOR:\n' + draft }
+          ]
+        })
+      });
+      const reviewed = await reviewResponse.json();
+      if (!reviewResponse.ok) throw new Error(reviewed.detail || reviewed.error?.message || 'La revisión editorial no se pudo completar.');
+      const finalScript = reviewed.choices?.[0]?.message?.content;
+      if (!finalScript) throw new Error('El revisor no devolvió la versión final.');
+      setScript(finalScript);
+      const narration = finalScript.match(/NARRACIÓN COMPLETA\\s*[:\\n]([\\s\\S]*?)(?=\\n(?:FUENTES|VERIFICACIÓN|HASHTAGS|DESCRIPCIÓN)\\b|$)/i);
+      setNarrationText(narration?.[1]?.trim() || '');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -133,6 +157,22 @@ export function StudioPage() {
     try { const result = await request<{ results: AudioResult[] }>('/audio/search?q=' + encodeURIComponent(audioQuery.trim())); setAudioResults(result.results); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSearchingAudio(false); }
+  };
+
+
+  const generateVoice = async () => {
+    if (!selectedProject || narrationText.trim().length < 20) return;
+    setGeneratingVoice(true); setError('');
+    try {
+      const asset = await request<{ id: string }>('/voice/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: selectedProject, text: narrationText.trim(), voice, rate: 0 })
+      });
+      setNarrationAssetId(asset.id);
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setGeneratingVoice(false); }
   };
 
   const importAudio = async (audio: AudioResult) => {
@@ -222,13 +262,21 @@ export function StudioPage() {
               <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
               <button disabled={generatingScript || !prompt.trim()} onClick={() => void generateScript()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Sparkles size={16}/>{generatingScript ? 'La IA está escribiendo…' : 'Generar guion con IA'}</button>
               <textarea className={field + ' min-h-44 resize-y'} style={fieldStyle} placeholder="El guion generado aparecerá aquí. Puedes revisarlo y editarlo antes de guardar el proyecto." value={script} onChange={e => setScript(e.target.value)}/>
+              <div className="rounded-2xl border p-3 space-y-2" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
+                <div><p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>Narración para la voz</p><p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>La IA editorial intenta extraer el texto hablado. Revísalo para eliminar cualquier indicación que no deba pronunciarse.</p></div>
+                <textarea className={field + ' min-h-24 resize-y'} style={fieldStyle} placeholder="Texto exacto que pronunciará la voz…" value={narrationText} onChange={e => setNarrationText(e.target.value)}/>
+                <div className="grid grid-cols-[1fr_auto] gap-2">
+                  <select className={field} style={fieldStyle} value={voice} onChange={e => setVoice(e.target.value)}><option value="es-ES-ElviraNeural">Español · voz femenina</option><option value="es-ES-AlvaroNeural">Español · voz masculina</option></select>
+                  <button disabled={generatingVoice || !selectedProject || narrationText.trim().length < 20} onClick={() => void generateVoice()} className="rounded-2xl px-3 text-xs font-semibold disabled:opacity-40" style={{ background: 'var(--color-accent)', color: '#fff' }}>{generatingVoice ? 'Creando voz…' : 'Generar voz IA'}</button>
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Categoría<select className={field} style={fieldStyle} value={categoryId} onChange={e => setCategoryId(e.target.value)}>{data?.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
                 <label className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Formato<select className={field} style={fieldStyle} value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">Vertical · 9:16</option><option value="horizontal">Horizontal · 16:9</option><option value="square">Cuadrado · 1:1</option></select></label>
               </div>
               <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Duración objetivo · {duration} min<input type="range" min="1" max="90" value={duration} onChange={e => setDuration(Number(e.target.value))} className="w-full accent-current"/></label>
               <button disabled={busy || !title.trim() || loading} onClick={() => void createProject()} className="w-full rounded-2xl px-4 py-3.5 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Plus size={17}/> Crear proyecto</button>
-              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion se genera con el motor de Ultron. Revísalo y después monta las escenas, añade audio y renderiza el vídeo.</p>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Ultron redacta el guion y realiza una segunda revisión editorial. Después puedes generar narración española, añadir música y montar el vídeo.</p>
             </div>
           </div>
 
