@@ -1898,7 +1898,6 @@ client = [
     { name = "authlib" },
     { name = "exceptiongroup" },
     { name = "httpx2" },
-    { name = "mcp", version = "2.3.0", source = { registry = "https://pypi.org/simple" } },
     { name = "opentelemetry-api" },
     { name = "py-key-value-aio", extra = ["filetree", "memory"] },
     { name = "starlette" },
