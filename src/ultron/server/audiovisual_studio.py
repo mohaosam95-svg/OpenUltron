@@ -587,7 +587,11 @@ async def _create_motion_clip(
             status_code=504,
             detail="La creación del clip agotó el tiempo.",
         )
-    if process.returncode != 0 or not clip_path.is_file() or clip_path.stat().st_size == 0:
+    if (
+        process.returncode != 0
+        or not clip_path.is_file()
+        or clip_path.stat().st_size == 0
+    ):
         clip_path.unlink(missing_ok=True)
         detail = stderr.decode("utf-8", errors="replace")[-1200:]
         raise HTTPException(
@@ -814,7 +818,10 @@ async def generate_project_visuals(
         if sum(float(item["duration_seconds"]) for item in timeline) > 5400:
             for asset in created:
                 Path(asset["path"]).unlink(missing_ok=True)
-            raise HTTPException(status_code=400, detail="La línea de tiempo superaría 90 minutos.")
+            raise HTTPException(
+                status_code=400,
+                detail="La línea de tiempo superaría 90 minutos.",
+            )
         target["timeline"] = timeline
         target["updated_at"] = _now()
         _write(latest)
