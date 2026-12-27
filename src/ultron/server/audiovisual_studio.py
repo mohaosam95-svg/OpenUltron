@@ -942,7 +942,7 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
         if audio_asset_id:
             audio = _find_project_asset(project, audio_asset_id)
             if audio is None or Path(audio.get("filename", "")).suffix.lower() not in {
-                ".mp3", ".wav"
+                ".mp3", ".wav", ".ogg", ".oga", ".flac", ".m4a"
             }:
                 raise HTTPException(
                     status_code=400, detail="La pista de audio no es válida"
