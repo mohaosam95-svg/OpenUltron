@@ -10,7 +10,7 @@ type Category = { id: string; name: string; description: string; color: string; 
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; scene_plan?: GeneratedScene[]; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string; scheduled_at?: string | null; schedule_state?: string };
 type GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
-type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
+type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string; generated?: boolean; scene_index?: number; asset_type?: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; visual_generation?: { configured: boolean; provider: string; model: string; clip_renderer: boolean }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
@@ -52,6 +52,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(message);
   }
   return response.json();
+}
+
+function AssetThumbnail({ url }: { url: string }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    void apiFetch(url)
+      .then(response => {
+        if (!response.ok) throw new Error('No se pudo cargar la vista previa');
+        return response.blob();
+      })
+      .then(blob => {
+        objectUrl = URL.createObjectURL(blob);
+        if (active) setSrc(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url]);
+  return src ? <img src={src} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" /> : <div className="w-12 h-12 rounded-lg shrink-0" style={{ background: 'var(--color-bg-secondary)' }} />;
 }
 
 export function StudioPage() {
@@ -513,7 +536,7 @@ export function StudioPage() {
           {!selectedProject ? <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Selecciona un proyecto para montar el vídeo.</p> : <>
             <div className="space-y-2 mb-4">
               <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Material disponible</p>
-              {!videoImageAssets.length ? <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Sube primero vídeos o imágenes desde el panel de publicación.</p> : videoImageAssets.map(asset => <div key={asset.id} className="flex items-center gap-3 rounded-xl px-3 py-2" style={{ background: 'var(--color-bg-secondary)' }}><span className="flex-1 min-w-0 text-xs truncate" style={{ color: 'var(--color-text)' }}>{asset.filename}</span><button onClick={() => addTimelineScene(asset.id)} disabled={timelineScenes.some(scene => scene.asset_id === asset.id)} className="text-xs rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Añadir escena</button></div>)}
+              {!videoImageAssets.length ? <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Sube primero vídeos o imágenes desde el panel de publicación.</p> : videoImageAssets.map(asset => <div key={asset.id} className="flex items-center gap-3 rounded-xl px-3 py-2" style={{ background: 'var(--color-bg-secondary)' }}>{/\\.png$/i.test(asset.filename) ? <AssetThumbnail url={asset.url}/> : <span className="w-12 h-12 rounded-lg shrink-0 flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-text-tertiary)' }}><Film size={17}/></span>}<span className="flex-1 min-w-0"><span className="block text-xs truncate" style={{ color: 'var(--color-text)' }}>{asset.filename}</span><span className="block text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>{asset.generated ? 'Generado por IA · escena ' + (asset.scene_index ?? '') : 'Importado'}</span></span><button onClick={() => addTimelineScene(asset.id)} disabled={timelineScenes.some(scene => scene.asset_id === asset.id)} className="text-xs rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Añadir escena</button></div>)}
             </div>
             <div className="space-y-2 mb-4">
               <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Línea de tiempo · {timelineScenes.length} escenas</p>
