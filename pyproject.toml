@@ -91,6 +91,7 @@ memory-faiss = [
 memory-colbert = [
     "colbert-ai>=0.2",
     "torch>=2.0",
+    "ujson>=6.1.0,<7",
 ]
 memory-pdf = ["pdfplumber>=0.10"]
 memory-bm25 = ["rank-bm25>=0.2.2"]
@@ -255,9 +256,6 @@ git_describe_command = [
 # hard-fail the build. Mirror the runtime sentinel in src/ultron/__init__.py.
 # Such builds can inject the real version via SETUPTOOLS_SCM_PRETEND_VERSION.
 fallback_version = "0.0.0+unknown"
-
-[tool.uv]
-override-dependencies = ["ujson>=6.1.0,<7"]
 
 [tool.uv.sources]
 openjarvis-rust = { path = "rust/crates/ultron-python" }
