@@ -32,21 +32,32 @@ _DEFAULT_CATEGORIES = [
         "name": "Vídeos islámicos",
         "description": "Contenido islámico revisado y educativo",
         "color": "#16a37a",
-        "audio_policy": "Prioriza nasheeds sin instrumentos cuando sea apropiado, recitación auténtica con permiso, voz y ambientes discretos. Nunca añadas música incompatible con el brief religioso ni atribuyas recitaciones sin verificar.",
+        "audio_policy": (
+            "Prioriza nasheeds sin instrumentos cuando sea apropiado, recitación "
+            "auténtica con permiso, voz y ambientes discretos. Nunca añadas música "
+            "incompatible con el brief religioso ni atribuyas recitaciones sin verificar."
+        ),
     },
     {
         "id": "interesting",
         "name": "Vídeos interesantes",
         "description": "Historias, ciencia y curiosidades",
         "color": "#6d7cff",
-        "audio_policy": "Usa música instrumental o efectos que refuercen el ritmo y la emoción sin tapar la narración. Ajusta la energía al tema y evita pistas discordantes.",
+        "audio_policy": (
+            "Usa música instrumental o efectos que refuercen el ritmo y la emoción "
+            "sin tapar la narración. Ajusta la energía al tema y evita pistas discordantes."
+        ),
     },
     {
         "id": "documentary",
         "name": "Documentales",
         "description": "Historias y reportajes de formato largo",
         "color": "#d69b45",
-        "audio_policy": "Prefiere ambientes realistas, música cinematográfica discreta y efectos contextuales. Mantén inteligible la narración y evita dramatizar hechos sin fundamento.",
+        "audio_policy": (
+            "Prefiere ambientes realistas, música cinematográfica discreta y efectos "
+            "contextuales. Mantén inteligible la narración y evita dramatizar hechos "
+            "sin fundamento."
+        ),
     },
 ]
 
@@ -404,7 +415,8 @@ async def generate_project_scenes(
         "iluminación, composición y continuidad. Respeta estrictamente la "
         "política de audio de la categoría. Para contenido islámico no "
         "inventes referencias ni representes profetas. Mantén exactamente "
-        f"{scene_count} escenas y una duración total cercana a {snapshot['duration_minutes'] * 60} segundos. "
+        f"{scene_count} escenas y una duración total cercana a "
+        f"{snapshot['duration_minutes'] * 60} segundos. " 
         "Cada escena debe contener index, duration_seconds, visual_prompt, "
         "narration, on_screen_text, transition y audio_search_terms. "
         "Devuelve SOLO JSON válido con la clave scenes. No añadas Markdown. "
@@ -481,7 +493,10 @@ def _license_is_editable(license_name: str) -> bool:
 async def search_free_audio(q: str, limit: int = 12):
     query = q.strip()
     if len(query) < 2 or len(query) > 160:
-        raise HTTPException(status_code=422, detail="Escribe al menos 2 caracteres para buscar audio")
+        raise HTTPException(
+            status_code=422,
+            detail="Escribe al menos 2 caracteres para buscar audio",
+        )
     limit = max(1, min(limit, 20))
     params = {
         "action": "query",
@@ -500,7 +515,10 @@ async def search_free_audio(q: str, limit: int = 12):
             response.raise_for_status()
             payload = response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="No se pudo consultar la biblioteca de audio libre") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudo consultar la biblioteca de audio libre",
+        ) from exc
 
     results = []
     for page in payload.get("query", {}).get("pages", []):
@@ -521,7 +539,8 @@ async def search_free_audio(q: str, limit: int = 12):
             "license": license_name,
             "license_url": _metadata_value(metadata, "LicenseUrl"),
             "description_url": page.get("canonicalurl") or (
-                "https://commons.wikimedia.org/wiki/" + quote(page.get("title", "").replace(" ", "_"))
+                "https://commons.wikimedia.org/wiki/"
+                + quote(page.get("title", "").replace(" ", "_"))
             ),
             "source": "Wikimedia Commons",
         })
@@ -543,7 +562,10 @@ async def import_free_audio(body: AudioImportRequest):
     }
     try:
         async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
-            metadata_response = await client.get("https://commons.wikimedia.org/w/api.php", params=params)
+            metadata_response = await client.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params=params,
+            )
             metadata_response.raise_for_status()
             pages = metadata_response.json().get("query", {}).get("pages", [])
             page = pages[0] if pages else {}
@@ -561,7 +583,13 @@ async def import_free_audio(body: AudioImportRequest):
                 or not info.get("mime", "").startswith("audio/")
                 or not _license_is_editable(license_name)
             ):
-                raise HTTPException(status_code=400, detail="La pista no tiene una licencia editable permitida o no es un audio válido")
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "La pista no tiene una licencia editable permitida "
+                        "o no es un audio válido"
+                    ),
+                )
             declared_size = int(info.get("size") or 0)
             if declared_size > 30 * 1024 * 1024:
                 raise HTTPException(status_code=413, detail="El audio supera el límite de 30 MB")
@@ -583,15 +611,24 @@ async def import_free_audio(body: AudioImportRequest):
                     or response.url.host != "upload.wikimedia.org"
                     or response.url.port not in (None, 443)
                 ):
-                    raise HTTPException(status_code=400, detail="La redirección del audio no es segura")
+                    raise HTTPException(
+                        status_code=400,
+                        detail="La redirección del audio no es segura",
+                    )
                 content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
                 if not content_type.startswith("audio/"):
-                    raise HTTPException(status_code=415, detail="La fuente no devolvió un archivo de audio")
+                    raise HTTPException(
+                        status_code=415,
+                        detail="La fuente no devolvió un archivo de audio",
+                    )
                 with target.open("wb") as output:
                     async for chunk in response.aiter_bytes(256 * 1024):
                         size += len(chunk)
                         if size > 30 * 1024 * 1024:
-                            raise HTTPException(status_code=413, detail="El audio supera el límite de 30 MB")
+                            raise HTTPException(
+                                status_code=413,
+                                detail="El audio supera el límite de 30 MB",
+                            )
                         output.write(chunk)
             if size == 0:
                 raise HTTPException(status_code=502, detail="La fuente devolvió un archivo vacío")
@@ -602,7 +639,10 @@ async def import_free_audio(body: AudioImportRequest):
     except (httpx.HTTPError, ValueError) as exc:
         if "target" in locals():
             target.unlink(missing_ok=True)
-        raise HTTPException(status_code=502, detail="No se pudo importar el audio desde Wikimedia Commons") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudo importar el audio desde Wikimedia Commons",
+        ) from exc
 
     asset = {
         "id": asset_id,
@@ -621,10 +661,16 @@ async def import_free_audio(body: AudioImportRequest):
     }
     with _lock:
         latest = _read()
-        project = next((item for item in latest["projects"] if item.get("id") == body.project_id), None)
+        project = next(
+            (item for item in latest["projects"] if item.get("id") == body.project_id),
+            None,
+        )
         if project is None:
             target.unlink(missing_ok=True)
-            raise HTTPException(status_code=409, detail="El proyecto se eliminó durante la importación")
+            raise HTTPException(
+                status_code=409,
+                detail="El proyecto se eliminó durante la importación",
+            )
         project.setdefault("assets", []).append(asset)
         project["updated_at"] = _now()
         _write(latest)
