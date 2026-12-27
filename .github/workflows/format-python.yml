@@ -6,11 +6,10 @@ on:
       - feat/vidrush-remote-oauth
     paths:
       - src/ultron/server/agent_collaboration.py
-      - src/ultron/server/vidrush_mcp.py
       - src/ultron/server/app.py
+      - src/ultron/server/audiovisual_studio.py
       - tests/server/test_agent_collaboration.py
       - tests/server/test_audiovisual_studio.py
-      - tests/server/test_vidrush_mcp.py
       - .github/workflows/format-python.yml
   workflow_dispatch:
 
@@ -35,11 +34,10 @@ jobs:
         run: |
           uvx --from ruff==0.17.5 ruff format \
             src/ultron/server/agent_collaboration.py \
-            src/ultron/server/vidrush_mcp.py \
             src/ultron/server/app.py \
+            src/ultron/server/audiovisual_studio.py \
             tests/server/test_agent_collaboration.py \
             tests/server/test_audiovisual_studio.py \
-            tests/server/test_vidrush_mcp.py
           uvx --from ruff==0.17.5 ruff check --select I --fix \
             src/ultron/server/agent_collaboration.py \
             src/ultron/server/vidrush_mcp.py \
