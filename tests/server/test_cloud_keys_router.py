@@ -134,4 +134,3 @@ def test_deepseek_key_is_supported(monkeypatch, tmp_path):
     assert result["configured"] is True
     assert "deepseek-test-key" in target.read_text(encoding="utf-8")
     assert asyncio.run(cloud_keys.get_cloud_key_status())["DEEPSEEK_API_KEY"] is True
-
