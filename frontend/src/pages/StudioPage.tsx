@@ -4,9 +4,9 @@ import { ArrowLeft, ArrowUpRight, CalendarDays, Camera, ChevronLeft, ChevronRigh
 import { apiFetch, synthesizeSpeech } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
-import { VidRushPanel } from '../components/VidRushPanel';
+import { AudioLibraryPanel } from '../components/AudioLibraryPanel';
 
-type Category = { id: string; name: string; description: string; color: string };
+type Category = { id: string; name: string; description: string; color: string; audio_policy?: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; scene_plan?: GeneratedScene[]; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string; scheduled_at?: string | null; schedule_state?: string };
 type GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
@@ -63,6 +63,7 @@ export function StudioPage() {
   const [error, setError] = useState('');
   const [categoryName, setCategoryName] = useState('');
   const [categoryDescription, setCategoryDescription] = useState('');
+  const [categoryAudioPolicy, setCategoryAudioPolicy] = useState('contextual');
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [script, setScript] = useState('');
@@ -114,7 +115,9 @@ export function StudioPage() {
     if (!prompt.trim()) return;
     setGeneratingScript(true); setError('');
     try {
-      const categoryName = data?.categories.find(c => c.id === categoryId)?.name ?? 'General';
+      const selectedCategory = data?.categories.find(c => c.id === categoryId);
+      const categoryName = selectedCategory?.name ?? 'General';
+      const audioPolicy = selectedCategory?.audio_policy ?? 'contextual';
       const response = await apiFetch('/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -123,8 +126,8 @@ export function StudioPage() {
           temperature: 0.65,
           max_tokens: 4096,
           messages: [
-            { role: 'system', content: 'Eres director creativo, guionista, investigador y productor audiovisual. Escribe en español. Entrega un guion listo para producir, con gancho inicial, narración completa, escenas numeradas con duración aproximada, indicaciones visuales, texto en pantalla, música/sonido y cierre con llamada a la acción. Respeta el formato y la duración solicitados. No inventes datos, citas, fuentes ni estadísticas. Si el tema es islámico, no inventes ayat ni hadices: incluye referencias verificables cuando las conozcas y marca explícitamente lo que deba verificarse antes de publicar.' },
-            { role: 'user', content: 'Crea el guion de este vídeo. Título: ' + (title.trim() || 'Por definir') + '. Categoría: ' + categoryName + '. Formato: ' + format + '. Duración objetivo: ' + duration + ' minutos. Brief del usuario: ' + prompt.trim() + '. Devuelve el guion estructurado y las escenas.' }
+            { role: 'system', content: 'Eres director creativo, guionista, investigador y productor audiovisual. Escribe en español. Entrega un guion listo para producir, con gancho inicial, narración completa, escenas numeradas con duración aproximada, indicaciones visuales, texto en pantalla, diseño de sonido coherente y cierre con llamada a la acción. Respeta el formato y la duración solicitados. No inventes datos, citas, fuentes ni estadísticas. Si el tema es islámico, no inventes ayat ni hadices: incluye referencias verificables cuando las conozcas y marca explícitamente lo que deba verificarse antes de publicar. Respeta estrictamente la política de audio de la categoría.' },
+            { role: 'user', content: 'Crea el guion de este vídeo. Título: ' + (title.trim() || 'Por definir') + '. Categoría: ' + categoryName + '. Formato: ' + format + '. Duración objetivo: ' + duration + ' minutos. Política de audio: ' + audioPolicy + '. Si es nasheed_only, no propongas música convencional; usa solo nasheeds autorizados, recitación o ambiente. Si es no_music, excluye música. Brief del usuario: ' + prompt.trim() + '. Devuelve el guion estructurado y las escenas.' }
           ]
         })
       });
@@ -195,8 +198,8 @@ export function StudioPage() {
     if (!categoryName.trim()) return;
     setBusy(true); setError('');
     try {
-      const item = await request<Category>('/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: categoryName.trim(), description: categoryDescription }) });
-      setCategoryName(''); setCategoryDescription(''); await refresh(); setCategoryId(item.id);
+      const item = await request<Category>('/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: categoryName.trim(), description: categoryDescription, audio_policy: categoryAudioPolicy }) });
+      setCategoryName(''); setCategoryDescription(''); setCategoryAudioPolicy('contextual'); await refresh(); setCategoryId(item.id);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -315,8 +318,9 @@ export function StudioPage() {
   };
 
   const selectedAssets = (data?.library ?? []).filter(asset => asset.project_id === selectedProject);
-  const videoImageAssets = selectedAssets.filter(asset => !/\.(mp3|wav)$/i.test(asset.filename));
-  const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav)$/i.test(asset.filename));
+  const selectedCategory = data?.categories.find(category => category.id === data?.projects.find(project => project.id === selectedProject)?.category_id);
+  const videoImageAssets = selectedAssets.filter(asset => !/\.(mp3|wav|ogg|oga|opus|flac|m4a)$/i.test(asset.filename));
+  const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav|ogg|oga|opus|flac|m4a)$/i.test(asset.filename));
 
   const addTimelineScene = (assetId: string) => setTimelineScenes(current => current.some(scene => scene.asset_id === assetId) ? current : [...current, { asset_id: assetId, duration_seconds: 5, trim_start_seconds: 0 }]);
   const moveTimelineScene = (index: number, offset: number) => setTimelineScenes(current => {
@@ -365,8 +369,6 @@ export function StudioPage() {
           <button onClick={() => navigate('/settings')} className="shrink-0 rounded-full p-3 border hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }} title="Configurar IA"><Settings2 size={18}/></button>
         </header>
 
-        <VidRushPanel />
-
         {error && <div role="alert" className="rounded-2xl px-4 py-3 text-sm border" style={{ color: 'var(--color-error)', borderColor: 'var(--color-error)', background: 'color-mix(in srgb, var(--color-error) 7%, transparent)' }}>{error}</div>}
 
         <section className={panel} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
@@ -377,9 +379,10 @@ export function StudioPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {(data?.categories ?? []).map(category => <button key={category.id} onClick={() => setCategoryId(category.id)} className="text-left rounded-2xl p-4 border transition hover:-translate-y-0.5" style={{ borderColor: categoryId === category.id ? category.color : 'var(--color-border)', background: categoryId === category.id ? 'color-mix(in srgb, ' + category.color + ' 8%, var(--color-bg-secondary))' : 'var(--color-bg-secondary)' }}><div className="flex items-center justify-between"><span className="w-2 h-2 rounded-full" style={{ background: category.color }}/><Layers3 size={16} style={{ color: 'var(--color-text-tertiary)' }}/></div><p className="font-medium mt-4 text-sm" style={{ color: 'var(--color-text)' }}>{category.name}</p><p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--color-text-secondary)' }}>{category.description}</p></button>)}
           </div>
-          <div className="grid sm:grid-cols-[1fr_1.5fr_auto] gap-2 mt-4">
+          <div className="grid sm:grid-cols-[1fr_1.5fr_1fr_auto] gap-2 mt-4">
             <input className={field} style={fieldStyle} placeholder="Nueva categoría" value={categoryName} onChange={e => setCategoryName(e.target.value)}/>
             <input className={field} style={fieldStyle} placeholder="Descripción (opcional)" value={categoryDescription} onChange={e => setCategoryDescription(e.target.value)}/>
+            <select className={field} style={fieldStyle} aria-label="Política de audio de la categoría" value={categoryAudioPolicy} onChange={e => setCategoryAudioPolicy(e.target.value)}><option value="contextual">Audio según el contexto</option><option value="nasheed_only">Solo nasheed, recitación o ambiente</option><option value="no_music">Sin música</option><option value="music_ok">Música permitida</option></select>
             <button disabled={busy || !categoryName.trim()} onClick={() => void createCategory()} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}><FolderPlus size={16}/> Crear</button>
           </div>
         </section>
@@ -493,6 +496,8 @@ export function StudioPage() {
           </>}
           <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg; FFprobe permite detectar y conservar el audio original. La pista de voz o música se mezcla con el sonido de los clips. Puedes ajustar el volumen general y los fundidos. Las transiciones y los subtítulos todavía no están implementados.</p>
         </section>
+
+        <AudioLibraryPanel projectId={selectedProject} audioPolicy={selectedCategory?.audio_policy ?? 'contextual'} onImported={() => { void refresh(); }}/>
 
         <DriveLibraryPanel localAssets={data?.library ?? []}/>
 
