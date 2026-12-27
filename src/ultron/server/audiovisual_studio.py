@@ -417,9 +417,7 @@ async def generate_project_scenes(
             **({"model": model} if model else {}),
         )
         reviewed_content = (
-            reviewed.get("content", "")
-            if isinstance(reviewed, dict)
-            else str(reviewed)
+            reviewed.get("content", "") if isinstance(reviewed, dict) else str(reviewed)
         )
         reviewed_match = re.search(r"\{[\s\S]*\}", reviewed_content)
         if reviewed_match:
