@@ -53,6 +53,7 @@ export function StudioPage() {
   const [audioQuery, setAudioQuery] = useState('');
   const [audioResults, setAudioResults] = useState<AudioResult[]>([]);
   const [searchingAudio, setSearchingAudio] = useState(false);
+  const [importingAudio, setImportingAudio] = useState('');
   const [caption, setCaption] = useState('');
   const [platforms, setPlatforms] = useState<string[]>(['youtube']);
   const [accountsPerPlatform, setAccountsPerPlatform] = useState<Record<string, number>>({ youtube: 1, instagram: 1, tiktok: 1, facebook: 1 });
@@ -134,6 +135,16 @@ export function StudioPage() {
     finally { setSearchingAudio(false); }
   };
 
+  const importAudio = async (audio: AudioResult) => {
+    if (!selectedProject) return;
+    setImportingAudio(audio.url); setError('');
+    try {
+      await request('/audio/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: selectedProject, url: audio.url, title: audio.title, artist: audio.artist, license: audio.license, license_url: audio.license_url }) });
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setImportingAudio(''); }
+  };
+
   const renderVideo = async () => {
     if (!selectedProject || !sceneAssetIds.length) return;
     setRendering(true); setError(''); setRenderNotice('');
@@ -205,7 +216,7 @@ export function StudioPage() {
               </div>
               <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Duración objetivo · {duration} min<input type="range" min="1" max="90" value={duration} onChange={e => setDuration(Number(e.target.value))} className="w-full accent-current"/></label>
               <button disabled={busy || !title.trim() || loading} onClick={() => void createProject()} className="w-full rounded-2xl px-4 py-3.5 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Plus size={17}/> Crear proyecto</button>
-              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion se genera con el motor y modelo activos de Ultron. Revísalo antes de guardar; voz, montaje y render siguen en desarrollo.</p>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion se genera con el motor de Ultron. Revísalo y después monta las escenas, añade audio y renderiza el vídeo.</p>
             </div>
           </div>
 
@@ -218,12 +229,12 @@ export function StudioPage() {
             <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => setSelectedProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
             <label className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 mb-3 text-xs cursor-pointer hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
-              <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
+              <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/mp4" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
             </label>
             <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-              <div><p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Buscador independiente de audio</p><p className="text-[11px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>Busca música y efectos en Wikimedia Commons. Se muestran licencias que permiten reutilización y edición; revisa siempre la atribución antes de publicar.</p></div>
+              <div><p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Buscador independiente de audio</p><p className="text-[11px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>Busca música y efectos en Wikimedia Commons. Guarda una pista en el proyecto con su licencia y atribución para usarla en el montaje.</p></div>
               <div className="flex gap-2"><input className={field} style={fieldStyle} placeholder="Ej. ambiente tranquilo, naturaleza, percusión…" value={audioQuery} onChange={e => setAudioQuery(e.target.value)}/><button disabled={searchingAudio || audioQuery.trim().length < 2} onClick={() => void searchAudio()} className="rounded-2xl px-3 text-xs font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>{searchingAudio ? 'Buscando…' : 'Buscar'}</button></div>
-              {!!audioResults.length && <div className="space-y-2 max-h-56 overflow-y-auto">{audioResults.map((audio, index) => <div key={audio.url + index} className="rounded-xl border p-2 text-xs" style={{ borderColor: 'var(--color-border)' }}><p className="font-medium" style={{ color: 'var(--color-text)' }}>{audio.title}</p><p className="mt-1" style={{ color: 'var(--color-text-secondary)' }}>{audio.artist} · {audio.license}</p><div className="flex gap-3 mt-2"><a className="underline" href={audio.url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-accent)' }}>Escuchar / abrir audio</a><a className="underline" href={audio.description_url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-text-secondary)' }}>Ver atribución</a></div></div>)}</div>}
+              {!!audioResults.length && <div className="space-y-2 max-h-56 overflow-y-auto">{audioResults.map((audio, index) => <div key={audio.url + index} className="rounded-xl border p-2 text-xs" style={{ borderColor: 'var(--color-border)' }}><p className="font-medium" style={{ color: 'var(--color-text)' }}>{audio.title}</p><p className="mt-1" style={{ color: 'var(--color-text-secondary)' }}>{audio.artist} · {audio.license}</p><div className="flex gap-3 mt-2"><a className="underline" href={audio.url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-accent)' }}>Escuchar / abrir audio</a><a className="underline" href={audio.description_url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-text-secondary)' }}>Ver atribución</a>{selectedProject && <button disabled={!!importingAudio} onClick={() => void importAudio(audio)} className="underline disabled:opacity-40" style={{ color: 'var(--color-accent)' }}>{importingAudio === audio.url ? 'Guardando…' : 'Guardar en proyecto'}</button>}</div></div>)}</div>}
               {audioResults.length === 0 && audioQuery && !searchingAudio && <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Aún no hay resultados para esta búsqueda.</p>}
             </div>
                         {selectedProject && <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
