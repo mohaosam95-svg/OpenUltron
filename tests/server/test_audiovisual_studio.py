@@ -29,7 +29,11 @@ def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_p
     studio._write(state)
 
     class Engine:
+        def __init__(self):
+            self.calls = 0
+
         def generate(self, messages, model=None):
+            self.calls += 1
             assert model == "test-model"
             return {
                 "content": '{"scenes": ['
@@ -43,8 +47,9 @@ def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_p
                 + "]}"
             }
 
+    engine = Engine()
     request = SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(engine=Engine(), model="test-model"))
+        app=SimpleNamespace(state=SimpleNamespace(engine=engine, model="test-model"))
     )
     result = asyncio.run(
         studio.generate_project_scenes(
@@ -55,6 +60,7 @@ def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_p
     )
     assert len(result["scenes"]) == 4
     assert result["duration_seconds"] == 60
+    assert engine.calls == 2
     assert studio._read()["projects"][0]["scene_plan"][0]["visual_prompt"] == "Plano 1"
 
 
