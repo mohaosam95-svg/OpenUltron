@@ -79,9 +79,19 @@ def _read() -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("invalid state")
-        data.setdefault("categories", list(_DEFAULT_CATEGORIES))
+        data.setdefault("categories", [dict(item) for item in _DEFAULT_CATEGORIES])
         data.setdefault("projects", [])
         data.setdefault("publishing", [])
+        defaults = {item["id"]: item for item in _DEFAULT_CATEGORIES}
+        for category in data["categories"]:
+            default = defaults.get(category.get("id"))
+            if default:
+                category.setdefault("audio_policy", default["audio_policy"])
+                if (
+                    category.get("id") == "interesting"
+                    and category.get("name") == "Vídeos interesantes"
+                ):
+                    category["name"] = "Entretenimiento"
         return data
     except (OSError, ValueError, json.JSONDecodeError):
         raise HTTPException(
