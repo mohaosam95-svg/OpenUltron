@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ultron.server import audiovisual_studio as studio
 
-router = APIRouter(tags=["audiovisual-studio-render"])
+router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio-render"])
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 _AUDIO_EXTENSIONS = {".mp3", ".wav"}
 _FORMATS = {
