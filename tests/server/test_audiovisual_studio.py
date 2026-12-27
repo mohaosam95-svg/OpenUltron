@@ -129,7 +129,7 @@ def test_generate_visuals_creates_original_image_and_motion_clip(monkeypatch, tm
     def fake_generate(client, prompt, size):
         captured["prompt"] = prompt
         captured["size"] = size
-        return b"\\x89PNG\\r\\n\\x1a\\nimage-data"
+        return bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"image-data"
 
     async def fake_clip(image_path, clip_path, duration, width, height):
         assert image_path.is_file()
