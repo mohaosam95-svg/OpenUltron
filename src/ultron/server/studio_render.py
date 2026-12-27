@@ -12,6 +12,7 @@ import uuid
 from html import unescape
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException
 import httpx
@@ -22,7 +23,7 @@ from ultron.server import audiovisual_studio as studio
 
 router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio-render"])
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
-_AUDIO_EXTENSIONS = {".mp3", ".wav"}
+_AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".oga", ".flac", ".m4a"}
 _FORMATS = {
     "vertical": (1080, 1920),
     "horizontal": (1920, 1080),
@@ -38,6 +39,16 @@ class RenderRequest(BaseModel):
     music_asset_id: str | None = None
     music_volume: float = Field(default=0.16, ge=0, le=1)
     narration_volume: float = Field(default=1.0, ge=0, le=2)
+
+
+
+class AudioImportRequest(BaseModel):
+    project_id: str = Field(min_length=1, max_length=80)
+    url: str = Field(min_length=10, max_length=2048)
+    title: str = Field(min_length=1, max_length=240)
+    artist: str = Field(default="Autor no indicado", max_length=500)
+    license: str = Field(min_length=2, max_length=80)
+    license_url: str = Field(default="", max_length=2048)
 
 
 def _asset_path(project: dict, asset_id: str, extensions: set[str]) -> Path:
@@ -208,6 +219,88 @@ async def search_free_audio(q: str, limit: int = 12):
         if len(results) >= limit:
             break
     return {"query": query, "source": "Wikimedia Commons", "results": results}
+
+
+@router.post("/audio/import")
+async def import_free_audio(body: AudioImportRequest):
+    """Import one result from Wikimedia Commons with its license attribution."""
+    parsed = urlsplit(body.url)
+    suffix = Path(parsed.path).suffix.lower()
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "upload.wikimedia.org"
+        or suffix not in _AUDIO_EXTENSIONS
+        or not _license_is_editable(body.license)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Solo se pueden importar audios de Wikimedia con licencia editable permitida.",
+        )
+
+    with studio._lock:
+        state = studio._read()
+        if not any(p.get("id") == body.project_id for p in state["projects"]):
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+
+    asset_id = uuid.uuid4().hex
+    media_dir = studio._data_dir() / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    target = media_dir / f"{asset_id}{suffix}"
+    size = 0
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+            async with client.stream("GET", body.url) as response:
+                response.raise_for_status()
+                if response.url.scheme != "https" or response.url.host != "upload.wikimedia.org":
+                    raise HTTPException(status_code=400, detail="La redirección del audio no es segura")
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+                if not content_type.startswith("audio/"):
+                    raise HTTPException(status_code=415, detail="La fuente no devolvió un archivo de audio")
+                declared_size = int(response.headers.get("content-length", "0") or "0")
+                if declared_size > 50 * 1024 * 1024:
+                    raise HTTPException(status_code=413, detail="El audio supera el límite de 50 MB")
+                with target.open("wb") as output:
+                    async for chunk in response.aiter_bytes(1024 * 256):
+                        size += len(chunk)
+                        if size > 50 * 1024 * 1024:
+                            raise HTTPException(status_code=413, detail="El audio supera el límite de 50 MB")
+                        output.write(chunk)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+    asset = {
+        "id": asset_id,
+        "filename": (
+            re.sub(r"[^a-zA-Z0-9._-]+", "-", body.title).strip("-")[:100]
+            or "audio"
+        ) + suffix,
+        "path": str(target),
+        "size_bytes": size,
+        "content_type": content_type,
+        "created_at": studio._now(),
+        "kind": "audio",
+        "source": "Wikimedia Commons",
+        "source_url": body.url,
+        "artist": body.artist,
+        "license": body.license,
+        "license_url": body.license_url,
+    }
+    with studio._lock:
+        latest = studio._read()
+        project = next(
+            (p for p in latest["projects"] if p.get("id") == body.project_id),
+            None,
+        )
+        if project is None:
+            target.unlink(missing_ok=True)
+            raise HTTPException(status_code=409, detail="El proyecto se eliminó durante la importación")
+        project.setdefault("assets", []).append(asset)
+        project["updated_at"] = studio._now()
+        studio._write(latest)
+    return {k: v for k, v in asset.items() if k != "path"} | {
+        "url": f"/v1/studio/assets/{asset_id}"
+    }
 
 
 @router.post("/projects/{project_id}/render")
