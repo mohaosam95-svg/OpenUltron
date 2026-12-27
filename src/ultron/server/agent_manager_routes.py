@@ -922,11 +922,23 @@ async def _stream_managed_agent(
     # persona files (parity with the CLI/ask path) — see #431.
     app_config = getattr(app_state, "config", None)
     if app_config is None:
-        from ultron.core.config import load_config
+        try:
+            from ultron.core.config import load_config
 
-        app_config = load_config()
+            app_config = load_config()
+        except Exception as exc:
+            logger.warning("Failed to load config for managed agent: %s", exc)
+            app_config = None
 
     final_system_prompt = _build_managed_system_prompt(system_prompt or "", app_config)
+    # Managed-agent turns run in background workers, outside BaseAgent prompt assembly.
+    if agent_record.get("agent_type") != "deep_research":
+        try:
+            from ultron.server.ecc import append_relevant_ecc
+
+            final_system_prompt = append_relevant_ecc(final_system_prompt, user_content)
+        except Exception:
+            logger.debug("ECC enrichment unavailable for managed agent", exc_info=True)
 
     if final_system_prompt and final_system_prompt.strip():
         llm_messages.append(
