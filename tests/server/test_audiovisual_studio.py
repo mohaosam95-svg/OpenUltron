@@ -126,23 +126,21 @@ def test_generate_visuals_creates_original_image_and_motion_clip(monkeypatch, tm
     studio._write(state)
     captured = {}
 
+    png = bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"png-data"
+
     def fake_generate(client, prompt, size):
         captured["prompt"] = prompt
         captured["size"] = size
-        return b"GIF89a" + b"animated-image-data"
+        return png
 
-    async def fake_extract(animation_path, image_path):
-        assert animation_path.is_file()
-        image_path.write_bytes(bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"png-data")
-
-    async def fake_clip(animation_path, clip_path, duration, width, height):
-        assert animation_path.is_file()
+    async def fake_clip(image_path, clip_path, duration, width, height):
+        assert image_path.is_file()
+        assert image_path.read_bytes() == png
         assert duration == 12
         assert (width, height) == (1024, 1536)
         clip_path.write_bytes(b"mp4-data")
 
-    monkeypatch.setattr(studio, "_generate_scene_animation", fake_generate)
-    monkeypatch.setattr(studio, "_extract_animation_frame", fake_extract)
+    monkeypatch.setattr(studio, "_generate_scene_image", fake_generate)
     monkeypatch.setattr(studio, "_create_motion_clip", fake_clip)
     request = SimpleNamespace(
         app=SimpleNamespace(
@@ -170,10 +168,10 @@ def test_generate_visuals_creates_original_image_and_motion_clip(monkeypatch, tm
         assert (tmp_path / "media" / f"{asset['id']}{suffix}").is_file()
 
 
-def test_generate_scene_animation_uses_current_image_api_and_decodes_gif(monkeypatch):
+def test_generate_scene_image_uses_current_image_api_and_decodes_png(monkeypatch):
     import base64
 
-    png = b"GIF89a" + b"animation-data"
+    png = bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"image-data"
     captured = {}
 
     class Images:
@@ -184,7 +182,7 @@ def test_generate_scene_animation_uses_current_image_api_and_decodes_gif(monkeyp
             )
 
     monkeypatch.setenv("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
-    result = studio._generate_scene_animation(
+    result = studio._generate_scene_image(
         SimpleNamespace(images=Images()), "A cinematic landscape", "1024x1536"
     )
 
@@ -192,7 +190,7 @@ def test_generate_scene_animation_uses_current_image_api_and_decodes_gif(monkeyp
     assert captured["model"] == "gpt-image-2.6-sunburst"
     assert captured["size"] == "1024x1536"
     assert captured["quality"] == "medium"
-    assert captured["extra_body"] == {"output_format": "gif", "frame_count": 9, "frame_duration_ms": 200}
+    assert captured["extra_body"] == {"output_format": "png"}
 
 
 def test_generate_visuals_requires_image_provider(monkeypatch, tmp_path):
