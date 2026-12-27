@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -29,7 +30,11 @@ def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_p
     studio._write(state)
 
     class Engine:
+        def __init__(self):
+            self.calls = 0
+
         def generate(self, messages, model=None):
+            self.calls += 1
             assert model == "test-model"
             return {
                 "content": '{"scenes": ['
@@ -43,8 +48,9 @@ def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_p
                 + "]}"
             }
 
+    engine = Engine()
     request = SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(engine=Engine(), model="test-model"))
+        app=SimpleNamespace(state=SimpleNamespace(engine=engine, model="test-model"))
     )
     result = asyncio.run(
         studio.generate_project_scenes(
@@ -55,11 +61,11 @@ def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_p
     )
     assert len(result["scenes"]) == 4
     assert result["duration_seconds"] == 60
+    assert engine.calls == 2
     assert studio._read()["projects"][0]["scene_plan"][0]["visual_prompt"] == "Plano 1"
 
 
 def test_generate_scenes_rejects_malformed_engine_output(monkeypatch, tmp_path):
-    from types import SimpleNamespace
 
     _isolated_store(monkeypatch, tmp_path)
     state = studio._read()
@@ -90,6 +96,130 @@ def test_generate_scenes_rejects_malformed_engine_output(monkeypatch, tmp_path):
             )
         )
     assert getattr(error.value, "status_code", None) == 502
+
+
+def test_generate_visuals_creates_original_image_and_motion_clip(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(studio.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    state = studio._read()
+    state["projects"].append(
+        {
+            "id": "visual-project",
+            "title": "Paisajes",
+            "category_id": "islamic",
+            "prompt": "Un vídeo educativo con imágenes simbólicas",
+            "format": "vertical",
+            "scene_plan": [
+                {
+                    "index": 1,
+                    "duration_seconds": 12,
+                    "visual_prompt": "Un paisaje de montaña al amanecer",
+                    "narration": "La creación invita a reflexionar.",
+                    "on_screen_text": "Reflexiona",
+                    "transition": "fade",
+                }
+            ],
+            "assets": [],
+            "timeline": [],
+        }
+    )
+    studio._write(state)
+    captured = {}
+
+    png = bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"png-data"
+
+    def fake_generate(client, prompt, size):
+        captured["prompt"] = prompt
+        captured["size"] = size
+        return png
+
+    async def fake_clip(image_path, clip_path, duration, width, height):
+        assert image_path.is_file()
+        assert image_path.read_bytes() == png
+        assert duration == 12
+        assert (width, height) == (1024, 1536)
+        clip_path.write_bytes(b"mp4-data")
+
+    monkeypatch.setattr(studio, "_generate_scene_image", fake_generate)
+    monkeypatch.setattr(studio, "_create_motion_clip", fake_clip)
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(image_generation_client=object()))
+    )
+    result = asyncio.run(
+        studio.generate_project_visuals(
+            "visual-project", studio.VisualGenerationRequest(), request
+        )
+    )
+
+    saved = studio._read()["projects"][0]
+    assert len(result["assets"]) == 2
+    assert {asset["asset_type"] for asset in result["assets"]} == {
+        "generated_image",
+        "generated_clip",
+    }
+    assert len(saved["timeline"]) == 1
+    assert saved["timeline"][0]["duration_seconds"] == 12
+    assert "do not depict any prophet" in captured["prompt"]
+    assert captured["size"] == "1024x1536"
+    for asset in result["assets"]:
+        suffix = ".png" if asset["asset_type"] == "generated_image" else ".mp4"
+        assert (tmp_path / "media" / f"{asset['id']}{suffix}").is_file()
+
+
+def test_generate_scene_image_uses_current_image_api_and_decodes_png(monkeypatch):
+    import base64
+
+    png = bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"image-data"
+    captured = {}
+
+    class Images:
+        def generate(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                data=[SimpleNamespace(b64_json=base64.b64encode(png).decode())]
+            )
+
+    monkeypatch.setenv("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
+    result = studio._generate_scene_image(
+        SimpleNamespace(images=Images()), "A cinematic landscape", "1024x1536"
+    )
+
+    assert result == png
+    assert captured["model"] == "gpt-image-2.6-sunburst"
+    assert captured["size"] == "1024x1536"
+    assert captured["quality"] == "medium"
+    assert captured["extra_body"] == {"output_format": "png"}
+
+
+def test_ffmpeg_executable_prefers_system_binary(monkeypatch):
+    monkeypatch.setattr(studio.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    assert studio._ffmpeg_executable() == "/usr/bin/ffmpeg"
+
+
+def test_ffmpeg_executable_falls_back_to_bundled_binary(monkeypatch, tmp_path):
+    bundled = tmp_path / "ffmpeg"
+    bundled.write_bytes(b"binary")
+    fake_module = SimpleNamespace(get_ffmpeg_exe=lambda: str(bundled))
+    monkeypatch.setattr(studio.shutil, "which", lambda name: None)
+    monkeypatch.setitem(sys.modules, "imageio_ffmpeg", fake_module)
+    assert studio._ffmpeg_executable() == str(bundled)
+
+
+def test_generate_visuals_requires_image_provider(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(studio, "_studio_image_client", lambda request: None)
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(image_generation_client=None))
+    )
+    with pytest.raises(Exception) as error:
+        asyncio.run(
+            studio.generate_project_visuals(
+                "missing", studio.VisualGenerationRequest(), request
+            )
+        )
+    assert getattr(error.value, "status_code", None) == 503
 
 
 def test_initial_categories_and_atomic_roundtrip(monkeypatch, tmp_path):
@@ -454,9 +584,14 @@ def test_render_requires_ffmpeg(monkeypatch, tmp_path):
     monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
     _isolated_store(monkeypatch, tmp_path)
     monkeypatch.setattr(shutil, "which", lambda _: None)
+    state = studio._read()
+    state["projects"].append(
+        {"id": "missing-ffmpeg", "title": "Test", "category_id": "islamic"}
+    )
+    studio._write(state)
 
     try:
-        asyncio.run(studio.render_project("missing-project"))
+        asyncio.run(studio.render_project("missing-ffmpeg"))
     except Exception as exc:
         assert getattr(exc, "status_code", None) == 503
         assert "FFmpeg" in str(exc.detail)
@@ -1018,3 +1153,349 @@ def test_render_adds_silence_when_video_has_no_audio_stream(monkeypatch, tmp_pat
     assert "anullsrc=channel_layout=stereo:sample_rate=48000" in command
     graph = command[command.index("-filter_complex") + 1]
     assert "concat=n=1:v=1:a=1[outv][outa]" in graph
+
+
+def test_default_categories_have_distinct_audio_policies(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    categories = {item["id"]: item for item in studio._read()["categories"]}
+    assert categories["islamic"]["audio_policy"] == "nasheed_only"
+    assert categories["interesting"]["audio_policy"] == "music_ok"
+    assert categories["documentary"]["audio_policy"] == "contextual"
+
+
+def test_audio_search_returns_only_direct_commons_audio(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "query": {
+                    "pages": [
+                        {
+                            "pageid": 1,
+                            "title": "File:Nasheed.ogg",
+                            "imageinfo": [
+                                {
+                                    "url": (
+                                        "https://upload.wikimedia.org/"
+                                        "wikipedia/commons/a/a1/Nasheed.ogg"
+                                    ),
+                                    "descriptionurl": (
+                                        "https://commons.wikimedia.org/"
+                                        "wiki/File:Nasheed.ogg"
+                                    ),
+                                    "mime": "audio/ogg",
+                                    "size": 1234,
+                                    "extmetadata": {
+                                        "LicenseShortName": {"value": "CC BY 4.0"},
+                                        "Artist": {"value": "<a>Creator</a>"},
+                                    },
+                                }
+                            ],
+                        },
+                        {
+                            "pageid": 2,
+                            "title": "File:NonCommercial.ogg",
+                            "imageinfo": [
+                                {
+                                    "url": (
+                                        "https://upload.wikimedia.org/"
+                                        "wikipedia/commons/a/a2/NonCommercial.ogg"
+                                    ),
+                                    "descriptionurl": (
+                                        "https://commons.wikimedia.org/"
+                                        "wiki/File:NonCommercial.ogg"
+                                    ),
+                                    "mime": "audio/ogg",
+                                    "size": 1234,
+                                    "extmetadata": {
+                                        "LicenseShortName": {"value": "CC BY-NC 4.0"},
+                                    },
+                                }
+                            ],
+                        },
+                        {
+                            "pageid": 3,
+                            "title": "File:Bad.ogg",
+                            "imageinfo": [
+                                {
+                                    "url": "https://example.com/Bad.ogg",
+                                    "mime": "audio/ogg",
+                                    "extmetadata": {},
+                                }
+                            ],
+                        },
+                    ]
+                }
+            }
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url, params):
+            assert params["gsrsearch"] == "nasheed filetype:audio"
+            assert params["maxlag"] == 5
+            assert "mime|size|extmetadata" in params["iiprop"]
+            return Response()
+
+    monkeypatch.setattr(
+        studio.httpx,
+        "AsyncClient",
+        lambda **kwargs: Client(),
+    )
+    result = asyncio.run(studio.search_audio("nasheed", 10))
+    assert len(result["results"]) == 1
+    assert result["results"][0]["license"] == "CC BY 4.0"
+    assert result["results"][0]["artist"] == "Creator"
+
+
+def test_audio_import_rejects_non_commons_hosts(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    body = studio.AudioImportRequest(
+        project_id="missing",
+        url="https://example.com/audio.mp3",
+        title="audio.mp3",
+    )
+    with pytest.raises(Exception) as error:
+        asyncio.run(studio.import_audio(body))
+    assert getattr(error.value, "status_code", None) == 400
+
+
+def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    asyncio.run(
+        studio.create_project(
+            studio.ProjectCreate(
+                title="Audio test",
+                category_id="islamic",
+            )
+        )
+    )
+
+    class Stream:
+        status_code = 200
+        headers = {"content-type": "audio/ogg", "content-length": "3"}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def aiter_bytes(self, chunk_size):
+            yield b"ogg"
+
+    class MetadataResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "query": {
+                    "pages": [
+                        {
+                            "title": "File:Nasheed test.ogg",
+                            "imageinfo": [
+                                {
+                                    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg",
+                                    "descriptionurl": (
+                                        "https://commons.wikimedia.org/"
+                                        "wiki/File:Nasheed%20test.ogg"
+                                    ),
+                                    "mime": "audio/ogg",
+                                    "size": 3,
+                                    "extmetadata": {
+                                        "LicenseShortName": {"value": "CC BY 4.0"},
+                                        "Artist": {"value": "Author"},
+                                        "Attribution": {"value": "Author, CC BY 4.0"},
+                                        "AttributionRequired": {"value": "true"},
+                                        "LicenseUrl": {
+                                            "value": "https://creativecommons.org/licenses/by/4.0/"
+                                        },
+                                    },
+                                }
+                            ],
+                        }
+                    ]
+                }
+            }
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url, params):
+            assert url == "https://commons.wikimedia.org/w/api.php"
+            assert params["titles"] == "File:Nasheed test.ogg"
+            return MetadataResponse()
+
+        def stream(self, method, url):
+            assert method == "GET"
+            assert url == "https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg"
+            return Stream()
+
+    monkeypatch.setattr(
+        studio.httpx,
+        "AsyncClient",
+        lambda **kwargs: Client(),
+    )
+    project_id = studio._read()["projects"][0]["id"]
+    result = asyncio.run(
+        studio.import_audio(
+            studio.AudioImportRequest(
+                project_id=project_id,
+                url=("https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg"),
+                title="Nasheed test.ogg",
+                artist="Author",
+                license="CC BY 4.0",
+                license_url="https://creativecommons.org/licenses/by/4.0/",
+                source_page="https://commons.wikimedia.org/wiki/File:Nasheed%20test.ogg",
+            )
+        )
+    )
+    assert result["size_bytes"] == 3
+    saved = studio._read()["projects"][0]["assets"][0]
+    assert saved["license"] == "CC BY 4.0"
+    assert saved["artist"] == "Author"
+    assert saved["attribution_required"] is True
+    assert saved["attribution"] == "Author, CC BY 4.0"
+    assert (tmp_path / "media" / f"{result['id']}.ogg").read_bytes() == b"ogg"
+
+
+def test_audio_suggestion_respects_category_policy(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    _isolated_store(monkeypatch, tmp_path)
+    project = asyncio.run(
+        studio.create_project(
+            studio.ProjectCreate(
+                title="Recordatorio",
+                category_id="islamic",
+                prompt="Un recordatorio sobre la paciencia",
+            )
+        )
+    )
+
+    class Engine:
+        def generate(self, messages, model=None):
+            assert "nasheed_only" in messages[0]["content"]
+            return {"content": "nasheed islamic vocal background"}
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=Engine(), model="test-model"))
+    )
+    result = asyncio.run(studio.suggest_project_audio(project["id"], request))
+    assert result["audio_policy"] == "nasheed_only"
+    assert result["query"] == "nasheed islamic vocal background"
+
+
+def test_legacy_categories_are_migrated_with_audio_preferences(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    studio._write(
+        {
+            "categories": [
+                {
+                    "id": "islamic",
+                    "name": "Vídeos islámicos",
+                    "description": "Contenido islámico",
+                    "color": "#16a37a",
+                },
+                {
+                    "id": "interesting",
+                    "name": "Vídeos interesantes",
+                    "description": "Historias y curiosidades",
+                    "color": "#6d7cff",
+                },
+            ],
+            "projects": [],
+            "publishing": [],
+        }
+    )
+    categories = {item["id"]: item for item in studio._read()["categories"]}
+    assert categories["islamic"]["audio_policy"] == "nasheed_only"
+    assert categories["interesting"]["audio_policy"] == "music_ok"
+    assert categories["interesting"]["name"] == "Entretenimiento"
+
+
+def test_audio_suggestion_uses_custom_no_music_policy(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    category = asyncio.run(
+        studio.create_category(
+            studio.CategoryCreate(
+                name="Audio ambiental",
+                audio_policy="no_music",
+            )
+        )
+    )
+    project = asyncio.run(
+        studio.create_project(
+            studio.ProjectCreate(
+                title="Naturaleza",
+                category_id=category["id"],
+                prompt="Un vídeo tranquilo sobre un bosque",
+            )
+        )
+    )
+
+    class Engine:
+        def generate(self, messages, model=None):
+            assert "no_music" in messages[0]["content"]
+            return {"content": "forest ambience birds and wind"}
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=Engine(), model="test-model"))
+    )
+    result = asyncio.run(studio.suggest_project_audio(project["id"], request))
+    assert result["audio_policy"] == "no_music"
+    assert result["query"] == "forest ambience birds and wind"
+
+
+def test_audio_license_allowlist_excludes_nc_and_nd():
+    assert studio._license_is_editable("CC0 1.0")
+    assert studio._license_is_editable("Public domain")
+    assert studio._license_is_editable("CC BY 4.0")
+    assert studio._license_is_editable("CC BY-SA 4.0")
+    assert not studio._license_is_editable("CC BY-NC 4.0")
+    assert not studio._license_is_editable("CC BY-ND 4.0")
+    assert not studio._license_is_editable("CC BY-SA-NC 4.0")
+
+
+def test_motion_clip_uses_ffmpeg_camera_motion_on_generated_still(
+    monkeypatch, tmp_path
+):
+    image_path = tmp_path / "scene.png"
+    image_path.write_bytes(bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"png")
+    clip_path = tmp_path / "scene.mp4"
+    captured = {}
+
+    class Process:
+        returncode = 0
+
+        async def communicate(self):
+            clip_path.write_bytes(b"mp4")
+            return b"", b""
+
+    async def fake_exec(*args, **kwargs):
+        captured["args"] = args
+        return Process()
+
+    monkeypatch.setattr(studio.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(studio.asyncio, "create_subprocess_exec", fake_exec)
+    asyncio.run(studio._create_motion_clip(image_path, clip_path, 6, 1024, 1536))
+
+    args = captured["args"]
+    assert args[0] == "/usr/bin/ffmpeg"
+    assert "-loop" in args
+    assert str(image_path) in args
+    assert "zoompan=" in args[args.index("-vf") + 1]
+    assert args[-1] == str(clip_path)
+    assert clip_path.read_bytes() == b"mp4"
