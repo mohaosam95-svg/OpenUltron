@@ -11,9 +11,9 @@ import subprocess
 import uuid
 from html import unescape
 from pathlib import Path
+from typing import Literal
 
 import httpx
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -116,9 +116,6 @@ def _render(command: list[str], output: Path) -> None:
         raise HTTPException(status_code=500, detail=detail)
 
 
-_AUDIO_LICENSES = ("CC0", "Public domain", "Public Domain", "CC BY", "CC BY-SA")
-
-
 def _metadata_value(metadata: dict, key: str, fallback: str = "") -> str:
     raw = metadata.get(key, {})
     value = raw.get("value", "") if isinstance(raw, dict) else ""
@@ -131,7 +128,7 @@ def _license_is_editable(license_name: str) -> bool:
         return True
     # Deliberately exclude NC/ND variants: this renderer modifies and combines
     # tracks, so only attribution/share-alike licenses are safe to offer.
-    return re.fullmatch(r"cc by(?:-sa)?(?: \\d(?:\\.\\d)?)?", normalized) is not None
+    return re.fullmatch(r"cc by(?:-sa)?(?: \d(?:\.\d)?)?", normalized) is not None
 
 
 @router.get("/audio/search")
@@ -215,7 +212,7 @@ async def render_project(project_id: str, body: RenderRequest):
     await run_in_threadpool(_render, command, output)
     asset = {
         "id": output_id,
-        "filename": f"{project.get('title', 'ultron-video')}.mp4",
+        "filename": (re.sub(r"[^a-zA-Z0-9._-]+", "-", str(project.get("title") or "ultron-video")).strip("-")[:80] or "ultron-video") + ".mp4",
         "path": str(output),
         "size_bytes": output.stat().st_size,
         "content_type": "video/mp4",
