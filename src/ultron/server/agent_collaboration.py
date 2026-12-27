@@ -4,6 +4,7 @@ Configure ULTRON_AGENT_PEER_TOKENS as a JSON object mapping agent IDs to
 high-entropy bearer tokens, e.g. {"ultron":"...","chatgpt":"..."}.
 Tokens are compared in constant time and are never returned by this API.
 """
+
 from __future__ import annotations
 
 import hmac
@@ -22,6 +23,8 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/v1/agent-collaboration", tags=["agent-collaboration"])
 _lock = threading.RLock()
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -61,8 +64,11 @@ def _identity(authorization: str | None) -> str:
     supplied = authorization[7:].strip()
     if not supplied or len(supplied) > 512:
         raise HTTPException(401, "Invalid agent credentials")
-    matches = [agent for agent, token in _peer_tokens().items()
-               if hmac.compare_digest(token.encode(), supplied.encode())]
+    matches = [
+        agent
+        for agent, token in _peer_tokens().items()
+        if hmac.compare_digest(token.encode(), supplied.encode())
+    ]
     if len(matches) != 1:
         raise HTTPException(401, "Invalid agent credentials")
     return matches[0]
@@ -144,8 +150,15 @@ def delegate_for_local_agent(
             """INSERT INTO tasks
             (id,created_by,assigned_to,title,description,status,created_at,updated_at)
             VALUES(?,?,?,?,?,'queued',?,?)""",
-            (task_id, actor, assigned_to, title.strip()[:160],
-             description.strip()[:12000], now, now),
+            (
+                task_id,
+                actor,
+                assigned_to,
+                title.strip()[:160],
+                description.strip()[:12000],
+                now,
+                now,
+            ),
         )
         _event(db, task_id, actor, "delegated", assigned_to)
         row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
@@ -236,8 +249,12 @@ class CompleteRequest(BaseModel):
 def collaboration_status(authorization: str | None = Header(default=None)):
     actor = _identity(authorization)
     peers = sorted(_peer_tokens())
-    return {"agent_id": actor, "peers": [peer for peer in peers if peer != actor],
-            "protocol": "ultron-agent-handoff-v1", "storage": "sqlite"}
+    return {
+        "agent_id": actor,
+        "peers": [peer for peer in peers if peer != actor],
+        "protocol": "ultron-agent-handoff-v1",
+        "storage": "sqlite",
+    }
 
 
 @router.post("/tasks")
@@ -251,19 +268,31 @@ def delegate_task(
         raise HTTPException(400, "Task must be assigned to another configured agent")
     task_id, now = str(uuid.uuid4()), _now()
     with _lock, _database() as db:
-        db.execute("""INSERT INTO tasks
+        db.execute(
+            """INSERT INTO tasks
             (id,created_by,assigned_to,title,description,status,created_at,updated_at)
             VALUES(?,?,?,?,?,'queued',?,?)""",
-            (task_id, actor, body.assigned_to, body.title.strip(),
-             body.description.strip(), now, now))
+            (
+                task_id,
+                actor,
+                body.assigned_to,
+                body.title.strip(),
+                body.description.strip(),
+                now,
+                now,
+            ),
+        )
         _event(db, task_id, actor, "delegated", body.assigned_to)
         row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
     return _task(row)
 
 
 @router.get("/tasks")
-def list_tasks(authorization: str | None = Header(default=None),
-               box: str = "inbox", limit: int = 50):
+def list_tasks(
+    authorization: str | None = Header(default=None),
+    box: str = "inbox",
+    limit: int = 50,
+):
     actor = _identity(authorization)
     if box not in {"inbox", "outbox", "all"}:
         raise HTTPException(400, "box must be inbox, outbox or all")
@@ -308,8 +337,11 @@ def claim_task(task_id: str, authorization: str | None = Header(default=None)):
 
 
 @router.post("/tasks/{task_id}/complete")
-def complete_task(task_id: str, body: CompleteRequest,
-                  authorization: str | None = Header(default=None)):
+def complete_task(
+    task_id: str,
+    body: CompleteRequest,
+    authorization: str | None = Header(default=None),
+):
     actor = _identity(authorization)
     with _lock, _connect() as db:
         row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()

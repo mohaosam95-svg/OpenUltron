@@ -1,4 +1,5 @@
 """Security and lifecycle tests for independent-agent task hand-off."""
+
 from __future__ import annotations
 
 import json
