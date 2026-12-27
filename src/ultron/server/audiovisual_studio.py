@@ -545,9 +545,12 @@ async def _create_motion_clip(
     process = await asyncio.create_subprocess_exec(
         ffmpeg,
         "-y",
-        "-loop", "1",
-        "-framerate", "30",
-        "-i", str(image_path),
+        "-loop",
+        "1",
+        "-framerate",
+        "30",
+        "-i",
+        str(image_path),
         "-t", str(duration),
         "-vf", filter_graph,
         "-an",
@@ -565,7 +568,10 @@ async def _create_motion_clip(
         process.kill()
         await process.wait()
         clip_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=504, detail="La creación del clip agotó el tiempo.")
+        raise HTTPException(
+            status_code=504,
+            detail="La creación del clip agotó el tiempo.",
+        )
     if process.returncode != 0 or not clip_path.is_file() or clip_path.stat().st_size == 0:
         clip_path.unlink(missing_ok=True)
         detail = stderr.decode("utf-8", errors="replace")[-1200:]
@@ -598,31 +604,49 @@ async def generate_project_visuals(
         )
     with _lock:
         data = _read()
-        project = next((p for p in data["projects"] if p.get("id") == project_id), None)
+        project = next(
+            (p for p in data["projects"] if p.get("id") == project_id),
+            None,
+        )
         if project is None:
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
         scenes = list(project.get("scene_plan") or [])
         category = next(
-            (item for item in data["categories"] if item.get("id") == project.get("category_id")),
+            (
+                item
+                for item in data["categories"]
+                if item.get("id") == project.get("category_id")
+            ),
             {"name": "General"},
         )
         snapshot = dict(project)
     if not scenes:
-        raise HTTPException(status_code=409, detail="Genera primero el plan de escenas.")
+        raise HTTPException(
+            status_code=409,
+            detail="Genera primero el plan de escenas.",
+        )
     selected = set(body.scene_indices) if body.scene_indices else {
         int(scene["index"]) for scene in scenes
     }
     available = {int(scene["index"]) for scene in scenes}
     if not selected or not selected.issubset(available):
-        raise HTTPException(status_code=400, detail="La selección contiene escenas no válidas.")
+        raise HTTPException(
+            status_code=400,
+            detail="La selección contiene escenas no válidas.",
+        )
     if len(selected) > 20:
-        raise HTTPException(status_code=400, detail="Genera como máximo 20 escenas por lote.")
+        raise HTTPException(
+            status_code=400,
+            detail="Genera como máximo 20 escenas por lote.",
+        )
     size_by_format = {
         "vertical": (1024, 1536, "1024x1536"),
         "horizontal": (1536, 1024, "1536x1024"),
         "square": (1024, 1024, "1024x1024"),
     }
-    width, height, image_size = size_by_format.get(snapshot.get("format"), size_by_format["vertical"])
+    width, height, image_size = size_by_format.get(
+        snapshot.get("format"), size_by_format["vertical"]
+    )
     media_dir = _data_dir() / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
     created: list[dict[str, Any]] = []
@@ -667,7 +691,10 @@ async def generate_project_visuals(
             if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise HTTPException(
                     status_code=502,
-                    detail=f"El proveedor devolvió una imagen PNG no válida en escena {scene_index}.",
+                    detail=(
+                        "El proveedor devolvió una imagen PNG no válida "
+                        f"en escena {scene_index}."
+                    ),
                 )
             image_id = uuid.uuid4().hex
             image_path = media_dir / f"{image_id}.png"
@@ -688,7 +715,9 @@ async def generate_project_visuals(
             clip_path = media_dir / f"{clip_id}.mp4"
             temporary_paths.append(clip_path)
             duration = float(scene.get("duration_seconds", 5))
-            await _create_motion_clip(image_path, clip_path, duration, width, height)
+            await _create_motion_clip(
+                image_path, clip_path, duration, width, height
+            )
             temporary_paths.remove(clip_path)
             clip_asset = {
                 "id": clip_id,
@@ -723,11 +752,17 @@ async def generate_project_visuals(
 
     with _lock:
         latest = _read()
-        target = next((p for p in latest["projects"] if p.get("id") == project_id), None)
+        target = next(
+            (p for p in latest["projects"] if p.get("id") == project_id),
+            None,
+        )
         if target is None:
             for asset in created:
                 Path(asset["path"]).unlink(missing_ok=True)
-            raise HTTPException(status_code=404, detail="El proyecto se eliminó durante la generación.")
+            raise HTTPException(
+                status_code=404,
+                detail="El proyecto se eliminó durante la generación.",
+            )
         superseded = [
             asset
             for asset in target.get("assets", [])
@@ -748,13 +783,19 @@ async def generate_project_visuals(
         ]
         for asset in created:
             if asset["asset_type"] == "generated_clip":
-                timeline.append({
-                    "asset_id": asset["id"],
-                    "duration_seconds": float(
-                        next(s["duration_seconds"] for s in scenes if int(s["index"]) == asset["scene_index"])
-                    ),
-                    "trim_start_seconds": 0,
-                })
+                timeline.append(
+                    {
+                        "asset_id": asset["id"],
+                        "duration_seconds": float(
+                            next(
+                                s["duration_seconds"]
+                                for s in scenes
+                                if int(s["index"]) == asset["scene_index"]
+                            )
+                        ),
+                        "trim_start_seconds": 0,
+                    }
+                )
         if sum(float(item["duration_seconds"]) for item in timeline) > 5400:
             for asset in created:
                 Path(asset["path"]).unlink(missing_ok=True)
