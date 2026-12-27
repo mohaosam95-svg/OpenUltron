@@ -10,10 +10,15 @@ from ultron.server.agent_collaboration import router
 
 
 def _client(monkeypatch, tmp_path):
-    monkeypatch.setenv("ULTRON_AGENT_PEER_TOKENS", json.dumps({
-        "ultron": "u" * 48,
-        "chatgpt": "c" * 48,
-    }))
+    monkeypatch.setenv(
+        "ULTRON_AGENT_PEER_TOKENS",
+        json.dumps(
+            {
+                "ultron": "u" * 48,
+                "chatgpt": "c" * 48,
+            }
+        ),
+    )
     monkeypatch.setenv("ULTRON_AGENT_COLLAB_DB", str(tmp_path / "agents.sqlite3"))
     app = FastAPI()
     app.include_router(router)
@@ -32,11 +37,15 @@ def test_two_independent_agents_can_delegate_claim_and_return_result(
     assert status.json()["agent_id"] == "ultron"
     assert status.json()["peers"] == ["chatgpt"]
 
-    created = client.post("/v1/agent-collaboration/tasks", headers=ultron, json={
-        "assigned_to": "chatgpt",
-        "title": "Review a patch",
-        "description": "Review the implementation and report test gaps.",
-    })
+    created = client.post(
+        "/v1/agent-collaboration/tasks",
+        headers=ultron,
+        json={
+            "assigned_to": "chatgpt",
+            "title": "Review a patch",
+            "description": "Review the implementation and report test gaps.",
+        },
+    )
     assert created.status_code == 200
     task = created.json()
     assert task["status"] == "queued"
@@ -63,7 +72,9 @@ def test_two_independent_agents_can_delegate_claim_and_return_result(
         f"/v1/agent-collaboration/tasks/{task['id']}/events", headers=ultron
     )
     assert [event["event"] for event in events.json()["events"]] == [
-        "delegated", "claimed", "completed"
+        "delegated",
+        "claimed",
+        "completed",
     ]
 
 
@@ -72,26 +83,44 @@ def test_agent_cannot_claim_another_agents_task_or_read_unshared_task(
 ):
     client = _client(monkeypatch, tmp_path)
     ultron = {"Authorization": "Bearer " + "u" * 48}
-    created = client.post("/v1/agent-collaboration/tasks", headers=ultron, json={
-        "assigned_to": "chatgpt", "title": "Private task", "description": "Do work."
-    }).json()
+    created = client.post(
+        "/v1/agent-collaboration/tasks",
+        headers=ultron,
+        json={
+            "assigned_to": "chatgpt",
+            "title": "Private task",
+            "description": "Do work.",
+        },
+    ).json()
 
-    assert client.post(
-        f"/v1/agent-collaboration/tasks/{created['id']}/claim", headers=ultron
-    ).status_code == 403
-    assert client.get(
-        f"/v1/agent-collaboration/tasks/{created['id']}/events",
-        headers={"Authorization": "Bearer " + "x" * 48},
-    ).status_code == 401
+    assert (
+        client.post(
+            f"/v1/agent-collaboration/tasks/{created['id']}/claim", headers=ultron
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/v1/agent-collaboration/tasks/{created['id']}/events",
+            headers={"Authorization": "Bearer " + "x" * 48},
+        ).status_code
+        == 401
+    )
 
 
 def test_peer_authentication_and_self_delegation_are_rejected(monkeypatch, tmp_path):
     client = _client(monkeypatch, tmp_path)
     ultron = {"Authorization": "Bearer " + "u" * 48}
     assert client.get("/v1/agent-collaboration/status").status_code == 401
-    response = client.post("/v1/agent-collaboration/tasks", headers=ultron, json={
-        "assigned_to": "ultron", "title": "Self", "description": "No self-delegation."
-    })
+    response = client.post(
+        "/v1/agent-collaboration/tasks",
+        headers=ultron,
+        json={
+            "assigned_to": "ultron",
+            "title": "Self",
+            "description": "No self-delegation.",
+        },
+    )
     assert response.status_code == 400
 
 
