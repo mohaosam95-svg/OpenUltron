@@ -5,7 +5,7 @@ import { apiFetch, synthesizeSpeech } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 
-type Category = { id: string; name: string; description: string; color: string };
+type Category = { id: string; name: string; description: string; color: string; audio_policy?: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; scene_plan?: GeneratedScene[]; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string; scheduled_at?: string | null; schedule_state?: string };
 type GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe'; audio_search_terms?: string[] };
@@ -63,6 +63,7 @@ export function StudioPage() {
   const [error, setError] = useState('');
   const [categoryName, setCategoryName] = useState('');
   const [categoryDescription, setCategoryDescription] = useState('');
+  const [categoryAudioPolicy, setCategoryAudioPolicy] = useState('Elige música y efectos coherentes con el tema; no tapes la narración y respeta las licencias.');
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [script, setScript] = useState('');
@@ -228,8 +229,8 @@ export function StudioPage() {
     if (!categoryName.trim()) return;
     setBusy(true); setError('');
     try {
-      const item = await request<Category>('/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: categoryName.trim(), description: categoryDescription }) });
-      setCategoryName(''); setCategoryDescription(''); await refresh(); setCategoryId(item.id);
+      const item = await request<Category>('/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: categoryName.trim(), description: categoryDescription, audio_policy: categoryAudioPolicy }) });
+      setCategoryName(''); setCategoryDescription(''); setCategoryAudioPolicy('Elige música y efectos coherentes con el tema; no tapes la narración y respeta las licencias.'); await refresh(); setCategoryId(item.id);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -408,10 +409,11 @@ export function StudioPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {(data?.categories ?? []).map(category => <button key={category.id} onClick={() => setCategoryId(category.id)} className="text-left rounded-2xl p-4 border transition hover:-translate-y-0.5" style={{ borderColor: categoryId === category.id ? category.color : 'var(--color-border)', background: categoryId === category.id ? 'color-mix(in srgb, ' + category.color + ' 8%, var(--color-bg-secondary))' : 'var(--color-bg-secondary)' }}><div className="flex items-center justify-between"><span className="w-2 h-2 rounded-full" style={{ background: category.color }}/><Layers3 size={16} style={{ color: 'var(--color-text-tertiary)' }}/></div><p className="font-medium mt-4 text-sm" style={{ color: 'var(--color-text)' }}>{category.name}</p><p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--color-text-secondary)' }}>{category.description}</p></button>)}
           </div>
-          <div className="grid sm:grid-cols-[1fr_1.5fr_auto] gap-2 mt-4">
+          <div className="grid sm:grid-cols-2 gap-2 mt-4">
             <input className={field} style={fieldStyle} placeholder="Nueva categoría" value={categoryName} onChange={e => setCategoryName(e.target.value)}/>
             <input className={field} style={fieldStyle} placeholder="Descripción (opcional)" value={categoryDescription} onChange={e => setCategoryDescription(e.target.value)}/>
-            <button disabled={busy || !categoryName.trim()} onClick={() => void createCategory()} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}><FolderPlus size={16}/> Crear</button>
+            <textarea className={field + ' min-h-16 resize-y sm:col-span-2'} style={fieldStyle} placeholder="Política de audio para esta categoría" value={categoryAudioPolicy} onChange={e => setCategoryAudioPolicy(e.target.value)}/>
+            <button disabled={busy || !categoryName.trim()} onClick={() => void createCategory()} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2 sm:col-span-2" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}><FolderPlus size={16}/> Crear</button>
           </div>
         </section>
 
