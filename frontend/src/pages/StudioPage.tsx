@@ -4,17 +4,17 @@ import { ArrowLeft, ArrowUpRight, CalendarDays, Camera, ChevronLeft, ChevronRigh
 import { apiFetch, synthesizeSpeech } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
-import { VidRushPanel } from '../components/VidRushPanel';
+import { AudioLibraryPanel } from '../components/AudioLibraryPanel';
 import { PhoneMcpPanel } from '../components/PhoneMcpPanel';
 import { DriveMemoryPanel } from '../components/DriveMemoryPanel';
 import { SharedMemoryPanel } from '../components/SharedMemoryPanel';
 
-type Category = { id: string; name: string; description: string; color: string };
+type Category = { id: string; name: string; description: string; color: string; audio_policy?: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; scene_plan?: GeneratedScene[]; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string; scheduled_at?: string | null; schedule_state?: string };
 type GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
-type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
-type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
+type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string; generated?: boolean; scene_index?: number; asset_type?: string };
+type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; visual_generation?: { configured: boolean; provider: string; model: string; clip_renderer: boolean }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 const field = 'w-full rounded-2xl border px-4 py-3 text-sm outline-none transition focus:ring-2';
@@ -57,6 +57,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json();
 }
 
+function AssetThumbnail({ url }: { url: string }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    void apiFetch(url)
+      .then(response => {
+        if (!response.ok) throw new Error('No se pudo cargar la vista previa');
+        return response.blob();
+      })
+      .then(blob => {
+        objectUrl = URL.createObjectURL(blob);
+        if (active) setSrc(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url]);
+  return src ? <img src={src} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" /> : <div className="w-12 h-12 rounded-lg shrink-0" style={{ background: 'var(--color-bg-secondary)' }} />;
+}
+
 export function StudioPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<StudioData | null>(null);
@@ -66,11 +89,13 @@ export function StudioPage() {
   const [error, setError] = useState('');
   const [categoryName, setCategoryName] = useState('');
   const [categoryDescription, setCategoryDescription] = useState('');
+  const [categoryAudioPolicy, setCategoryAudioPolicy] = useState('contextual');
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [script, setScript] = useState('');
   const [generatingScript, setGeneratingScript] = useState(false);
   const [generatingScenes, setGeneratingScenes] = useState(false);
+  const [generatingVisuals, setGeneratingVisuals] = useState(false);
   const [generatedScenes, setGeneratedScenes] = useState<GeneratedScene[]>([]);
   const [generatingNarration, setGeneratingNarration] = useState(false);
   const selectedModel = useAppStore(s => s.selectedModel);
@@ -108,7 +133,7 @@ export function StudioPage() {
     setBusy(true); setError('');
     try {
       const created = await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, script, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
-      setTitle(''); setPrompt(''); setScript(created.script ?? script); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); setAudioVolume(1); setAudioFadeIn(0); setAudioFadeOut(0); setIncludeOriginalAudio(true); await refresh();
+      setTitle(''); setPrompt(''); setScript(created.script ?? script); setGeneratedScenes(created.scene_plan ?? []); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); setAudioVolume(1); setAudioFadeIn(0); setAudioFadeOut(0); setIncludeOriginalAudio(true); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -117,25 +142,55 @@ export function StudioPage() {
     if (!prompt.trim()) return;
     setGeneratingScript(true); setError('');
     try {
-      const categoryName = data?.categories.find(c => c.id === categoryId)?.name ?? 'General';
-      const response = await apiFetch('/v1/chat/completions', {
+      const selectedCategory = data?.categories.find(item => item.id === categoryId);
+      const categoryName = selectedCategory?.name ?? 'General';
+      const audioPolicy = selectedCategory?.audio_policy ?? 'contextual';
+      const model = selectedModel || models[0]?.id || 'default';
+      const draftResponse = await apiFetch('/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: selectedModel || models[0]?.id || 'default',
+          model,
           temperature: 0.65,
-          max_tokens: 4096,
+          max_tokens: 5000,
           messages: [
-            { role: 'system', content: 'Eres director creativo, guionista, investigador y productor audiovisual. Escribe en español. Entrega un guion listo para producir, con gancho inicial, narración completa, escenas numeradas con duración aproximada, indicaciones visuales, texto en pantalla, música/sonido y cierre con llamada a la acción. Respeta el formato y la duración solicitados. No inventes datos, citas, fuentes ni estadísticas. Si el tema es islámico, no inventes ayat ni hadices: incluye referencias verificables cuando las conozcas y marca explícitamente lo que deba verificarse antes de publicar.' },
-            { role: 'user', content: 'Crea el guion de este vídeo. Título: ' + (title.trim() || 'Por definir') + '. Categoría: ' + categoryName + '. Formato: ' + format + '. Duración objetivo: ' + duration + ' minutos. Brief del usuario: ' + prompt.trim() + '. Devuelve el guion estructurado y las escenas.' }
+            { role: 'system', content: 'Eres director creativo, guionista, investigador y productor audiovisual senior. Escribe en español natural. Diseña un vídeo con gancho fuerte en los primeros 2 segundos, promesa clara, ritmo que mantenga la atención, progresión narrativa, escenas visualmente distintas y cierre memorable. Entrega: título optimizado, concepto, guion con marcas de escena y duración, narración completa, indicaciones de cámara/acción/iluminación/composición, texto breve en pantalla, sonido sugerido y descripción para publicar. No inventes datos, estadísticas, testimonios, citas ni fuentes. Si el tema es islámico, no inventes ayat, hadices, traducciones o atribuciones; no representes visualmente a profetas; marca [VERIFICAR FUENTE] cuando no puedas confirmar una referencia exacta. Evita promesas engañosas, clickbait falso y repetir frases. Respeta la política de audio de la categoría.' },
+            { role: 'user', content: 'Prepara el borrador de producción. Título: ' + (title.trim() || 'Por definir') + '. Categoría: ' + categoryName + '. Política de audio: ' + audioPolicy + '. Formato: ' + format + '. Duración objetivo: ' + duration + ' minutos. Brief: ' + prompt.trim() + '. Especifica qué se ve en cada escena y qué se oye.' }
           ]
         })
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.detail || body.error?.message || body.error || 'El motor de IA no pudo generar el guion.');
-      const generated = body.choices?.[0]?.message?.content;
-      if (!generated) throw new Error('El motor no devolvió texto para el guion.');
-      setScript(generated);
+      const draftBody = await draftResponse.json();
+      if (!draftResponse.ok) throw new Error(draftBody.detail || draftBody.error?.message || 'El motor de IA no pudo generar el guion.');
+      const draft = draftBody.choices?.[0]?.message?.content;
+      if (!draft) throw new Error('El motor no devolvió texto para el guion.');
+
+      let finalScript = draft;
+      try {
+        const reviewResponse = await apiFetch('/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            temperature: 0.3,
+            max_tokens: 6000,
+            messages: [
+              { role: 'system', content: 'Eres un editor ejecutivo audiovisual, verificador de hechos y supervisor de continuidad. Audita el borrador: detecta repeticiones, afirmaciones sin respaldo, escenas genéricas, saltos lógicos, exceso de texto en pantalla y problemas de ritmo. Reescribe la versión final corrigiendo esos problemas. No inventes fuentes ni afirmes haber verificado datos si no hay evidencia. Mantén [VERIFICAR FUENTE] en las afirmaciones que requieran comprobación. Para contenido islámico, jamás fabriques ayat, hadices, traducciones o atribuciones y no sugieras representar profetas. La versión final debe ser producible: cada escena necesita duración, visual concreto, cámara/acción, narración exacta, texto en pantalla corto y sonido sugerido. Respeta la política de audio. Al final incluye NARRACIÓN POR ESCENAS con solo el texto hablado, separado por escena, y DESCRIPCIÓN Y HASHTAGS. Devuelve únicamente el guion final.' },
+              { role: 'user', content: 'Haz una revisión editorial exigente y mejora el borrador sin cambiar el propósito del usuario. Mantén el formato ' + format + ' y una duración de ' + duration + ' minutos. Política de audio: ' + audioPolicy + '. Brief original: ' + prompt.trim() + '\n\nBORRADOR:\n' + draft }
+            ]
+          })
+        });
+        const reviewed = await reviewResponse.json();
+        const candidate = reviewed.choices?.[0]?.message?.content;
+        if (reviewResponse.ok && candidate) {
+          finalScript = candidate;
+        } else {
+          setError('La revisión editorial no estuvo disponible; se conserva el primer borrador.');
+        }
+      } catch {
+        setError('La revisión editorial no estuvo disponible; se conserva el primer borrador.');
+      }
+      setScript(finalScript);
+      setGeneratedScenes([]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -163,15 +218,54 @@ export function StudioPage() {
     }
   };
 
+  const generateVisuals = async (sceneIndices?: number[]) => {
+    if (!selectedProject || !generatedScenes.length) return;
+    if (!data?.visual_generation?.configured) {
+      setError('Configura OPENAI_API_KEY en el entorno del servidor para generar imágenes originales.');
+      return;
+    }
+    if (!data.visual_generation.clip_renderer) {
+      setError('FFmpeg no está instalado en el servidor; es necesario para crear los clips MP4.');
+      return;
+    }
+    const indices = sceneIndices?.length
+      ? sceneIndices
+      : generatedScenes.map(scene => scene.index);
+    const batches = sceneIndices?.length
+      ? [indices]
+      : Array.from({ length: Math.ceil(indices.length / 20) }, (_, index) => indices.slice(index * 20, index * 20 + 20));
+    setGeneratingVisuals(true); setError('');
+    try {
+      for (const batch of batches) {
+        const result = await request<{ assets: LibraryAsset[]; timeline: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; generated_scenes: number[] }>(
+          '/projects/' + encodeURIComponent(selectedProject) + '/generate-visuals',
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene_indices: batch }) },
+        );
+        setTimelineScenes(result.timeline);
+      }
+      await refresh();
+    } catch (e) {
+      await refresh();
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGeneratingVisuals(false);
+    }
+  };
+
   const generateNarration = async () => {
-    if (!script.trim() || !selectedProject) return;
-    if (script.trim().length > 5000) {
-      setError('El guion supera el límite actual de 5.000 caracteres para una sola generación de voz.');
+    const sceneNarration = generatedScenes
+      .map(scene => scene.narration.trim())
+      .filter(Boolean)
+      .join('\n\n');
+    const spokenText = sceneNarration || script.trim();
+    if (!spokenText || !selectedProject) return;
+    if (spokenText.length > 5000) {
+      setError('La narración supera el límite actual de 5.000 caracteres. Genera la voz por partes o reduce el texto.');
       return;
     }
     setGeneratingNarration(true); setError('');
     try {
-      const audio = await synthesizeSpeech(script.trim());
+      const audio = await synthesizeSpeech(spokenText);
       const file = new File([audio], 'narracion-ultron.wav', { type: 'audio/wav' });
       const form = new FormData();
       form.append('file', file);
@@ -198,8 +292,8 @@ export function StudioPage() {
     if (!categoryName.trim()) return;
     setBusy(true); setError('');
     try {
-      const item = await request<Category>('/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: categoryName.trim(), description: categoryDescription }) });
-      setCategoryName(''); setCategoryDescription(''); await refresh(); setCategoryId(item.id);
+      const item = await request<Category>('/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: categoryName.trim(), description: categoryDescription, audio_policy: categoryAudioPolicy }) });
+      setCategoryName(''); setCategoryDescription(''); setCategoryAudioPolicy('contextual'); await refresh(); setCategoryId(item.id);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -318,8 +412,9 @@ export function StudioPage() {
   };
 
   const selectedAssets = (data?.library ?? []).filter(asset => asset.project_id === selectedProject);
-  const videoImageAssets = selectedAssets.filter(asset => !/\.(mp3|wav)$/i.test(asset.filename));
-  const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav)$/i.test(asset.filename));
+  const selectedCategory = data?.categories.find(category => category.id === data?.projects.find(project => project.id === selectedProject)?.category_id);
+  const videoImageAssets = selectedAssets.filter(asset => !/\.(mp3|wav|ogg|oga|opus|flac|m4a)$/i.test(asset.filename));
+  const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav|ogg|oga|opus|flac|m4a)$/i.test(asset.filename));
 
   const addTimelineScene = (assetId: string) => setTimelineScenes(current => current.some(scene => scene.asset_id === assetId) ? current : [...current, { asset_id: assetId, duration_seconds: 5, trim_start_seconds: 0 }]);
   const moveTimelineScene = (index: number, offset: number) => setTimelineScenes(current => {
@@ -368,12 +463,8 @@ export function StudioPage() {
           <button onClick={() => navigate('/settings')} className="shrink-0 rounded-full p-3 border hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }} title="Configurar IA"><Settings2 size={18}/></button>
         </header>
 
-        <VidRushPanel />
-
         <PhoneMcpPanel />
-
         <DriveMemoryPanel />
-
         <SharedMemoryPanel />
 
         {error && <div role="alert" className="rounded-2xl px-4 py-3 text-sm border" style={{ color: 'var(--color-error)', borderColor: 'var(--color-error)', background: 'color-mix(in srgb, var(--color-error) 7%, transparent)' }}>{error}</div>}
@@ -384,11 +475,12 @@ export function StudioPage() {
             <span className="text-xs rounded-full px-3 py-1.5" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{data?.categories.length ?? '—'} categorías</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {(data?.categories ?? []).map(category => <button key={category.id} onClick={() => setCategoryId(category.id)} className="text-left rounded-2xl p-4 border transition hover:-translate-y-0.5" style={{ borderColor: categoryId === category.id ? category.color : 'var(--color-border)', background: categoryId === category.id ? 'color-mix(in srgb, ' + category.color + ' 8%, var(--color-bg-secondary))' : 'var(--color-bg-secondary)' }}><div className="flex items-center justify-between"><span className="w-2 h-2 rounded-full" style={{ background: category.color }}/><Layers3 size={16} style={{ color: 'var(--color-text-tertiary)' }}/></div><p className="font-medium mt-4 text-sm" style={{ color: 'var(--color-text)' }}>{category.name}</p><p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--color-text-secondary)' }}>{category.description}</p></button>)}
+            {(data?.categories ?? []).map(category => <button key={category.id} onClick={() => setCategoryId(category.id)} className="text-left rounded-2xl p-4 border transition hover:-translate-y-0.5" style={{ borderColor: categoryId === category.id ? category.color : 'var(--color-border)', background: categoryId === category.id ? 'color-mix(in srgb, ' + category.color + ' 8%, var(--color-bg-secondary))' : 'var(--color-bg-secondary)' }}><div className="flex items-center justify-between"><span className="w-2 h-2 rounded-full" style={{ background: category.color }}/><Layers3 size={16} style={{ color: 'var(--color-text-tertiary)' }}/></div><p className="font-medium mt-4 text-sm" style={{ color: 'var(--color-text)' }}>{category.name}</p><p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--color-text-secondary)' }}>{category.description}</p><p className="text-[10px] mt-2" style={{ color: 'var(--color-text-tertiary)' }}>{category.audio_policy === 'nasheed_only' ? 'Audio: nasheed, recitación o ambiente' : category.audio_policy === 'no_music' ? 'Audio: sin música' : category.audio_policy === 'music_ok' ? 'Audio: música permitida' : 'Audio: según el contexto'}</p></button>)}
           </div>
-          <div className="grid sm:grid-cols-[1fr_1.5fr_auto] gap-2 mt-4">
+          <div className="grid sm:grid-cols-[1fr_1.5fr_1fr_auto] gap-2 mt-4">
             <input className={field} style={fieldStyle} placeholder="Nueva categoría" value={categoryName} onChange={e => setCategoryName(e.target.value)}/>
             <input className={field} style={fieldStyle} placeholder="Descripción (opcional)" value={categoryDescription} onChange={e => setCategoryDescription(e.target.value)}/>
+            <select className={field} style={fieldStyle} aria-label="Política de audio de la categoría" value={categoryAudioPolicy} onChange={e => setCategoryAudioPolicy(e.target.value)}><option value="contextual">Audio según el contexto</option><option value="nasheed_only">Solo nasheed, recitación o ambiente</option><option value="no_music">Sin música</option><option value="music_ok">Música permitida</option></select>
             <button disabled={busy || !categoryName.trim()} onClick={() => void createCategory()} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}><FolderPlus size={16}/> Crear</button>
           </div>
         </section>
@@ -400,7 +492,7 @@ export function StudioPage() {
               <input className={field} style={fieldStyle} placeholder="Título del vídeo" value={title} onChange={e => setTitle(e.target.value)}/>
               <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
               <button disabled={generatingScript || !prompt.trim()} onClick={() => void generateScript()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Sparkles size={16}/>{generatingScript ? 'La IA está escribiendo…' : 'Generar guion con IA'}</button>
-              <textarea className={field + ' min-h-44 resize-y'} style={fieldStyle} placeholder="El guion generado aparecerá aquí. Puedes revisarlo y editarlo antes de guardar el proyecto." value={script} onChange={e => setScript(e.target.value)}/>
+              <textarea className={field + ' min-h-44 resize-y'} style={fieldStyle} placeholder="El guion generado aparecerá aquí. Puedes revisarlo y editarlo antes de guardar el proyecto." value={script} onChange={e => { setScript(e.target.value); setGeneratedScenes([]); }}/>
               <button disabled={generatingScenes || !selectedProject} onClick={() => void generateScenes()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Clapperboard size={16}/>{generatingScenes ? 'Diseñando escenas…' : 'Generar escenas con IA'}</button>
               {generatedScenes.length > 0 && <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
                 <p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>Plan de escenas generado · {generatedScenes.length}</p>
@@ -409,9 +501,12 @@ export function StudioPage() {
                   <p style={{ color: 'var(--color-text-secondary)' }}>{scene.visual_prompt}</p>
                   {scene.narration && <p style={{ color: 'var(--color-text-secondary)' }}>Voz: {scene.narration}</p>}
                   {scene.on_screen_text && <p style={{ color: 'var(--color-text-secondary)' }}>Texto: {scene.on_screen_text}</p>}
+                  <button disabled={generatingVisuals || !selectedProject || !data?.visual_generation?.configured || !data?.visual_generation?.clip_renderer} onClick={() => void generateVisuals([scene.index])} className="text-[11px] rounded-lg border px-2.5 py-1.5 disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Crear / regenerar visual de esta escena</button>
                 </div>)}
               </div>}
-              <button disabled={generatingNarration || !script.trim() || !selectedProject || script.trim().length > 5000} onClick={() => void generateNarration()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
+              <button disabled={generatingVisuals || generatingScenes || !generatedScenes.length || !selectedProject || !data?.visual_generation?.configured || !data?.visual_generation?.clip_renderer} onClick={() => void generateVisuals()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Sparkles size={16}/>{generatingVisuals ? 'Generando imágenes y clips…' : 'Crear imágenes y clips de todas las escenas'}</button>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>{data?.visual_generation?.configured ? 'Imágenes originales con ' + data.visual_generation.model + '; clips MP4 con movimiento de cámara mediante FFmpeg.' : 'Falta OPENAI_API_KEY en el servidor.'} {data?.visual_generation?.clip_renderer ? '' : 'FFmpeg no está disponible.'} La generación puede consumir créditos del proveedor.</p>
+              <button disabled={generatingNarration || !(generatedScenes.some(scene => scene.narration.trim()) || script.trim()) || !selectedProject} onClick={() => void generateNarration()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
                 <Video size={16}/>{generatingNarration ? 'Generando narración…' : 'Generar narración WAV y añadir al proyecto'}
               </button>
               <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>La voz se genera con el servicio TTS configurado en Ultron. Límite actual: 5.000 caracteres por narración.</p>
@@ -422,7 +517,7 @@ export function StudioPage() {
               <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Duración objetivo · {duration} min<input type="range" min="1" max="90" value={duration} onChange={e => setDuration(Number(e.target.value))} className="w-full accent-current"/></label>
               <button disabled={busy || !title.trim() || loading} onClick={() => void createProject()} className="w-full rounded-2xl px-4 py-3.5 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Plus size={17}/> Crear proyecto</button>
               {selectedProject && <button disabled={busy || !title.trim()} onClick={() => void saveProject()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Guardar cambios del proyecto</button>}
-              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion y el plan de escenas se generan con el motor activo. Revisa el contenido antes de producirlo; las escenas generadas son un plan editable, no imágenes ni clips ya creados.</p>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion y las escenas se preparan con la IA. Después puedes generar imágenes originales y clips MP4 animados para cada escena, que se añaden automáticamente a la línea de tiempo.</p>
             </div>
           </div>
 
@@ -458,7 +553,7 @@ export function StudioPage() {
           {!selectedProject ? <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Selecciona un proyecto para montar el vídeo.</p> : <>
             <div className="space-y-2 mb-4">
               <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Material disponible</p>
-              {!videoImageAssets.length ? <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Sube primero vídeos o imágenes desde el panel de publicación.</p> : videoImageAssets.map(asset => <div key={asset.id} className="flex items-center gap-3 rounded-xl px-3 py-2" style={{ background: 'var(--color-bg-secondary)' }}><span className="flex-1 min-w-0 text-xs truncate" style={{ color: 'var(--color-text)' }}>{asset.filename}</span><button onClick={() => addTimelineScene(asset.id)} disabled={timelineScenes.some(scene => scene.asset_id === asset.id)} className="text-xs rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Añadir escena</button></div>)}
+              {!videoImageAssets.length ? <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Sube primero vídeos o imágenes desde el panel de publicación.</p> : videoImageAssets.map(asset => <div key={asset.id} className="flex items-center gap-3 rounded-xl px-3 py-2" style={{ background: 'var(--color-bg-secondary)' }}>{/\\.png$/i.test(asset.filename) ? <AssetThumbnail url={asset.url}/> : <span className="w-12 h-12 rounded-lg shrink-0 flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-text-tertiary)' }}><Film size={17}/></span>}<span className="flex-1 min-w-0"><span className="block text-xs truncate" style={{ color: 'var(--color-text)' }}>{asset.filename}</span><span className="block text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>{asset.generated ? 'Generado por IA · escena ' + (asset.scene_index ?? '') : 'Importado'}</span></span><button onClick={() => addTimelineScene(asset.id)} disabled={timelineScenes.some(scene => scene.asset_id === asset.id)} className="text-xs rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Añadir escena</button></div>)}
             </div>
             <div className="space-y-2 mb-4">
               <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Línea de tiempo · {timelineScenes.length} escenas</p>
@@ -502,6 +597,8 @@ export function StudioPage() {
           </>}
           <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg; FFprobe permite detectar y conservar el audio original. La pista de voz o música se mezcla con el sonido de los clips. Puedes ajustar el volumen general y los fundidos. Las transiciones y los subtítulos todavía no están implementados.</p>
         </section>
+
+        <AudioLibraryPanel projectId={selectedProject} audioPolicy={selectedCategory?.audio_policy ?? 'contextual'} onImported={() => { void refresh(); }}/>
 
         <DriveLibraryPanel localAssets={data?.library ?? []}/>
 
