@@ -1020,3 +1020,48 @@ def test_render_adds_silence_when_video_has_no_audio_stream(monkeypatch, tmp_pat
     assert "anullsrc=channel_layout=stereo:sample_rate=48000" in command
     graph = command[command.index("-filter_complex") + 1]
     assert "concat=n=1:v=1:a=1[outv][outa]" in graph
+
+
+
+def test_default_categories_have_category_specific_audio_policies(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    policies = {
+        category["id"]: category["audio_policy"]
+        for category in studio._read()["categories"]
+    }
+    assert "nasheed" in policies["islamic"].lower()
+    assert "música" in policies["interesting"].lower()
+    assert "ambientes" in policies["documentary"].lower()
+
+
+def test_legacy_category_store_is_migrated_with_audio_policy(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    studio._state_path().write_text(
+        '{"categories":[{"id":"islamic","name":"Vídeos islámicos","description":"","color":"#16a37a"}],"projects":[],"publishing":[]}',
+        encoding="utf-8",
+    )
+    migrated = studio._read()
+    assert "audio_policy" in migrated["categories"][0]
+    assert "nasheed" in migrated["categories"][0]["audio_policy"].lower()
+
+
+def test_custom_category_audio_policy_is_saved(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    policy = "Solo sonidos naturales y narración, sin música."
+    item = asyncio.run(
+        studio.create_category(
+            studio.CategoryCreate(name="Naturaleza", audio_policy=policy)
+        )
+    )
+    assert item["audio_policy"] == policy
+    assert studio._read()["categories"][-1]["audio_policy"] == policy
+
+
+def test_audio_license_allowlist_excludes_nc_and_nd():
+    assert studio._license_is_editable("CC0 1.0")
+    assert studio._license_is_editable("Public domain")
+    assert studio._license_is_editable("CC BY 4.0")
+    assert studio._license_is_editable("CC BY-SA 4.0")
+    assert not studio._license_is_editable("CC BY-NC 4.0")
+    assert not studio._license_is_editable("CC BY-ND 4.0")
+    assert not studio._license_is_editable("CC BY-SA-NC 4.0")
