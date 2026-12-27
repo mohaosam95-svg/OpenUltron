@@ -19,9 +19,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
-import httpx
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio"])
