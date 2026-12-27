@@ -51,7 +51,6 @@ def test_generate_scenes_uses_active_engine_and_persists_plan(monkeypatch, tmp_p
 
 
 def test_generate_scenes_rejects_malformed_engine_output(monkeypatch, tmp_path):
-    from types import SimpleNamespace
 
     _isolated_store(monkeypatch, tmp_path)
     state = studio._read()
