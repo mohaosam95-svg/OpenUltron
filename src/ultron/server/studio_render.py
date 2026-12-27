@@ -246,6 +246,9 @@ async def import_free_audio(body: AudioImportRequest):
     if (
         parsed.scheme != "https"
         or parsed.hostname != "upload.wikimedia.org"
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 443)
         or suffix not in _AUDIO_EXTENSIONS
         or not _license_is_editable(body.license)
     ):
@@ -274,6 +277,8 @@ async def import_free_audio(body: AudioImportRequest):
                 if (
                     response.url.scheme != "https"
                     or response.url.host != "upload.wikimedia.org"
+                    or response.url.port not in (None, 443)
+                    or response.url.username is not None
                 ):
                     raise HTTPException(
                         status_code=400,
@@ -302,6 +307,11 @@ async def import_free_audio(body: AudioImportRequest):
                                 detail="El audio supera el límite de 50 MB",
                             )
                         output.write(chunk)
+        if size == 0:
+            raise HTTPException(
+                status_code=502,
+                detail="La fuente devolvió un archivo de audio vacío",
+            )
     except Exception:
         target.unlink(missing_ok=True)
         raise
