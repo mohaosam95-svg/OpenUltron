@@ -510,74 +510,44 @@ def _studio_image_client(request: Request):
         ) from exc
 
 
-def _generate_scene_animation(client: Any, prompt: str, size: str) -> bytes:
+def _generate_scene_image(client: Any, prompt: str, size: str) -> bytes:
+    """Generate a standards-compliant still image; FFmpeg creates motion locally."""
     response = client.images.generate(
         model=os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst"),
         prompt=prompt,
         size=size,
         quality="medium",
-        extra_body={
-            "output_format": "gif",
-            "frame_count": 9,
-            "frame_duration_ms": 200,
-        },
+        extra_body={"output_format": "png"},
         n=1,
     )
     encoded = response.data[0].b64_json
     if not encoded:
-        raise RuntimeError("El proveedor no devolvió la animación en base64")
+        raise RuntimeError("El proveedor no devolvió la imagen en base64")
     return base64.b64decode(encoded, validate=True)
 
 
-async def _extract_animation_frame(
-    animation_path: Path, image_path: Path
-) -> None:
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        raise HTTPException(status_code=503, detail="FFmpeg no está disponible.")
-    process = await asyncio.create_subprocess_exec(
-        ffmpeg,
-        "-y",
-        "-i", str(animation_path),
-        "-frames:v", "1",
-        str(image_path),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        _, stderr = await asyncio.wait_for(process.communicate(), timeout=60)
-    except TimeoutError:
-        process.kill()
-        await process.wait()
-        image_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=504, detail="No se pudo extraer la imagen de portada.")
-    if process.returncode != 0 or not image_path.is_file() or image_path.stat().st_size == 0:
-        image_path.unlink(missing_ok=True)
-        detail = stderr.decode("utf-8", errors="replace")[-800:]
-        raise HTTPException(
-            status_code=502,
-            detail=f"FFmpeg no pudo extraer la imagen de portada: {detail}",
-        )
-
-
 async def _create_motion_clip(
-    animation_path: Path, clip_path: Path, duration: float, width: int, height: int
+    image_path: Path, clip_path: Path, duration: float, width: int, height: int
 ) -> None:
+    """Turn a generated still into a smooth Ken Burns MP4 clip using FFmpeg."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise HTTPException(
             status_code=503,
-            detail="FFmpeg es necesario para convertir las animaciones en clips MP4.",
+            detail="FFmpeg es necesario para convertir las imágenes en clips MP4.",
         )
     filter_graph = (
         f"scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase,"
-        f"crop={width * 2}:{height * 2},fps=24,format=yuv420p"
+        f"crop={width * 2}:{height * 2},"
+        f"zoompan=z='min(zoom+0.001,1.08)':d=1:s={width}x{height}:fps=24,"
+        "format=yuv420p"
     )
     process = await asyncio.create_subprocess_exec(
         ffmpeg,
         "-y",
-        "-stream_loop", "-1",
-        "-i", str(animation_path),
+        "-loop", "1",
+        "-framerate", "30",
+        "-i", str(image_path),
         "-t", str(duration),
         "-vf", filter_graph,
         "-an",
@@ -691,27 +661,17 @@ async def generate_project_visuals(
                 "lighting, detailed environment and a visually readable action."
                 + religious_guard
             )
-            animation_bytes = await asyncio.to_thread(
-                _generate_scene_animation, client, prompt, image_size
+            image_bytes = await asyncio.to_thread(
+                _generate_scene_image, client, prompt, image_size
             )
-            if not animation_bytes.startswith((b"GIF87a", b"GIF89a")):
-                raise HTTPException(
-                    status_code=502,
-                    detail=f"El proveedor devolvió una animación GIF no válida en escena {scene_index}.",
-                )
-            animation_path = media_dir / f"{uuid.uuid4().hex}.gif"
-            animation_path.write_bytes(animation_bytes)
-            temporary_paths.append(animation_path)
-            image_id = uuid.uuid4().hex
-            image_path = media_dir / f"{image_id}.png"
-            temporary_paths.append(image_path)
-            await _extract_animation_frame(animation_path, image_path)
-            image_bytes = image_path.read_bytes()
             if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise HTTPException(
                     status_code=502,
-                    detail=f"FFmpeg devolvió una portada PNG no válida en escena {scene_index}.",
+                    detail=f"El proveedor devolvió una imagen PNG no válida en escena {scene_index}.",
                 )
+            image_id = uuid.uuid4().hex
+            image_path = media_dir / f"{image_id}.png"
+            image_path.write_bytes(image_bytes)
             image_asset = {
                 "id": image_id,
                 "filename": f"escena-{scene_index:02d}-generada.png",
@@ -728,9 +688,8 @@ async def generate_project_visuals(
             clip_path = media_dir / f"{clip_id}.mp4"
             temporary_paths.append(clip_path)
             duration = float(scene.get("duration_seconds", 5))
-            await _create_motion_clip(animation_path, clip_path, duration, width, height)
-            animation_path.unlink(missing_ok=True)
-            temporary_paths.remove(animation_path)
+            await _create_motion_clip(image_path, clip_path, duration, width, height)
+            temporary_paths.remove(clip_path)
             clip_asset = {
                 "id": clip_id,
                 "filename": f"escena-{scene_index:02d}-animada.mp4",
