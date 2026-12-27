@@ -4,6 +4,8 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+import respx
+from httpx import Response
 
 from ultron.server import audiovisual_studio as studio
 
@@ -1096,3 +1098,46 @@ def test_generated_scene_rejects_more_than_four_audio_search_terms():
                 "audio_search_terms": ["a", "b", "c", "d", "e"],
             }
         )
+
+
+
+def test_audio_search_returns_only_reusable_editable_licenses():
+    payload = {
+        "query": {
+            "pages": [
+                {
+                    "title": "File:forest-birds.mp3",
+                    "canonicalurl": "https://commons.wikimedia.org/wiki/File:forest-birds.mp3",
+                    "imageinfo": [{
+                        "url": "https://upload.wikimedia.org/audio/forest-birds.mp3",
+                        "mime": "audio/mpeg",
+                        "size": 1024,
+                        "extmetadata": {
+                            "LicenseShortName": {"value": "CC BY 4.0"},
+                            "Artist": {"value": "Example artist"},
+                            "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0/"},
+                        },
+                    }],
+                },
+                {
+                    "title": "File:commercial-track.mp3",
+                    "imageinfo": [{
+                        "url": "https://upload.wikimedia.org/audio/commercial-track.mp3",
+                        "mime": "audio/mpeg",
+                        "size": 1024,
+                        "extmetadata": {
+                            "LicenseShortName": {"value": "CC BY-NC 4.0"},
+                        },
+                    }],
+                },
+            ]
+        }
+    }
+    with respx.mock:
+        respx.get("https://commons.wikimedia.org/w/api.php").mock(
+            return_value=Response(200, json=payload)
+        )
+        result = asyncio.run(studio.search_free_audio("forest"))
+    assert len(result["results"]) == 1
+    assert result["results"][0]["title"] == "forest-birds.mp3"
+    assert result["results"][0]["license"] == "CC BY 4.0"
