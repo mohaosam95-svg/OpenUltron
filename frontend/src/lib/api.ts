@@ -10,6 +10,10 @@ import { getCachedPhoneSecret } from './phone-secret';
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown;
+    OpenSkyNative?: {
+      getApiKey?: () => string;
+      getModel?: () => string;
+    };
   }
 }
 
@@ -99,6 +103,14 @@ export const getBase = (): string => {
 // same settings blob as the API URL, with an optional build-time env override.
 // Returns '' when unset, so a keyless local server keeps working unchanged.
 export const getApiKey = (): string => {
+  // Native Open-sky Android shell keeps this key in Android Keystore and
+  // exposes it only to its trusted Studio WebView origin. Never persist it here.
+  try {
+    if (typeof window !== 'undefined') {
+      const nativeKey = window.OpenSkyNative?.getApiKey?.();
+      if (nativeKey) return String(nativeKey);
+    }
+  } catch {}
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     if (raw) {

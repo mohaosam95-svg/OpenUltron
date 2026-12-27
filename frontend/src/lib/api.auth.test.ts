@@ -39,6 +39,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   (globalThis as unknown as { localStorage?: MemoryStorage }).localStorage =
     undefined;
+  (globalThis as unknown as { window?: unknown }).window = undefined;
 });
 
 async function freshApi() {
@@ -78,6 +79,18 @@ describe('authHeaders', () => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ apiKey: 'sk-local-123' }));
     const { authHeaders } = await freshApi();
     expect(authHeaders()).toEqual({ Authorization: 'Bearer sk-local-123' });
+  });
+
+  it('prefers the native Android Keystore bridge without persisting its key', async () => {
+    (globalThis as unknown as { window: unknown }).window = {
+      OpenSkyNative: { getApiKey: () => 'keystore-native-secret' },
+    };
+    const { getApiKey, authHeaders } = await freshApi();
+    expect(getApiKey()).toBe('keystore-native-secret');
+    expect(authHeaders()).toEqual({
+      Authorization: 'Bearer keystore-native-secret',
+    });
+    expect(localStorage.getItem(SETTINGS_KEY)).toBeNull();
   });
 
   it('merges extra headers alongside Authorization', async () => {
