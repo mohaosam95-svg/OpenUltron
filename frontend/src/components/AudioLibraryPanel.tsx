@@ -35,6 +35,7 @@ export function AudioLibraryPanel({ projectId, audioPolicy, onImported }: Props)
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AudioResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   const [importing, setImporting] = useState('');
   const [error, setError] = useState('');
   const [searched, setSearched] = useState(false);
@@ -58,6 +59,26 @@ export function AudioLibraryPanel({ projectId, audioPolicy, onImported }: Props)
       setResults([]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const suggest = async () => {
+    if (!projectId) {
+      setError('Selecciona un proyecto para recibir una sugerencia contextual.');
+      return;
+    }
+    setSuggesting(true);
+    setError('');
+    try {
+      const response = await apiFetch('/v1/studio/projects/' + encodeURIComponent(projectId) + '/audio/suggest', { method: 'POST' });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.detail || 'No se pudo sugerir audio.');
+      setQuery(body.query);
+      await search(body.query);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSuggesting(false);
     }
   };
 
@@ -106,6 +127,9 @@ export function AudioLibraryPanel({ projectId, audioPolicy, onImported }: Props)
         <input className={field} style={fieldStyle} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar nasheed, recitación, naturaleza, ambiente…" aria-label="Buscar audio"/>
         <button type="submit" disabled={loading || query.trim().length < 2} className="rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}>
           {loading ? <Loader2 size={16} className="animate-spin"/> : <Search size={16}/>} Buscar audio
+        </button>
+        <button type="button" disabled={!projectId || suggesting} onClick={() => void suggest()} className="rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
+          {suggesting ? <Loader2 size={16} className="animate-spin"/> : <Music2 size={16}/>} Sugerir para este vídeo
         </button>
       </form>
 
