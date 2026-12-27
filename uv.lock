@@ -4831,6 +4831,7 @@ memory-bm25 = [
 memory-colbert = [
     { name = "colbert-ai" },
     { name = "torch" },
+    { name = "ujson" },
 ]
 memory-faiss = [
     { name = "faiss-cpu" },
@@ -5024,6 +5025,7 @@ requires-dist = [
     { name = "textual", marker = "extra == 'dashboard'", specifier = ">=0.80" },
     { name = "tomlkit", specifier = ">=0.12" },
     { name = "torch", marker = "extra == 'memory-colbert'", specifier = ">=2.0" },
+    { name = "ujson", marker = "extra == 'memory-colbert'", specifier = ">=6.1.0,<7" },
     { name = "torch", marker = "extra == 'orchestrator-training'", specifier = ">=2.0" },
     { name = "transformers", marker = "extra == 'orchestrator-training'", specifier = ">=4.40" },
     { name = "twilio", marker = "extra == 'channel-twilio'", specifier = ">=9.0" },
