@@ -96,6 +96,8 @@ export function AudioLibraryPanel({ projectId, audioPolicy, onImported }: Props)
           url: item.source_url,
           title: item.filename || item.title,
           artist: item.artist,
+          attribution: item.attribution,
+          attribution_required: item.attribution_required,
           license: item.license,
           license_url: item.license_url,
           source_page: item.source_page,
