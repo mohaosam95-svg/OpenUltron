@@ -589,11 +589,15 @@ async def search_audio(
     params = {
         "action": "query",
         "generator": "search",
-        "gsrsearch": f"filemime:audio {q.strip()}",
+        "gsrsearch": f"{q.strip()} filetype:audio",
         "gsrnamespace": 6,
+        "maxlag": 5,
         "gsrlimit": limit,
         "prop": "imageinfo",
-        "iiprop": "url|extmetadata",
+        "iiprop": "url|mime|size|extmetadata",
+        "iiextmetadatafilter": (
+            "LicenseShortName|Artist|AttributionRequired|LicenseUrl|ObjectName"
+        ),
         "format": "json",
         "formatversion": 2,
     }
@@ -601,7 +605,7 @@ async def search_audio(
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(18.0),
             headers={
-                "User-Agent": "OpenUltronStudio/1.0 (open-source audiovisual editor)"
+                "User-Agent": "OpenUltronStudio/1.0 (https://github.com/mohaosam95-svg/OpenUltron)"
             },
         ) as client:
             response = await client.get(
@@ -638,6 +642,7 @@ async def search_audio(
             parsed.scheme != "https"
             or parsed.hostname != "upload.wikimedia.org"
             or suffix not in allowed_extensions
+            or not str(info.get("mime", "")).startswith("audio/")
         ):
             continue
         metadata = info.get("extmetadata") or {}
@@ -657,6 +662,10 @@ async def search_audio(
                 ),
                 "license_url": _metadata_text(metadata, "LicenseUrl", ""),
                 "attribution": _metadata_text(metadata, "Attribution", ""),
+                "attribution_required": (
+                    _metadata_text(metadata, "AttributionRequired").lower()
+                    in {"true", "yes", "1"}
+                ),
                 "filename": title,
                 "size_bytes": info.get("size", 0),
                 "mime": info.get("mime", ""),
