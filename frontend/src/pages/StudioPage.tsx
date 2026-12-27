@@ -11,7 +11,7 @@ type Project = { id: string; title: string; category_id: string; prompt: string;
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string; scheduled_at?: string | null; schedule_state?: string };
 type GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
-type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
+type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; visual_generation?: { configured: boolean; provider: string; model: string; clip_renderer: boolean }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
 const panel = 'rounded-[26px] border p-5 sm:p-6';
 const field = 'w-full rounded-2xl border px-4 py-3 text-sm outline-none transition focus:ring-2';
@@ -69,6 +69,7 @@ export function StudioPage() {
   const [script, setScript] = useState('');
   const [generatingScript, setGeneratingScript] = useState(false);
   const [generatingScenes, setGeneratingScenes] = useState(false);
+  const [generatingVisuals, setGeneratingVisuals] = useState(false);
   const [generatedScenes, setGeneratedScenes] = useState<GeneratedScene[]>([]);
   const [generatingNarration, setGeneratingNarration] = useState(false);
   const selectedModel = useAppStore(s => s.selectedModel);
@@ -188,6 +189,31 @@ export function StudioPage() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setGeneratingScenes(false);
+    }
+  };
+
+  const generateVisuals = async () => {
+    if (!selectedProject || !generatedScenes.length) return;
+    if (!data?.visual_generation?.configured) {
+      setError('Configura OPENAI_API_KEY en el entorno del servidor para generar imágenes originales.');
+      return;
+    }
+    if (!data.visual_generation.clip_renderer) {
+      setError('FFmpeg no está instalado en el servidor; es necesario para crear los clips MP4.');
+      return;
+    }
+    setGeneratingVisuals(true); setError('');
+    try {
+      const result = await request<{ assets: LibraryAsset[]; timeline: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; generated_scenes: number[] }>(
+        '/projects/' + encodeURIComponent(selectedProject) + '/generate-visuals',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) },
+      );
+      setTimelineScenes(result.timeline);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGeneratingVisuals(false);
     }
   };
 
@@ -438,6 +464,8 @@ export function StudioPage() {
                   {scene.on_screen_text && <p style={{ color: 'var(--color-text-secondary)' }}>Texto: {scene.on_screen_text}</p>}
                 </div>)}
               </div>}
+              <button disabled={generatingVisuals || generatingScenes || !generatedScenes.length || !selectedProject || !data?.visual_generation?.configured || !data?.visual_generation?.clip_renderer} onClick={() => void generateVisuals()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Sparkles size={16}/>{generatingVisuals ? 'Generando imágenes y clips…' : 'Crear imágenes y clips originales'}</button>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>{data?.visual_generation?.configured ? 'Imágenes originales con ' + data.visual_generation.model + '; clips MP4 animados con FFmpeg.' : 'Falta OPENAI_API_KEY en el servidor.'} {data?.visual_generation?.clip_renderer ? '' : 'FFmpeg no está disponible.'} La generación puede consumir créditos del proveedor.</p>
               <button disabled={generatingNarration || !(generatedScenes.some(scene => scene.narration.trim()) || script.trim()) || !selectedProject} onClick={() => void generateNarration()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
                 <Video size={16}/>{generatingNarration ? 'Generando narración…' : 'Generar narración WAV y añadir al proyecto'}
               </button>
@@ -449,7 +477,7 @@ export function StudioPage() {
               <label className="block text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Duración objetivo · {duration} min<input type="range" min="1" max="90" value={duration} onChange={e => setDuration(Number(e.target.value))} className="w-full accent-current"/></label>
               <button disabled={busy || !title.trim() || loading} onClick={() => void createProject()} className="w-full rounded-2xl px-4 py-3.5 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Plus size={17}/> Crear proyecto</button>
               {selectedProject && <button disabled={busy || !title.trim()} onClick={() => void saveProject()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Guardar cambios del proyecto</button>}
-              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion y el plan de escenas se generan con el motor activo. Revisa el contenido antes de producirlo; las escenas generadas son un plan editable, no imágenes ni clips ya creados.</p>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>El guion y las escenas se preparan con la IA. Después puedes generar imágenes originales y clips MP4 animados para cada escena, que se añaden automáticamente a la línea de tiempo.</p>
             </div>
           </div>
 
