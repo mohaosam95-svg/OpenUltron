@@ -10,12 +10,15 @@ from __future__ import annotations
 import json
 import os
 import re
+import httpx
 import tempfile
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from html import unescape
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -29,18 +32,21 @@ _DEFAULT_CATEGORIES = [
         "name": "Vídeos islámicos",
         "description": "Contenido islámico revisado y educativo",
         "color": "#16a37a",
+        "audio_policy": "Prioriza nasheeds sin instrumentos cuando sea apropiado, recitación auténtica con permiso, voz y ambientes discretos. Nunca añadas música incompatible con el brief religioso ni atribuyas recitaciones sin verificar.",
     },
     {
         "id": "interesting",
         "name": "Vídeos interesantes",
         "description": "Historias, ciencia y curiosidades",
         "color": "#6d7cff",
+        "audio_policy": "Usa música instrumental o efectos que refuercen el ritmo y la emoción sin tapar la narración. Ajusta la energía al tema y evita pistas discordantes.",
     },
     {
         "id": "documentary",
         "name": "Documentales",
         "description": "Historias y reportajes de formato largo",
         "color": "#d69b45",
+        "audio_policy": "Prefiere ambientes realistas, música cinematográfica discreta y efectos contextuales. Mantén inteligible la narración y evita dramatizar hechos sin fundamento.",
     },
 ]
 
@@ -72,7 +78,19 @@ def _read() -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("invalid state")
-        data.setdefault("categories", list(_DEFAULT_CATEGORIES))
+        data.setdefault("categories", [dict(item) for item in _DEFAULT_CATEGORIES])
+        for category in data["categories"]:
+            default = next(
+                (item for item in _DEFAULT_CATEGORIES if item["id"] == category.get("id")),
+                None,
+            )
+            if default:
+                category.setdefault("audio_policy", default["audio_policy"])
+            else:
+                category.setdefault(
+                    "audio_policy",
+                    "Elige audio coherente con el tema y respeta las licencias y atribuciones.",
+                )
         data.setdefault("projects", [])
         data.setdefault("publishing", [])
         return data
@@ -109,6 +127,10 @@ class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     description: str = Field(default="", max_length=240)
     color: str = Field(default="#6d7cff", pattern=r"^#[0-9a-fA-F]{6}$")
+    audio_policy: str = Field(
+        default="Elige audio coherente con el tema y respeta las licencias y atribuciones.",
+        max_length=600,
+    )
 
 
 class ProjectCreate(BaseModel):
@@ -133,6 +155,7 @@ class GeneratedScene(BaseModel):
     narration: str = Field(default="", max_length=1600)
     on_screen_text: str = Field(default="", max_length=240)
     transition: str = Field(default="cut", pattern=r"^(cut|fade|dissolve|wipe)$")
+    audio_search_terms: list[str] = Field(default_factory=list, max_length=4)
 
 
 class PublishRequest(BaseModel):
@@ -338,14 +361,17 @@ async def generate_project_scenes(
         "index (entero empezando en 1), duration_seconds (número), "
         "visual_prompt (descripción visual concreta, sin texto incrustado), "
         "narration (texto hablado en el idioma indicado), on_screen_text "
-        "(máximo 8 palabras) y transition (cut, fade, dissolve o wipe). "
+        "(máximo 8 palabras), transition (cut, fade, dissolve o wipe) y "
+        "audio_search_terms (2-4 consultas breves para encontrar música o "
+        "efectos que encajen con la escena). "
         "La suma de duraciones debe aproximarse a la duración total. "
         "No inventes citas, datos ni fuentes. Para contenido religioso, "
         "evita atribuciones no verificadas y señala en narration cualquier "
         "dato que requiera revisión. "
         f"Proyecto: {snapshot['title']}\nCategoría: {category['name']}\n"
         f"Brief: {snapshot.get('prompt', '')}\nGuion base: "
-        f"{snapshot.get('script', '')}\nIdioma: {snapshot.get('language', 'es')}\n"
+        f"{snapshot.get('script', '')}\nPolítica de audio de la categoría: "
+        f"{category.get('audio_policy', '')}\nIdioma: {snapshot.get('language', 'es')}\n"
         f"Duración total: {snapshot['duration_minutes'] * 60} segundos\n"
         f"Número de escenas: {scene_count}\n"
         f"Incluir narración: {body.include_narration}"
