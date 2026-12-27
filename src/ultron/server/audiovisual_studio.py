@@ -656,7 +656,7 @@ async def generate_project_visuals(
     media_dir = _data_dir() / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
     created: list[dict[str, Any]] = []
-    import asyncio
+    temporary_paths: list[Path] = []
 
     try:
         for scene in scenes:
@@ -701,8 +701,10 @@ async def generate_project_visuals(
                 )
             animation_path = media_dir / f"{uuid.uuid4().hex}.gif"
             animation_path.write_bytes(animation_bytes)
+            temporary_paths.append(animation_path)
             image_id = uuid.uuid4().hex
             image_path = media_dir / f"{image_id}.png"
+            temporary_paths.append(image_path)
             await _extract_animation_frame(animation_path, image_path)
             image_bytes = image_path.read_bytes()
             if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -724,9 +726,11 @@ async def generate_project_visuals(
             created.append(image_asset)
             clip_id = uuid.uuid4().hex
             clip_path = media_dir / f"{clip_id}.mp4"
+            temporary_paths.append(clip_path)
             duration = float(scene.get("duration_seconds", 5))
             await _create_motion_clip(animation_path, clip_path, duration, width, height)
             animation_path.unlink(missing_ok=True)
+            temporary_paths.remove(animation_path)
             clip_asset = {
                 "id": clip_id,
                 "filename": f"escena-{scene_index:02d}-animada.mp4",
@@ -742,10 +746,14 @@ async def generate_project_visuals(
     except HTTPException:
         for asset in created:
             Path(asset["path"]).unlink(missing_ok=True)
+        for path in temporary_paths:
+            path.unlink(missing_ok=True)
         raise
     except Exception as exc:
         for asset in created:
             Path(asset["path"]).unlink(missing_ok=True)
+        for path in temporary_paths:
+            path.unlink(missing_ok=True)
         raise HTTPException(
             status_code=502,
             detail=(
