@@ -8,7 +8,8 @@ import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 type Category = { id: string; name: string; description: string; color: string };
 type Project = { id: string; title: string; category_id: string; prompt: string; script?: string; scene_plan?: GeneratedScene[]; format: string; duration_minutes: number; language: string; status: string; created_at: string; timeline?: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; audio_asset_id?: string | null; audio_volume?: number; audio_fade_in_seconds?: number; audio_fade_out_seconds?: number; include_original_audio?: boolean };
 type PublishJob = { id: string; project_id: string; platforms: string[]; accounts_per_platform?: Record<string, number>; status: string; detail: string; scheduled_at?: string | null; schedule_state?: string };
-type GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe' };
+type GeneratedScene = { index: number; duration_seconds: number; visual_prompt: string; narration: string; on_screen_text: string; transition: 'cut' | 'fade' | 'dissolve' | 'wipe'; audio_search_terms?: string[] };
+type AudioResult = { title: string; artist: string; license: string; license_url: string; description_url: string; source: string };
 type LibraryAsset = { id: string; filename: string; size_bytes: number; content_type?: string; project_id: string; project_title: string; category_name: string; url: string };
 type StudioData = { categories: Category[]; projects: Project[]; publishing: PublishJob[]; library: LibraryAsset[]; ai: { configured: boolean; mode: string; model?: string }; platforms: { id: string; name: string; connected: boolean; status: string }[] };
 
@@ -91,6 +92,10 @@ export function StudioPage() {
   const [includeOriginalAudio, setIncludeOriginalAudio] = useState(true);
   const [rendering, setRendering] = useState(false);
   const [renderUrl, setRenderUrl] = useState('');
+  const [audioQuery, setAudioQuery] = useState('');
+  const [audioResults, setAudioResults] = useState<AudioResult[]>([]);
+  const [searchingAudio, setSearchingAudio] = useState(false);
+  const [importingAudio, setImportingAudio] = useState('');
 
   const refresh = useCallback(async () => {
     try { setData(await request<StudioData>('')); setError(''); }
@@ -160,14 +165,17 @@ export function StudioPage() {
   };
 
   const generateNarration = async () => {
-    if (!script.trim() || !selectedProject) return;
-    if (script.trim().length > 5000) {
-      setError('El guion supera el límite actual de 5.000 caracteres para una sola generación de voz.');
+    const spokenText = generatedScenes.length
+      ? generatedScenes.map(scene => scene.narration.trim()).filter(Boolean).join('\\n\\n')
+      : script.trim();
+    if (!spokenText || !selectedProject) return;
+    if (spokenText.length > 5000) {
+      setError('La narración supera el límite actual de 5.000 caracteres. Genera la voz por partes o reduce el texto.');
       return;
     }
     setGeneratingNarration(true); setError('');
     try {
-      const audio = await synthesizeSpeech(script.trim());
+      const audio = await synthesizeSpeech(spokenText);
       const file = new File([audio], 'narracion-ultron.wav', { type: 'audio/wav' });
       const form = new FormData();
       form.append('file', file);
@@ -188,6 +196,32 @@ export function StudioPage() {
     } finally {
       setGeneratingNarration(false);
     }
+  };
+
+
+  const searchAudio = async (query = audioQuery) => {
+    if (query.trim().length < 2) return;
+    setAudioQuery(query);
+    setSearchingAudio(true); setError('');
+    try {
+      const result = await request<{ results: AudioResult[] }>('/audio/search?q=' + encodeURIComponent(query.trim()));
+      setAudioResults(result.results);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setSearchingAudio(false); }
+  };
+
+  const importAudio = async (title: string) => {
+    if (!selectedProject) return;
+    setImportingAudio(title); setError('');
+    try {
+      await request('/audio/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: selectedProject, title }),
+      });
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setImportingAudio(''); }
   };
 
   const createCategory = async () => {
@@ -397,9 +431,10 @@ export function StudioPage() {
                   <p style={{ color: 'var(--color-text-secondary)' }}>{scene.visual_prompt}</p>
                   {scene.narration && <p style={{ color: 'var(--color-text-secondary)' }}>Voz: {scene.narration}</p>}
                   {scene.on_screen_text && <p style={{ color: 'var(--color-text-secondary)' }}>Texto: {scene.on_screen_text}</p>}
+                  {!!scene.audio_search_terms?.length && <div className="flex flex-wrap gap-1 pt-1">{scene.audio_search_terms.map(term => <button key={term} onClick={() => void searchAudio(term)} className="rounded-full border px-2 py-1 text-[10px]" style={{ borderColor: 'var(--color-border)', color: 'var(--color-accent)' }}>Buscar audio: {term}</button>)}</div>}
                 </div>)}
               </div>}
-              <button disabled={generatingNarration || !script.trim() || !selectedProject || script.trim().length > 5000} onClick={() => void generateNarration()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
+              <button disabled={generatingNarration || !(generatedScenes.some(scene => scene.narration.trim()) || script.trim()) || !selectedProject} onClick={() => void generateNarration()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
                 <Video size={16}/>{generatingNarration ? 'Generando narración…' : 'Generar narración WAV y añadir al proyecto'}
               </button>
               <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>La voz se genera con el servicio TTS configurado en Ultron. Límite actual: 5.000 caracteres por narración.</p>
@@ -467,6 +502,12 @@ export function StudioPage() {
               <input type="checkbox" checked={includeOriginalAudio} onChange={e => setIncludeOriginalAudio(e.target.checked)} className="accent-current"/>
               Conservar el audio original de los clips de vídeo
             </label>
+            <div className="rounded-2xl border p-3 mb-4 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
+              <div><p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>Buscador independiente de música y efectos</p><p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>Busca por separado o usa las sugerencias de cada escena. Solo se importan pistas con licencia verificada que permite reutilización y edición.</p></div>
+              <div className="flex gap-2"><input className={field} style={fieldStyle} placeholder="Ambiente de bosque, pasos, nasheed, tensión…" value={audioQuery} onChange={e => setAudioQuery(e.target.value)}/><button disabled={searchingAudio || audioQuery.trim().length < 2} onClick={() => void searchAudio()} className="rounded-2xl px-3 text-xs font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>{searchingAudio ? 'Buscando…' : 'Buscar'}</button></div>
+              {!!audioResults.length && <div className="space-y-2 max-h-56 overflow-y-auto">{audioResults.map((audio, index) => <div key={audio.title + index} className="rounded-xl border p-2 text-xs" style={{ borderColor: 'var(--color-border)' }}><p className="font-medium" style={{ color: 'var(--color-text)' }}>{audio.title}</p><p className="mt-1" style={{ color: 'var(--color-text-secondary)' }}>{audio.artist} · {audio.license}</p><div className="flex gap-3 mt-2"><a className="underline" href={audio.description_url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-text-secondary)' }}>Ver licencia y atribución</a><button disabled={!!importingAudio} onClick={() => void importAudio(audio.title)} className="underline disabled:opacity-40" style={{ color: 'var(--color-accent)' }}>{importingAudio === audio.title ? 'Importando…' : 'Importar al proyecto'}</button></div></div>)}</div>}
+              {audioQuery && !searchingAudio && !audioResults.length && <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>No hay resultados con licencia admitida para esta búsqueda.</p>}
+            </div>
             <label className="block text-xs mb-3 space-y-2" style={{ color: 'var(--color-text-secondary)' }}>Pista de voz o música (opcional)
               <select className={field} style={fieldStyle} value={audioAssetId} onChange={e => setAudioAssetId(e.target.value)}><option value="">Sin pista externa · silencio</option>{audioAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.filename}</option>)}</select>
             </label>
