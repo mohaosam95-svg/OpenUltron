@@ -137,23 +137,31 @@ export function StudioPage() {
       const draft = draftBody.choices?.[0]?.message?.content;
       if (!draft) throw new Error('El motor no devolvió texto para el guion.');
 
-      const reviewResponse = await apiFetch('/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          temperature: 0.3,
-          max_tokens: 6000,
-          messages: [
-            { role: 'system', content: 'Eres un editor ejecutivo audiovisual, verificador de hechos y supervisor de continuidad. Audita el borrador: detecta repeticiones, afirmaciones sin respaldo, escenas genéricas, saltos lógicos, exceso de texto en pantalla y problemas de ritmo. Reescribe la versión final corrigiendo esos problemas. No inventes fuentes ni afirmes haber verificado datos si no hay evidencia. Mantén [VERIFICAR FUENTE] en las afirmaciones que requieran comprobación. Para contenido islámico, jamás fabriques ayat, hadices, traducciones o atribuciones y no sugieras representar profetas. La versión final debe ser producible: cada escena necesita duración, visual concreto, cámara/acción, narración exacta, texto en pantalla corto y sonido sugerido. Respeta la política de audio. Al final incluye NARRACIÓN POR ESCENAS con solo el texto hablado, separado por escena, y DESCRIPCIÓN Y HASHTAGS. Devuelve únicamente el guion final.' },
-            { role: 'user', content: 'Haz una revisión editorial exigente y mejora el borrador sin cambiar el propósito del usuario. Mantén el formato ' + format + ' y una duración de ' + duration + ' minutos. Política de audio: ' + audioPolicy + '. Brief original: ' + prompt.trim() + '\n\nBORRADOR:\n' + draft }
-          ]
-        })
-      });
-      const reviewed = await reviewResponse.json();
-      if (!reviewResponse.ok) throw new Error(reviewed.detail || reviewed.error?.message || 'La revisión editorial no se pudo completar.');
-      const finalScript = reviewed.choices?.[0]?.message?.content;
-      if (!finalScript) throw new Error('El editor IA no devolvió la versión final.');
+      let finalScript = draft;
+      try {
+        const reviewResponse = await apiFetch('/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            temperature: 0.3,
+            max_tokens: 6000,
+            messages: [
+              { role: 'system', content: 'Eres un editor ejecutivo audiovisual, verificador de hechos y supervisor de continuidad. Audita el borrador: detecta repeticiones, afirmaciones sin respaldo, escenas genéricas, saltos lógicos, exceso de texto en pantalla y problemas de ritmo. Reescribe la versión final corrigiendo esos problemas. No inventes fuentes ni afirmes haber verificado datos si no hay evidencia. Mantén [VERIFICAR FUENTE] en las afirmaciones que requieran comprobación. Para contenido islámico, jamás fabriques ayat, hadices, traducciones o atribuciones y no sugieras representar profetas. La versión final debe ser producible: cada escena necesita duración, visual concreto, cámara/acción, narración exacta, texto en pantalla corto y sonido sugerido. Respeta la política de audio. Al final incluye NARRACIÓN POR ESCENAS con solo el texto hablado, separado por escena, y DESCRIPCIÓN Y HASHTAGS. Devuelve únicamente el guion final.' },
+              { role: 'user', content: 'Haz una revisión editorial exigente y mejora el borrador sin cambiar el propósito del usuario. Mantén el formato ' + format + ' y una duración de ' + duration + ' minutos. Política de audio: ' + audioPolicy + '. Brief original: ' + prompt.trim() + '\n\nBORRADOR:\n' + draft }
+            ]
+          })
+        });
+        const reviewed = await reviewResponse.json();
+        const candidate = reviewed.choices?.[0]?.message?.content;
+        if (reviewResponse.ok && candidate) {
+          finalScript = candidate;
+        } else {
+          setError('La revisión editorial no estuvo disponible; se conserva el primer borrador.');
+        }
+      } catch {
+        setError('La revisión editorial no estuvo disponible; se conserva el primer borrador.');
+      }
       setScript(finalScript);
       setGeneratedScenes([]);
     } catch (e) {
