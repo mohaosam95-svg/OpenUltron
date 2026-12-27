@@ -57,7 +57,10 @@ def _asset_path(project: dict, asset_id: str, extensions: set[str]) -> Path:
         None,
     )
     if asset is None:
-        raise HTTPException(status_code=404, detail="Archivo del proyecto no encontrado")
+        raise HTTPException(
+            status_code=404,
+            detail="Archivo del proyecto no encontrado",
+        )
     path = Path(asset.get("path", "")).resolve()
     media_root = (studio._data_dir() / "media").resolve()
     if (
@@ -65,7 +68,10 @@ def _asset_path(project: dict, asset_id: str, extensions: set[str]) -> Path:
         or path.suffix.lower() not in extensions
         or not path.is_file()
     ):
-        raise HTTPException(status_code=415, detail="El archivo no es un recurso multimedia válido")
+        raise HTTPException(
+            status_code=415,
+            detail="El archivo no es un recurso multimedia válido",
+        )
     return path
 
 
@@ -90,7 +96,8 @@ def _build_ffmpeg_command(
         audio_inputs.append((f"{len(images)}:a", narration_volume))
     if music:
         command.extend(["-stream_loop", "-1", "-i", str(music)])
-        audio_inputs.append((f"{len(images) + (1 if narration else 0)}:a", music_volume))
+        music_index = len(images) + (1 if narration else 0)
+        audio_inputs.append((f"{music_index}:a", music_volume))
 
     filters: list[str] = []
     for index in range(len(images)):
@@ -141,7 +148,10 @@ def _render(command: list[str], output: Path) -> None:
         )
     except subprocess.TimeoutExpired as exc:
         output.unlink(missing_ok=True)
-        raise HTTPException(status_code=504, detail="El render superó el límite de 15 minutos") from exc
+        raise HTTPException(
+            status_code=504,
+            detail="El render superó el límite de 15 minutos",
+        ) from exc
     if completed.returncode != 0 or not output.is_file() or output.stat().st_size == 0:
         output.unlink(missing_ok=True)
         detail = (completed.stderr or "FFmpeg no pudo crear el vídeo")[-1800:]
@@ -168,7 +178,10 @@ async def search_free_audio(q: str, limit: int = 12):
     """Search Wikimedia Commons audio and return only reusable/editable licenses."""
     query = q.strip()
     if len(query) < 2 or len(query) > 160:
-        raise HTTPException(status_code=422, detail="Escribe al menos 2 caracteres para buscar audio")
+        raise HTTPException(
+            status_code=422,
+            detail="Escribe al menos 2 caracteres para buscar audio",
+        )
     limit = max(1, min(limit, 20))
     params = {
         "action": "query",
@@ -183,7 +196,10 @@ async def search_free_audio(q: str, limit: int = 12):
     }
     try:
         async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
-            response = await client.get("https://commons.wikimedia.org/w/api.php", params=params)
+            response = await client.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params=params,
+            )
             response.raise_for_status()
             payload = response.json()
     except (httpx.HTTPError, ValueError) as exc:
@@ -234,7 +250,10 @@ async def import_free_audio(body: AudioImportRequest):
     ):
         raise HTTPException(
             status_code=400,
-            detail="Solo se pueden importar audios de Wikimedia con licencia editable permitida.",
+            detail=(
+                "Solo se pueden importar audios de Wikimedia con licencia "
+                "editable permitida."
+            ),
         )
 
     with studio._lock:
@@ -251,19 +270,36 @@ async def import_free_audio(body: AudioImportRequest):
         async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
             async with client.stream("GET", body.url) as response:
                 response.raise_for_status()
-                if response.url.scheme != "https" or response.url.host != "upload.wikimedia.org":
-                    raise HTTPException(status_code=400, detail="La redirección del audio no es segura")
-                content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+                if (
+                    response.url.scheme != "https"
+                    or response.url.host != "upload.wikimedia.org"
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="La redirección del audio no es segura",
+                    )
+                content_type = response.headers.get(
+                    "content-type", ""
+                ).split(";", 1)[0].lower()
                 if not content_type.startswith("audio/"):
-                    raise HTTPException(status_code=415, detail="La fuente no devolvió un archivo de audio")
+                    raise HTTPException(
+                        status_code=415,
+                        detail="La fuente no devolvió un archivo de audio",
+                    )
                 declared_size = int(response.headers.get("content-length", "0") or "0")
                 if declared_size > 50 * 1024 * 1024:
-                    raise HTTPException(status_code=413, detail="El audio supera el límite de 50 MB")
+                    raise HTTPException(
+                        status_code=413,
+                        detail="El audio supera el límite de 50 MB",
+                    )
                 with target.open("wb") as output:
                     async for chunk in response.aiter_bytes(1024 * 256):
                         size += len(chunk)
                         if size > 50 * 1024 * 1024:
-                            raise HTTPException(status_code=413, detail="El audio supera el límite de 50 MB")
+                            raise HTTPException(
+                                status_code=413,
+                                detail="El audio supera el límite de 50 MB",
+                            )
                         output.write(chunk)
     except Exception:
         target.unlink(missing_ok=True)
@@ -294,7 +330,10 @@ async def import_free_audio(body: AudioImportRequest):
         )
         if project is None:
             target.unlink(missing_ok=True)
-            raise HTTPException(status_code=409, detail="El proyecto se eliminó durante la importación")
+            raise HTTPException(
+                status_code=409,
+                detail="El proyecto se eliminó durante la importación",
+            )
         project.setdefault("assets", []).append(asset)
         project["updated_at"] = studio._now()
         studio._write(latest)
@@ -320,7 +359,10 @@ async def render_project(project_id: str, body: RenderRequest):
         if project is None:
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
         if len(set(body.scene_asset_ids)) != len(body.scene_asset_ids):
-            raise HTTPException(status_code=400, detail="No repitas la misma imagen como escena")
+            raise HTTPException(
+                status_code=400,
+                detail="No repitas la misma imagen como escena",
+            )
         images = [
             _asset_path(project, asset_id, _IMAGE_EXTENSIONS)
             for asset_id in body.scene_asset_ids
@@ -378,7 +420,10 @@ async def render_project(project_id: str, body: RenderRequest):
         )
         if current is None:
             output.unlink(missing_ok=True)
-            raise HTTPException(status_code=409, detail="El proyecto se eliminó durante el render")
+            raise HTTPException(
+                status_code=409,
+                detail="El proyecto se eliminó durante el render",
+            )
         current.setdefault("assets", []).append(asset)
         current["status"] = "rendered"
         current["updated_at"] = studio._now()
