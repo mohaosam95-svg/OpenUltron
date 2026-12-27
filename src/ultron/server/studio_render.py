@@ -24,6 +24,8 @@ from ultron.server import audiovisual_studio as studio
 
 router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio-render"])
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+_VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv"}
+_SCENE_EXTENSIONS = _IMAGE_EXTENSIONS | _VIDEO_EXTENSIONS
 _AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".oga", ".flac", ".m4a"}
 _FORMATS = {
     "vertical": (1080, 1920),
@@ -102,7 +104,12 @@ def _build_ffmpeg_command(
         raise ValueError("Scene durations must match the image list and be between 2 and 30 seconds")
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
     for image, duration in zip(images, durations):
-        command.extend(["-loop", "1", "-t", str(duration), "-i", str(image)])
+        if image.suffix.lower() in _IMAGE_EXTENSIONS:
+            command.extend(["-loop", "1", "-t", str(duration), "-i", str(image)])
+        elif image.suffix.lower() in _VIDEO_EXTENSIONS:
+            command.extend(["-stream_loop", "-1", "-t", str(duration), "-i", str(image)])
+        else:
+            raise ValueError(f"Unsupported scene media type: {image.suffix}")
     audio_inputs: list[tuple[str, float]] = []
     if narration:
         command.extend(["-i", str(narration)])
@@ -452,7 +459,7 @@ async def render_project(project_id: str, body: RenderRequest):
                 detail="No repitas la misma imagen como escena",
             )
         images = [
-            _asset_path(project, asset_id, _IMAGE_EXTENSIONS)
+            _asset_path(project, asset_id, _SCENE_EXTENSIONS)
             for asset_id in body.scene_asset_ids
         ]
         scene_durations = body.scene_durations or [body.scene_seconds] * len(images)
