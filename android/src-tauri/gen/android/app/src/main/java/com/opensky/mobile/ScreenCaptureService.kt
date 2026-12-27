@@ -43,7 +43,6 @@ class ScreenCaptureService : Service() {
     private var display: VirtualDisplay? = null
     private var worker: HandlerThread? = null
     private var handler: Handler? = null
-    private var lastSentAt = 0L
     private var sourceScreenWidth = 0
     private var sourceScreenHeight = 0
 
@@ -82,13 +81,7 @@ class ScreenCaptureService : Service() {
             handler = Handler(worker!!.looper)
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader!!.setOnImageAvailableListener({ source ->
-                val now = System.currentTimeMillis()
-                if (now - lastSentAt < 160L) {
-                    source.acquireLatestImage()?.close()
-                    return@setOnImageAvailableListener
-                }
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-                lastSentAt = now
                 try { runCatching { publish(image) } } finally { image.close() }
             }, handler)
             projection!!.registerCallback(object : MediaProjection.Callback() {

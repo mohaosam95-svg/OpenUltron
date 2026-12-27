@@ -20,7 +20,7 @@
 | Capability | Implementation | Permission boundary |
 |---|---|---|
 | Live display capture | Native `ScreenCaptureService` with MediaProjection and a foreground service | Android system consent for each new capture session |
-| Latest-frame delivery | Native Phone Agent plugin and bounded frame hand-off to the frontend | Frames are available only during an active user-started session |
+| Latest-frame delivery | Native Phone Agent plugin, a monotonic 100 ms frame gate (maximum 10 FPS), one in-flight frame and explicit frontend ACK | Stale frames are dropped; frames are available only during an active user-started session |
 | Tap, long-press, swipe, scroll, text entry and Back | Native Accessibility service and typed Tauri commands | User must enable the clearly labelled OpenSky Accessibility service |
 | Stop / revoke | Native stop path cancels capture and pending frame delivery | Stop and Android permission revocation end the session |
 | Cloud inference | Connected provider routing and per-provider key setup | No offline model fallback; paid providers remain subject to user enablement |
