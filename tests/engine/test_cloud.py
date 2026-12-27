@@ -27,7 +27,6 @@ def isolate_persisted_cloud_keys(monkeypatch: pytest.MonkeyPatch, tmp_path) -> N
 
 
 
-
 class TestEstimateCost:
     def test_known_model(self) -> None:
         cost = estimate_cost("gpt-4o", 1_000_000, 1_000_000)
