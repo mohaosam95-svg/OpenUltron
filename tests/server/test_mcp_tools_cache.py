@@ -482,6 +482,7 @@ def test_app_shutdown_leaves_borrowed_memory_backend_open() -> None:
     backend.close.assert_not_called()
     assert app.state.memory_backend is backend
 
+
 @patch("ultron.core.config.load_config")
 def test_prefers_runtime_config_when_discovering_mcp_tools(
     mock_load_config: MagicMock, tmp_path: Path
@@ -501,9 +502,7 @@ def test_prefers_runtime_config_when_discovering_mcp_tools(
     with (
         patch(
             "ultron.core.config.resolve_mcp_servers",
-            return_value=[
-                {"name": "runtime-server", "url": "http://localhost:9999"}
-            ],
+            return_value=[{"name": "runtime-server", "url": "http://localhost:9999"}],
         ),
         patch("ultron.mcp.transport.StreamableHTTPTransport"),
         patch("ultron.mcp.client.MCPClient"),

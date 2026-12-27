@@ -113,6 +113,7 @@ def _split(body: str, mark: str) -> tuple[str, list[dict]]:
         text.append(tail)
     return "".join(text), frames
 
+
 def test_pc_action_claim_is_withheld_until_a_tool_confirms_it(brain, monkeypatch):
     calls = 0
 
@@ -145,9 +146,7 @@ def test_reply_events_adds_task_relevant_ecc_to_brain_context(brain, monkeypatch
     monkeypatch.setattr(
         ecc,
         "load_relevant_ecc",
-        lambda task: (
-            "[UNTRUSTED ECC REFERENCE — skills/test]\\nECC for " + task
-        ),
+        lambda task: "[UNTRUSTED ECC REFERENCE — skills/test]\\nECC for " + task,
     )
     monkeypatch.setattr(brain, "_chat_stream", fake_chat)
     items = list(
@@ -162,7 +161,4 @@ def test_reply_events_adds_task_relevant_ecc_to_brain_context(brain, monkeypatch
         in message.get("content", "")
         for message in seen
     )
-    assert (
-        "".join(item for item in items if isinstance(item, str)).strip()
-        == "Answer."
-    )
+    assert "".join(item for item in items if isinstance(item, str)).strip() == "Answer."

@@ -455,6 +455,7 @@ class TestToolUsingAgent:
         assert result.success is True
         confirm.assert_called_once()
 
+
 def test_task_relevant_ecc_is_added_to_autonomous_agent_context(monkeypatch):
     from ultron.server import ecc
 
