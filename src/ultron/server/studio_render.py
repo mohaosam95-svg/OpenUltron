@@ -1,0 +1,162 @@
+"""FFmpeg-backed rendering endpoints for Ultron Studio.
+
+This first renderer deliberately uses user-uploaded media only: it never
+silently downloads copyrighted stock footage or substitutes unrelated audio.
+"""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from ultron.server import audiovisual_studio as studio
+
+router = APIRouter(prefix="/v1/studio", tags=["audiovisual-studio-render"])
+_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+_AUDIO_EXTENSIONS = {".mp3", ".wav"}
+_FORMATS = {
+    "vertical": (1080, 1920),
+    "horizontal": (1920, 1080),
+    "square": (1080, 1080),
+}
+
+
+class RenderRequest(BaseModel):
+    scene_asset_ids: list[str] = Field(min_length=1, max_length=80)
+    scene_seconds: int = Field(default=5, ge=2, le=30)
+    format: Literal["vertical", "horizontal", "square"] = "vertical"
+    narration_asset_id: str | None = None
+    music_asset_id: str | None = None
+    music_volume: float = Field(default=0.16, ge=0, le=1)
+    narration_volume: float = Field(default=1.0, ge=0, le=2)
+
+
+def _asset_path(project: dict, asset_id: str, extensions: set[str]) -> Path:
+    asset = next((a for a in project.get("assets", []) if a.get("id") == asset_id), None)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Archivo del proyecto no encontrado")
+    path = Path(asset.get("path", "")).resolve()
+    media_root = (studio._data_dir() / "media").resolve()
+    if path.parent != media_root or path.suffix.lower() not in extensions or not path.is_file():
+        raise HTTPException(status_code=415, detail="El archivo no es un recurso multimedia válido")
+    return path
+
+
+def _build_ffmpeg_command(
+    ffmpeg: str,
+    images: list[Path],
+    output: Path,
+    width: int,
+    height: int,
+    scene_seconds: int,
+    narration: Path | None = None,
+    music: Path | None = None,
+    narration_volume: float = 1.0,
+    music_volume: float = 0.16,
+) -> list[str]:
+    command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+    for image in images:
+        command.extend(["-loop", "1", "-t", str(scene_seconds), "-i", str(image)])
+    audio_inputs: list[tuple[str, float]] = []
+    if narration:
+        command.extend(["-i", str(narration)])
+        audio_inputs.append((f"{len(images)}:a", narration_volume))
+    if music:
+        command.extend(["-stream_loop", "-1", "-i", str(music)])
+        audio_inputs.append((f"{len(images) + (1 if narration else 0)}:a", music_volume))
+
+    filters: list[str] = []
+    for index in range(len(images)):
+        filters.append(
+            f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},setsar=1,fps=30,format=yuv420p[v{index}]"
+        )
+    video_inputs = "".join(f"[v{i}]" for i in range(len(images)))
+    filters.append(f"{video_inputs}concat=n={len(images)}:v=1:a=0[vout]")
+    if len(audio_inputs) == 1:
+        label, volume = audio_inputs[0]
+        filters.append(f"[{label}]volume={volume}[aout]")
+    elif len(audio_inputs) > 1:
+        labels = "".join(f"[{label}]" for label, _ in audio_inputs)
+        volumes = "".join(f"[{label}]volume={volume}[mix{i}];" for i, (label, volume) in enumerate(audio_inputs))
+        filters.append(volumes + "".join(f"[mix{i}]" for i in range(len(audio_inputs))) +
+                       f"amix=inputs={len(audio_inputs)}:duration=first:dropout_transition=2[aout]")
+    command.extend(["-filter_complex", ";".join(filters), "-map", "[vout]"])
+    if audio_inputs:
+        command.extend(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"])
+    else:
+        command.append("-an")
+    command.extend([
+        "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        "-t", str(len(images) * scene_seconds), str(output),
+    ])
+    return command
+
+
+def _render(command: list[str], output: Path) -> None:
+    try:
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+    except subprocess.TimeoutExpired as exc:
+        output.unlink(missing_ok=True)
+        raise HTTPException(status_code=504, detail="El render superó el límite de 15 minutos") from exc
+    if completed.returncode != 0 or not output.is_file() or output.stat().st_size == 0:
+        output.unlink(missing_ok=True)
+        detail = (completed.stderr or "FFmpeg no pudo crear el vídeo")[-1800:]
+        raise HTTPException(status_code=500, detail=detail)
+
+
+@router.post("/projects/{project_id}/render")
+async def render_project(project_id: str, body: RenderRequest):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise HTTPException(status_code=503, detail="FFmpeg no está instalado. Instala FFmpeg para habilitar el render.")
+    with studio._lock:
+        data = studio._read()
+        project = next((p for p in data["projects"] if p.get("id") == project_id), None)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+        if len(set(body.scene_asset_ids)) != len(body.scene_asset_ids):
+            raise HTTPException(status_code=400, detail="No repitas la misma imagen como escena")
+        images = [_asset_path(project, asset_id, _IMAGE_EXTENSIONS) for asset_id in body.scene_asset_ids]
+        narration = _asset_path(project, body.narration_asset_id, _AUDIO_EXTENSIONS) if body.narration_asset_id else None
+        music = _asset_path(project, body.music_asset_id, _AUDIO_EXTENSIONS) if body.music_asset_id else None
+        width, height = _FORMATS[body.format]
+        output_id = uuid.uuid4().hex
+        output = studio._data_dir() / "media" / f"render-{output_id}.mp4"
+        command = _build_ffmpeg_command(
+            ffmpeg, images, output, width, height, body.scene_seconds,
+            narration, music, body.narration_volume, body.music_volume,
+        )
+
+    await run_in_threadpool(_render, command, output)
+    asset = {
+        "id": output_id,
+        "filename": f"{project.get('title', 'ultron-video')}.mp4",
+        "path": str(output),
+        "size_bytes": output.stat().st_size,
+        "content_type": "video/mp4",
+        "created_at": studio._now(),
+        "kind": "render",
+        "format": body.format,
+        "duration_seconds": len(images) * body.scene_seconds,
+    }
+    with studio._lock:
+        latest = studio._read()
+        current = next((p for p in latest["projects"] if p.get("id") == project_id), None)
+        if current is None:
+            output.unlink(missing_ok=True)
+            raise HTTPException(status_code=409, detail="El proyecto se eliminó durante el render")
+        current.setdefault("assets", []).append(asset)
+        current["status"] = "rendered"
+        current["updated_at"] = studio._now()
+        studio._write(latest)
+    return {k: v for k, v in asset.items() if k != "path"} | {
+        "url": f"/v1/studio/assets/{output_id}"
+    }
