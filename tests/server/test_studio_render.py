@@ -52,4 +52,4 @@ def test_render_command_uses_individual_scene_durations(tmp_path):
     assert command.count("-t") == 4
     assert command[command.index("-t") + 1] == "3"
     assert command[command.index("-t", command.index("-t") + 2) + 1] == "7"
-    assert command[-3] == "14"
+    assert command[-2] == "14"
