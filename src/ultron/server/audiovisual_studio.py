@@ -608,7 +608,7 @@ async def search_audio(
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(18.0),
             headers={
-                "User-Agent": "OpenUltronStudio/1.0 (https://github.com/mohaosam95-svg/OpenUltron)"
+                "User-Agent": "OpenUltronStudio/1.0 (+https://github.com/mohaosam95-svg/OpenUltron)"
             },
         ) as client:
             response = await client.get(
