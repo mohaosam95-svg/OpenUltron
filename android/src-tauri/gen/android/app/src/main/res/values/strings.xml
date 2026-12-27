@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">OpenSky</string>
-    <string name="main_activity_title">OpenSky</string>
-    <string name="ultron_accessibility_service_name">OpenSky phone control</string>
-    <string name="ultron_accessibility_description">Allows OpenSky to perform taps, swipes, scrolling, text entry and Back only when you explicitly enable this service. Screen sharing is separately started and stopped by you.</string>
+    <string name="app_name">ULTRON PRO MAX</string>
+    <string name="main_activity_title">ULTRON PRO MAX</string>
+    <string name="ultron_accessibility_service_name">ULTRON PRO MAX control del teléfono</string>
+    <string name="ultron_accessibility_description">Permite a ULTRON PRO MAX tocar, deslizar, desplazarse, escribir y usar Atrás solo cuando activas expresamente este servicio. La pantalla se comparte por separado y tú decides cuándo iniciar y detenerlo.</string>
 </resources>
