@@ -586,9 +586,14 @@ def test_render_requires_ffmpeg(monkeypatch, tmp_path):
     monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
     _isolated_store(monkeypatch, tmp_path)
     monkeypatch.setattr(shutil, "which", lambda _: None)
+    state = studio._read()
+    state["projects"].append(
+        {"id": "missing-ffmpeg", "title": "Test", "category_id": "islamic"}
+    )
+    studio._write(state)
 
     try:
-        asyncio.run(studio.render_project("missing-project"))
+        asyncio.run(studio.render_project("missing-ffmpeg"))
     except Exception as exc:
         assert getattr(exc, "status_code", None) == 503
         assert "FFmpeg" in str(exc.detail)
@@ -1462,7 +1467,9 @@ def test_audio_license_allowlist_excludes_nc_and_nd():
     assert not studio._license_is_editable("CC BY-SA-NC 4.0")
 
 
-def test_motion_clip_uses_ffmpeg_camera_motion_on_generated_still(monkeypatch, tmp_path):
+def test_motion_clip_uses_ffmpeg_camera_motion_on_generated_still(
+    monkeypatch, tmp_path
+):
     image_path = tmp_path / "scene.png"
     image_path.write_bytes(bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"png")
     clip_path = tmp_path / "scene.mp4"
