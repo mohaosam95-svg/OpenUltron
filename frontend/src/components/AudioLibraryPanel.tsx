@@ -12,6 +12,7 @@ type AudioResult = {
   license: string;
   license_url: string;
   attribution: string;
+  attribution_required: boolean;
   filename: string;
   size_bytes: number;
   mime: string;
@@ -148,6 +149,7 @@ export function AudioLibraryPanel({ projectId, audioPolicy, onImported }: Props)
                 <p className="text-sm font-medium break-words" style={{ color: 'var(--color-text)' }}>{item.title}</p>
                 <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>{item.artist}</p>
                 <p className="text-[11px] mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Licencia: {item.license}</p>
+                {item.attribution_required && <p className="text-[11px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>Este audio exige atribución: {item.attribution || item.artist}</p>}
               </div>
               {item.license_url && <a href={item.license_url} target="_blank" rel="noreferrer" className="shrink-0 text-xs underline inline-flex items-center gap-1" style={{ color: 'var(--color-text-secondary)' }}>Licencia <ExternalLink size={11}/></a>}
             </div>
