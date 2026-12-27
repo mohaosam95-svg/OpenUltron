@@ -412,8 +412,12 @@ async def generate_project_scenes(
     )
     try:
         reviewed_content = await asyncio.to_thread(_generate_text, review_prompt)
-        if reviewed_content.strip():
-            content = reviewed_content
+        reviewed_match = re.search(r"\{[\s\S]*\}", reviewed_content)
+        if reviewed_match:
+            reviewed_payload = json.loads(reviewed_match.group(0))
+            reviewed_scenes = reviewed_payload.get("scenes")
+            if isinstance(reviewed_scenes, list) and len(reviewed_scenes) == scene_count:
+                content = reviewed_content
     except Exception:
         # Keep the first plan if the editorial pass is temporarily unavailable.
         pass
