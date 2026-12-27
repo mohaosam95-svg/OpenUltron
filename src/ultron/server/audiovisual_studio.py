@@ -709,8 +709,24 @@ async def generate_project_visuals(
             for asset in created:
                 Path(asset["path"]).unlink(missing_ok=True)
             raise HTTPException(status_code=404, detail="El proyecto se eliminó durante la generación.")
+        superseded = [
+            asset
+            for asset in target.get("assets", [])
+            if asset.get("generated")
+            and int(asset.get("scene_index", -1)) in selected
+        ]
+        superseded_ids = {asset["id"] for asset in superseded}
+        target["assets"] = [
+            asset
+            for asset in target.get("assets", [])
+            if asset["id"] not in superseded_ids
+        ]
         target.setdefault("assets", []).extend(created)
-        timeline = list(target.get("timeline") or [])
+        timeline = [
+            item
+            for item in (target.get("timeline") or [])
+            if item.get("asset_id") not in superseded_ids
+        ]
         for asset in created:
             if asset["asset_type"] == "generated_clip":
                 timeline.append({
@@ -727,6 +743,8 @@ async def generate_project_visuals(
         target["timeline"] = timeline
         target["updated_at"] = _now()
         _write(latest)
+    for asset in superseded:
+        Path(asset["path"]).unlink(missing_ok=True)
     return {
         "project_id": project_id,
         "assets": [
