@@ -1025,8 +1025,9 @@ def test_render_adds_silence_when_video_has_no_audio_stream(monkeypatch, tmp_pat
     assert "concat=n=1:v=1:a=1[outv][outa]" in graph
 
 
-
-def test_default_categories_have_category_specific_audio_policies(monkeypatch, tmp_path):
+def test_default_categories_have_category_specific_audio_policies(
+    monkeypatch, tmp_path
+):
     _isolated_store(monkeypatch, tmp_path)
     policies = {
         category["id"]: category["audio_policy"]
@@ -1040,16 +1041,20 @@ def test_default_categories_have_category_specific_audio_policies(monkeypatch, t
 def test_legacy_category_store_is_migrated_with_audio_policy(monkeypatch, tmp_path):
     _isolated_store(monkeypatch, tmp_path)
     studio._state_path().write_text(
-        json.dumps({
-            "categories": [{
-                "id": "islamic",
-                "name": "Vídeos islámicos",
-                "description": "",
-                "color": "#16a37a",
-            }],
-            "projects": [],
-            "publishing": [],
-        }),
+        json.dumps(
+            {
+                "categories": [
+                    {
+                        "id": "islamic",
+                        "name": "Vídeos islámicos",
+                        "description": "",
+                        "color": "#16a37a",
+                    }
+                ],
+                "projects": [],
+                "publishing": [],
+            }
+        ),
         encoding="utf-8",
     )
     migrated = studio._read()
@@ -1077,7 +1082,6 @@ def test_audio_license_allowlist_excludes_nc_and_nd():
     assert not studio._license_is_editable("CC BY-NC 4.0")
     assert not studio._license_is_editable("CC BY-ND 4.0")
     assert not studio._license_is_editable("CC BY-SA-NC 4.0")
-
 
 
 def test_generated_scene_accepts_scene_specific_audio_search_terms():
@@ -1110,7 +1114,6 @@ def test_generated_scene_rejects_more_than_four_audio_search_terms():
         )
 
 
-
 def test_audio_search_returns_only_reusable_editable_licenses():
     payload = {
         "query": {
@@ -1118,27 +1121,33 @@ def test_audio_search_returns_only_reusable_editable_licenses():
                 {
                     "title": "File:forest-birds.mp3",
                     "canonicalurl": "https://commons.wikimedia.org/wiki/File:forest-birds.mp3",
-                    "imageinfo": [{
-                        "url": "https://upload.wikimedia.org/audio/forest-birds.mp3",
-                        "mime": "audio/mpeg",
-                        "size": 1024,
-                        "extmetadata": {
-                            "LicenseShortName": {"value": "CC BY 4.0"},
-                            "Artist": {"value": "Example artist"},
-                            "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0/"},
-                        },
-                    }],
+                    "imageinfo": [
+                        {
+                            "url": "https://upload.wikimedia.org/audio/forest-birds.mp3",
+                            "mime": "audio/mpeg",
+                            "size": 1024,
+                            "extmetadata": {
+                                "LicenseShortName": {"value": "CC BY 4.0"},
+                                "Artist": {"value": "Example artist"},
+                                "LicenseUrl": {
+                                    "value": "https://creativecommons.org/licenses/by/4.0/"
+                                },
+                            },
+                        }
+                    ],
                 },
                 {
                     "title": "File:commercial-track.mp3",
-                    "imageinfo": [{
-                        "url": "https://upload.wikimedia.org/audio/commercial-track.mp3",
-                        "mime": "audio/mpeg",
-                        "size": 1024,
-                        "extmetadata": {
-                            "LicenseShortName": {"value": "CC BY-NC 4.0"},
-                        },
-                    }],
+                    "imageinfo": [
+                        {
+                            "url": "https://upload.wikimedia.org/audio/commercial-track.mp3",
+                            "mime": "audio/mpeg",
+                            "size": 1024,
+                            "extmetadata": {
+                                "LicenseShortName": {"value": "CC BY-NC 4.0"},
+                            },
+                        }
+                    ],
                 },
             ]
         }
