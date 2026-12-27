@@ -5,6 +5,7 @@ silently downloads copyrighted stock footage or substitutes unrelated audio.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import uuid
@@ -125,14 +126,12 @@ def _metadata_value(metadata: dict, key: str, fallback: str = "") -> str:
 
 
 def _license_is_editable(license_name: str) -> bool:
-    normalized = license_name.casefold()
-    return (
-        normalized in {"cc0", "public domain", "public domain mark"}
-        or normalized.startswith("cc by ")
-        or normalized.startswith("cc by-sa ")
-        or normalized == "cc by"
-        or normalized == "cc by-sa"
-    )
+    normalized = license_name.casefold().strip()
+    if normalized in {"cc0", "cc0 1.0", "public domain", "public domain mark"}:
+        return True
+    # Deliberately exclude NC/ND variants: this renderer modifies and combines
+    # tracks, so only attribution/share-alike licenses are safe to offer.
+    return re.fullmatch(r"cc by(?:-sa)?(?: \\d(?:\\.\\d)?)?", normalized) is not None
 
 
 @router.get("/audio/search")
