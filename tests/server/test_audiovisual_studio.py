@@ -1065,3 +1065,34 @@ def test_audio_license_allowlist_excludes_nc_and_nd():
     assert not studio._license_is_editable("CC BY-NC 4.0")
     assert not studio._license_is_editable("CC BY-ND 4.0")
     assert not studio._license_is_editable("CC BY-SA-NC 4.0")
+
+
+
+def test_generated_scene_accepts_scene_specific_audio_search_terms():
+    scene = studio.GeneratedScene.model_validate(
+        {
+            "index": 1,
+            "duration_seconds": 8,
+            "visual_prompt": "A quiet forest at dawn",
+            "narration": "The day begins.",
+            "on_screen_text": "A new day",
+            "transition": "fade",
+            "audio_search_terms": ["forest birds ambience", "soft morning wind"],
+        }
+    )
+    assert scene.audio_search_terms == [
+        "forest birds ambience",
+        "soft morning wind",
+    ]
+
+
+def test_generated_scene_rejects_more_than_four_audio_search_terms():
+    with pytest.raises(Exception):
+        studio.GeneratedScene.model_validate(
+            {
+                "index": 1,
+                "duration_seconds": 8,
+                "visual_prompt": "A quiet forest at dawn",
+                "audio_search_terms": ["a", "b", "c", "d", "e"],
+            }
+        )
