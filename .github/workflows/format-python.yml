@@ -41,8 +41,9 @@ jobs:
           uvx --from ruff==0.17.5 ruff check --select I --fix \
             src/ultron/server/agent_collaboration.py \
             src/ultron/server/app.py \
+            src/ultron/server/audiovisual_studio.py \
             tests/server/test_agent_collaboration.py \
-            tests/server/test_audiovisual_studio.py \
+            tests/server/test_audiovisual_studio.py
       - name: Commit formatting changes when needed
         run: |
           if git diff --quiet; then
