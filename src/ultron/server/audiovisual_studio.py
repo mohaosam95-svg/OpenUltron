@@ -654,9 +654,12 @@ async def import_audio(body: AudioImportRequest):
         target.unlink(missing_ok=True)
         raise
 
+    safe_filename = Path(body.title).name[:180]
+    if Path(safe_filename).suffix.lower() != suffix:
+        safe_filename += suffix
     asset = {
         "id": asset_id,
-        "filename": Path(body.title).name[:180] + suffix,
+        "filename": safe_filename,
         "path": str(target),
         "size_bytes": size,
         "content_type": content_type,
