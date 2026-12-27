@@ -493,6 +493,8 @@ class AudioImportRequest(BaseModel):
     url: str = Field(min_length=12, max_length=2048)
     title: str = Field(min_length=1, max_length=240)
     artist: str = Field(default="", max_length=240)
+    attribution: str = Field(default="", max_length=500)
+    attribution_required: bool = False
     license: str = Field(default="Licencia no indicada", max_length=120)
     license_url: str = Field(default="", max_length=2048)
     source_page: str = Field(default="", max_length=2048)
@@ -775,6 +777,8 @@ async def import_audio(body: AudioImportRequest):
         "content_type": content_type,
         "created_at": _now(),
         "artist": body.artist,
+        "attribution": body.attribution,
+        "attribution_required": body.attribution_required,
         "license": body.license,
         "license_url": body.license_url,
         "source_url": body.url,
