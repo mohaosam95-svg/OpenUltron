@@ -112,3 +112,57 @@ def _split(body: str, mark: str) -> tuple[str, list[dict]]:
         frames.append(json.loads(line))
         text.append(tail)
     return "".join(text), frames
+
+def test_pc_action_claim_is_withheld_until_a_tool_confirms_it(brain, monkeypatch):
+    calls = 0
+
+    def unverified_reply(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        if False:
+            yield ""
+        return {"content": "The calculator is open."}
+
+    monkeypatch.setattr(brain, "_chat_stream", unverified_reply)
+    items = list(brain.reply_events("t", MSGS))
+    answer = "".join(item for item in items if isinstance(item, str))
+
+    assert calls == 2  # one correction attempt, then a truthful refusal
+    assert "couldn't verify" in answer
+    assert "The calculator is open" not in answer
+
+
+def test_reply_events_adds_task_relevant_ecc_to_brain_context(brain, monkeypatch):
+    from ultron.server import ecc
+
+    seen = []
+
+    def fake_chat(convo, *_args, **_kwargs):
+        seen.extend(convo)
+        yield "Answer."
+        return {"content": "Answer."}
+
+    monkeypatch.setattr(
+        ecc,
+        "load_relevant_ecc",
+        lambda task: (
+            "[UNTRUSTED ECC REFERENCE — skills/test]\\nECC for " + task
+        ),
+    )
+    monkeypatch.setattr(brain, "_chat_stream", fake_chat)
+    items = list(
+        brain.reply_events(
+            "ecc-test",
+            [{"role": "user", "content": "Implement Android screen control"}],
+        )
+    )
+    assert any(
+        message.get("role") == "system"
+        and "ECC for Implement Android screen control"
+        in message.get("content", "")
+        for message in seen
+    )
+    assert (
+        "".join(item for item in items if isinstance(item, str)).strip()
+        == "Answer."
+    )
