@@ -262,6 +262,15 @@ class BaseAgent(ABC):
         context_messages = [
             message for message in context_messages if message.role != Role.SYSTEM
         ]
+        if getattr(self, "agent_id", "") != "ultron":
+            try:
+                from ultron.server.ecc import append_relevant_ecc
+
+                combined_system = append_relevant_ecc("\n\n".join(system_parts), input)
+                system_parts = [combined_system] if combined_system else []
+            except Exception:
+                # ECC is helpful context, never a dependency that blocks a task.
+                pass
         if system_parts:
             messages.append(
                 Message(role=Role.SYSTEM, content="\n\n".join(system_parts))

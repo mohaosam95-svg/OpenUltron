@@ -699,7 +699,8 @@ def _get_mcp_tools_locked(
     adapters_by_name: Dict[str, Any] = {}
 
     app_config = getattr(app_state, "config", None)
-    if app_config is None:
+    runtime_mcp = getattr(getattr(app_config, "tools", None), "mcp", None)
+    if app_config is None or not getattr(runtime_mcp, "servers", None):
         try:
             app_config = load_config()
         except Exception as exc:
