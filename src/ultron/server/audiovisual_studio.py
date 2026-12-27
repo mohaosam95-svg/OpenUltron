@@ -626,6 +626,13 @@ async def suggest_project_audio(project_id: str, request: Request):
     }
 
 
+def _license_is_editable(license_name: str) -> bool:
+    normalized = license_name.casefold().strip()
+    if normalized in {"cc0", "cc0 1.0", "public domain", "public domain mark"}:
+        return True
+    return re.fullmatch(r"cc by(?:-sa)?(?: \d(?:\.\d)?)?", normalized) is not None
+
+
 @router.get("/audio/search")
 async def search_audio(
     q: str = Query(min_length=2, max_length=100),
@@ -705,6 +712,11 @@ async def search_audio(
         ):
             continue
         metadata = info.get("extmetadata") or {}
+        license_name = _metadata_text(
+            metadata, "LicenseShortName", "Licencia no indicada"
+        )
+        if not _license_is_editable(license_name):
+            continue
         title = str(page.get("title", "Audio")).removeprefix("File:")
         results.append(
             {
@@ -714,9 +726,7 @@ async def search_audio(
                 "preview_url": preview,
                 "source_url": preview,
                 "source_page": info.get("descriptionurl", ""),
-                "license": _metadata_text(
-                    metadata, "LicenseShortName", "Licencia no indicada"
-                ),
+                "license": license_name,
                 "license_url": _metadata_text(metadata, "LicenseUrl", ""),
                 "attribution": _metadata_text(metadata, "Attribution", ""),
                 "attribution_required": (
