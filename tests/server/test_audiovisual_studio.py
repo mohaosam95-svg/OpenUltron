@@ -190,9 +190,7 @@ def test_generate_scene_image_uses_current_image_api_and_decodes_png(monkeypatch
     assert captured["model"] == "gpt-image-2.6-sunburst"
     assert captured["size"] == "1024x1536"
     assert captured["quality"] == "medium"
-    assert captured["extra_body"] == {
-        "output_format": "png"
-    }
+    assert captured["extra_body"] == {"output_format": "png"}
 
 
 def test_generate_visuals_requires_image_provider(monkeypatch, tmp_path):
