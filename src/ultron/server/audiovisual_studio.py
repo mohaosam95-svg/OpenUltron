@@ -172,7 +172,7 @@ async def create_project(body: ProjectCreate):
 
 @router.post("/projects/{project_id}/assets")
 async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
-    allowed = {".mp4", ".mov", ".webm", ".mkv", ".jpg", ".jpeg", ".png", ".webp", ".mp3", ".wav"}
+    allowed = {".mp4", ".mov", ".webm", ".mkv", ".jpg", ".jpeg", ".png", ".webp", ".mp3", ".wav", ".ogg", ".oga", ".flac", ".m4a"}
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in allowed:
         raise HTTPException(status_code=415, detail="Formato no admitido")
