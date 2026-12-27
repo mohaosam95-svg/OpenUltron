@@ -12,14 +12,14 @@ import json
 import os
 import re
 import tempfile
-from urllib.parse import urlsplit
-
-import httpx
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -79,7 +79,9 @@ def _read() -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("invalid state")
-        data.setdefault("categories", [dict(item) for item in _DEFAULT_CATEGORIES])
+        data.setdefault(
+            "categories", [dict(item) for item in _DEFAULT_CATEGORIES]
+        )
         data.setdefault("projects", [])
         data.setdefault("publishing", [])
         defaults = {item["id"]: item for item in _DEFAULT_CATEGORIES}
@@ -499,7 +501,8 @@ class AudioImportRequest(BaseModel):
 def _metadata_text(metadata: dict[str, Any], key: str, fallback: str = "") -> str:
     value = metadata.get(key, {})
     raw = value.get("value", "") if isinstance(value, dict) else ""
-    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", str(raw)))).strip() or fallback
+    cleaned = html.unescape(re.sub(r"<[^>]*>", " ", str(raw)))
+    return re.sub(r"\s+", " ", cleaned).strip() or fallback
 
 
 @router.post("/projects/{project_id}/audio/suggest")
@@ -507,14 +510,28 @@ async def suggest_project_audio(project_id: str, request: Request):
     """Use Ultron's active model to propose search terms, never to auto-select audio."""
     engine = getattr(request.app.state, "engine", None)
     if engine is None or not callable(getattr(engine, "generate", None)):
-        raise HTTPException(status_code=503, detail="Configura un motor de IA para sugerir audio")
+        raise HTTPException(
+            status_code=503,
+            detail="Configura un motor de IA para sugerir audio",
+        )
     with _lock:
         data = _read()
-        project = next((item for item in data["projects"] if item.get("id") == project_id), None)
+        project = next(
+            (
+                item
+                for item in data["projects"]
+                if item.get("id") == project_id
+            ),
+            None,
+        )
         if project is None:
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
         category = next(
-            (item for item in data["categories"] if item.get("id") == project.get("category_id")),
+            (
+                item
+                for item in data["categories"]
+                if item.get("id") == project.get("category_id")
+            ),
             {"name": "General", "audio_policy": "contextual"},
         )
         snapshot = dict(project)
@@ -523,8 +540,9 @@ async def suggest_project_audio(project_id: str, request: Request):
         "Propón una búsqueda breve (máximo 8 palabras) para encontrar audio real "
         "en una biblioteca de archivos con licencia abierta. Devuelve solo las "
         "palabras de búsqueda, sin comillas ni explicación. No inventes nombres "
-        "de canciones ni autores. Política obligatoria: " + policy + ". "
-        "Si nasheed_only, busca solo nasheed apropiado, recitación o ambiente; "
+        "de canciones ni autores. Política obligatoria: "
+        + policy
+        + ". Si nasheed_only, busca solo nasheed apropiado, recitación o ambiente; "
         "si no_music, busca solo ambiente/sonidos/voz sin música; "
         "si music_ok, puede ser música instrumental adecuada; si contextual, "
         "elige el tipo de audio más coherente con la historia. "
@@ -543,13 +561,23 @@ async def suggest_project_audio(project_id: str, request: Request):
             **({"model": model} if model else {}),
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail="No se pudo sugerir audio para este proyecto") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudo sugerir audio para este proyecto",
+        ) from exc
     content = result.get("content", "") if isinstance(result, dict) else str(result)
     query = re.sub(r"[\r\n\"']+", " ", content).strip(" .,:;")
     query = re.sub(r"\s+", " ", query)[:100].strip()
     if len(query) < 2:
-        raise HTTPException(status_code=502, detail="La IA no devolvió una búsqueda de audio válida")
-    return {"query": query, "audio_policy": policy, "category": category.get("name", "General")}
+        raise HTTPException(
+            status_code=502,
+            detail="La IA no devolvió una búsqueda de audio válida",
+        )
+    return {
+        "query": query,
+        "audio_policy": policy,
+        "category": category.get("name", "General"),
+    }
 
 
 @router.get("/audio/search")
@@ -572,43 +600,68 @@ async def search_audio(
     try:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(18.0),
-            headers={"User-Agent": "OpenUltronStudio/1.0 (open-source audiovisual editor)"},
+            headers={
+                "User-Agent": "OpenUltronStudio/1.0 (open-source audiovisual editor)"
+            },
         ) as client:
-            response = await client.get("https://commons.wikimedia.org/w/api.php", params=params)
+            response = await client.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params=params,
+            )
             response.raise_for_status()
             payload = response.json()
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
             status_code=502,
-            detail="No se pudo consultar la biblioteca pública de audio. Inténtalo de nuevo.",
+            detail=(
+                "No se pudo consultar la biblioteca pública de audio. "
+                "Inténtalo de nuevo."
+            ),
         ) from exc
 
     results = []
+    allowed_extensions = {
+        ".mp3",
+        ".ogg",
+        ".oga",
+        ".opus",
+        ".wav",
+        ".flac",
+        ".m4a",
+    }
     for page in payload.get("query", {}).get("pages", []):
         info = (page.get("imageinfo") or [{}])[0]
         preview = info.get("url", "")
         parsed = urlsplit(preview)
         suffix = Path(parsed.path).suffix.lower()
-        if parsed.scheme != "https" or parsed.hostname != "upload.wikimedia.org" or suffix not in {
-            ".mp3", ".ogg", ".oga", ".opus", ".wav", ".flac", ".m4a"
-        }:
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != "upload.wikimedia.org"
+            or suffix not in allowed_extensions
+        ):
             continue
         metadata = info.get("extmetadata") or {}
         title = str(page.get("title", "Audio")).removeprefix("File:")
-        results.append({
-            "id": str(page.get("pageid", "")),
-            "title": _metadata_text(metadata, "ObjectName", title),
-            "artist": _metadata_text(metadata, "Artist", "Autor no indicado"),
-            "preview_url": preview,
-            "source_url": preview,
-            "source_page": info.get("descriptionurl", ""),
-            "license": _metadata_text(metadata, "LicenseShortName", "Licencia no indicada"),
-            "license_url": _metadata_text(metadata, "LicenseUrl", ""),
-            "attribution": _metadata_text(metadata, "Attribution", ""),
-            "filename": title,
-            "size_bytes": info.get("size", 0),
-            "mime": info.get("mime", ""),
-        })
+        results.append(
+            {
+                "id": str(page.get("pageid", "")),
+                "title": _metadata_text(metadata, "ObjectName", title),
+                "artist": _metadata_text(
+                    metadata, "Artist", "Autor no indicado"
+                ),
+                "preview_url": preview,
+                "source_url": preview,
+                "source_page": info.get("descriptionurl", ""),
+                "license": _metadata_text(
+                    metadata, "LicenseShortName", "Licencia no indicada"
+                ),
+                "license_url": _metadata_text(metadata, "LicenseUrl", ""),
+                "attribution": _metadata_text(metadata, "Attribution", ""),
+                "filename": title,
+                "size_bytes": info.get("size", 0),
+                "mime": info.get("mime", ""),
+            }
+        )
     return {"query": q, "source": "Wikimedia Commons", "results": results}
 
 
@@ -625,11 +678,17 @@ async def import_audio(body: AudioImportRequest):
         or parsed.username
         or parsed.password
     ):
-        raise HTTPException(status_code=400, detail="La fuente de audio no está permitida")
+        raise HTTPException(
+            status_code=400,
+            detail="La fuente de audio no está permitida",
+        )
 
     with _lock:
         initial = _read()
-        if not any(item.get("id") == body.project_id for item in initial["projects"]):
+        if not any(
+            item.get("id") == body.project_id
+            for item in initial["projects"]
+        ):
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
 
     media_dir = _data_dir() / "media"
@@ -645,21 +704,53 @@ async def import_audio(body: AudioImportRequest):
         ) as client:
             async with client.stream("GET", body.url) as response:
                 if response.status_code != 200:
-                    raise HTTPException(status_code=502, detail="La biblioteca no entregó el audio")
-                content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
-                if not (content_type.startswith("audio/") or content_type in {"application/ogg", "application/octet-stream"}):
-                    raise HTTPException(status_code=415, detail="La fuente no parece ser un archivo de audio")
+                    raise HTTPException(
+                        status_code=502,
+                        detail="La biblioteca no entregó el audio",
+                    )
+                content_type = (
+                    response.headers.get("content-type", "")
+                    .split(";", 1)[0]
+                    .lower()
+                )
+                if not (
+                    content_type.startswith("audio/")
+                    or content_type
+                    in {"application/ogg", "application/octet-stream"}
+                ):
+                    raise HTTPException(
+                        status_code=415,
+                        detail="La fuente no parece ser un archivo de audio",
+                    )
                 declared = int(response.headers.get("content-length", "0") or 0)
                 if declared > 30 * 1024 * 1024:
-                    raise HTTPException(status_code=413, detail="El audio supera el límite de 30 MB")
+                    raise HTTPException(
+                        status_code=413,
+                        detail="El audio supera el límite de 30 MB",
+                    )
                 with target.open("wb") as output:
                     async for chunk in response.aiter_bytes(1024 * 256):
                         size += len(chunk)
                         if size > 30 * 1024 * 1024:
-                            raise HTTPException(status_code=413, detail="El audio supera el límite de 30 MB")
+                            raise HTTPException(
+                                status_code=413,
+                                detail="El audio supera el límite de 30 MB",
+                            )
                         output.write(chunk)
         if size == 0:
-            raise HTTPException(status_code=422, detail="El archivo de audio está vacío")
+            raise HTTPException(
+                status_code=422,
+                detail="El archivo de audio está vacío",
+            )
+    except HTTPException:
+        target.unlink(missing_ok=True)
+        raise
+    except httpx.HTTPError as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudo descargar el audio desde Wikimedia Commons",
+        ) from exc
     except Exception:
         target.unlink(missing_ok=True)
         raise
@@ -682,10 +773,20 @@ async def import_audio(body: AudioImportRequest):
     }
     with _lock:
         data = _read()
-        project = next((item for item in data["projects"] if item.get("id") == body.project_id), None)
+        project = next(
+            (
+                item
+                for item in data["projects"]
+                if item.get("id") == body.project_id
+            ),
+            None,
+        )
         if project is None:
             target.unlink(missing_ok=True)
-            raise HTTPException(status_code=404, detail="El proyecto se eliminó durante la importación")
+            raise HTTPException(
+                status_code=404,
+                detail="El proyecto se eliminó durante la importación",
+            )
         project.setdefault("assets", []).append(asset)
         project["updated_at"] = _now()
         _write(data)
