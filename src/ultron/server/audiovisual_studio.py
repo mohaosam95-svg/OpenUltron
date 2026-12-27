@@ -1291,6 +1291,7 @@ async def import_audio(body: AudioImportRequest):
         _write(data)
     return {key: value for key, value in asset.items() if key != "path"}
 
+
 @router.get("/assets/{asset_id}")
 async def get_project_asset(asset_id: str):
     with _lock:
