@@ -49,6 +49,7 @@ export function StudioPage() {
   const [duration, setDuration] = useState(1);
   const [selectedProject, setSelectedProject] = useState('');
   const [sceneAssetIds, setSceneAssetIds] = useState<string[]>([]);
+  const [sceneDurations, setSceneDurations] = useState<Record<string, number>>({});
   const [narrationAssetId, setNarrationAssetId] = useState('');
   const [musicAssetId, setMusicAssetId] = useState('');
   const [rendering, setRendering] = useState(false);
@@ -191,7 +192,7 @@ export function StudioPage() {
     try {
       const result = await request<{ filename: string; url: string }>('/projects/' + encodeURIComponent(selectedProject) + '/render', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scene_asset_ids: sceneAssetIds, format, scene_seconds: 5, narration_asset_id: narrationAssetId || null, music_asset_id: musicAssetId || null, music_volume: 0.16, narration_volume: 1.0 })
+        body: JSON.stringify({ scene_asset_ids: sceneAssetIds, scene_durations: sceneAssetIds.map(id => sceneDurations[id] ?? 5), format, scene_seconds: 5, narration_asset_id: narrationAssetId || null, music_asset_id: musicAssetId || null, music_volume: 0.16, narration_volume: 1.0 })
       });
       setRenderNotice('Vídeo renderizado: ' + result.filename); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -200,9 +201,19 @@ export function StudioPage() {
 
   const toggleSceneAsset = (id: string) => setSceneAssetIds(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
 
+  const moveScene = (id: string, delta: number) => setSceneAssetIds(current => {
+    const index = current.indexOf(id);
+    const next = index + delta;
+    if (index < 0 || next < 0 || next >= current.length) return current;
+    const copy = [...current];
+    [copy[index], copy[next]] = [copy[next], copy[index]];
+    return copy;
+  });
+
   const selectProject = (id: string) => {
     setSelectedProject(id);
     setSceneAssetIds([]);
+    setSceneDurations({});
     setNarrationAssetId('');
     setMusicAssetId('');
     setRenderNotice('');
@@ -301,8 +312,9 @@ export function StudioPage() {
               <div><p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Montaje y render</p><p className="text-[11px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>Selecciona imágenes en el orden de las escenas. Puedes añadir narración y música por separado.</p></div>
               <div className="space-y-1.5">
                 <p className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>Escenas · imágenes</p>
-                {(data?.library ?? []).filter(a => a.project_id === selectedProject && a.content_type?.startsWith('image/')).map(asset => <label key={asset.id} className="flex items-center gap-2 text-xs" style={{ color: 'var(--color-text)' }}><input type="checkbox" checked={sceneAssetIds.includes(asset.id)} onChange={() => toggleSceneAsset(asset.id)}/>{asset.filename}</label>)}
+                {(data?.library ?? []).filter(a => a.project_id === selectedProject && a.content_type?.startsWith('image/')).map(asset => <div key={asset.id} className="flex items-center justify-between gap-2 text-xs" style={{ color: 'var(--color-text)' }}><label className="flex min-w-0 items-center gap-2"><input type="checkbox" checked={sceneAssetIds.includes(asset.id)} onChange={() => toggleSceneAsset(asset.id)}/><span className="truncate">{asset.filename}</span></label>{sceneAssetIds.includes(asset.id) && <label className="flex shrink-0 items-center gap-1" style={{ color: 'var(--color-text-secondary)' }}>seg.<input type="number" min={2} max={30} className="w-14 rounded-lg border px-2 py-1" style={fieldStyle} value={sceneDurations[asset.id] ?? 5} onChange={e => setSceneDurations(current => ({ ...current, [asset.id]: Math.max(2, Math.min(30, Number(e.target.value) || 2)) }))}/></label>}</div>)}
                 {!(data?.library ?? []).some(a => a.project_id === selectedProject && a.content_type?.startsWith('image/')) && <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Sube primero imágenes para construir las escenas.</p>}
+                {!!sceneAssetIds.length && <div className="pt-2 border-t space-y-1" style={{ borderColor: 'var(--color-border)' }}><p className="text-[11px] font-semibold" style={{ color: 'var(--color-text-secondary)' }}>Orden del montaje · {sceneAssetIds.reduce((sum, id) => sum + (sceneDurations[id] ?? 5), 0)} segundos</p>{sceneAssetIds.map((id, index) => <div key={id} className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--color-text-secondary)' }}><span className="w-5">{index + 1}.</span><span className="flex-1 truncate">{data?.library.find(a => a.id === id)?.filename ?? 'Escena'}</span><button disabled={index === 0} onClick={() => moveScene(id, -1)} className="px-1 disabled:opacity-30" aria-label="Subir escena">↑</button><button disabled={index === sceneAssetIds.length - 1} onClick={() => moveScene(id, 1)} className="px-1 disabled:opacity-30" aria-label="Bajar escena">↓</button></div>)}</div>}
               </div>
               <label className="block text-xs space-y-1" style={{ color: 'var(--color-text-secondary)' }}>Narración (opcional)
                 <select className={field} style={fieldStyle} value={narrationAssetId} onChange={e => setNarrationAssetId(e.target.value)}><option value="">Sin narración</option>{(data?.library ?? []).filter(a => a.project_id === selectedProject && a.content_type?.startsWith('audio/')).map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}</select>
@@ -312,7 +324,7 @@ export function StudioPage() {
               </label>
               <button disabled={rendering || !sceneAssetIds.length} onClick={() => void renderVideo()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Film size={16}/>{rendering ? 'Renderizando vídeo…' : 'Renderizar MP4'}</button>
               {renderNotice && <p className="text-xs" role="status" style={{ color: 'var(--color-success)' }}>{renderNotice}</p>}
-              <p className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg instalado en el equipo servidor. Imágenes: 5 segundos por escena; salida H.264/AAC y formato seleccionado.</p>
+              <p className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>El render requiere FFmpeg instalado en el equipo servidor. Duración editable por escena (2–30 s); salida H.264/AAC y formato seleccionado.</p>
             </div>}
             <textarea className={field + ' min-h-20 mb-3 resize-y'} style={fieldStyle} placeholder="Texto de la publicación y hashtags" value={caption} onChange={e => setCaption(e.target.value)}/>
             <button disabled={busy || !selectedProject || !platforms.length} onClick={() => void publish()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium disabled:opacity-40" style={{ background: 'var(--color-text)', color: 'var(--color-bg)' }}>Preparar publicación</button>
