@@ -581,7 +581,7 @@ async def generate_project_visuals(
     body: VisualGenerationRequest,
     request: Request,
 ):
-    """Generate original scene artwork and convert AI-animated GIF loops into MP4 clips."""
+    """Generate original scene artwork and convert stills into animated MP4 clips."""
     client = _studio_image_client(request)
     if client is None:
         raise HTTPException(
