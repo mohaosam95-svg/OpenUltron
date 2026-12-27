@@ -396,6 +396,50 @@ async def generate_project_scenes(
             detail=f"El motor de IA no pudo generar las escenas: {exc}",
         ) from exc
     content = result.get("content", "") if isinstance(result, dict) else str(result)
+    review_prompt = (
+        "Actúa como supervisor de continuidad y editor audiovisual. Revisa el "
+        "plan generado: corrige escenas genéricas o repetidas, continuidad "
+        "visual, narración redundante, planos poco concretos y duraciones "
+        "incoherentes. Refuerza acción, composición, iluminación, variedad de "
+        "planos y ritmo. Respeta estrictamente la política de audio de la "
+        "categoría. Para contenido islámico no inventes referencias ni sugieras "
+        "representar profetas. Mantén exactamente "
+        f"{scene_count} escenas y una duración total cercana a "
+        f"{snapshot['duration_minutes'] * 60} segundos. Cada escena debe tener "
+        "index, duration_seconds, visual_prompt, narration, on_screen_text y "
+        "transition. Devuelve SOLO JSON válido con la clave scenes. "
+        "\n\nPLAN ORIGINAL:\n" + content
+    )
+    try:
+        reviewed = await asyncio.to_thread(
+            engine.generate,
+            [{"role": "user", "content": review_prompt}],
+            **({"model": model} if model else {}),
+        )
+        reviewed_content = (
+            reviewed.get("content", "")
+            if isinstance(reviewed, dict)
+            else str(reviewed)
+        )
+        reviewed_match = re.search(r"\{[\s\S]*\}", reviewed_content)
+        if reviewed_match:
+            reviewed_payload = json.loads(reviewed_match.group(0))
+            reviewed_raw = reviewed_payload.get("scenes")
+            if isinstance(reviewed_raw, list) and len(reviewed_raw) == scene_count:
+                reviewed_scenes = [
+                    GeneratedScene.model_validate(item) for item in reviewed_raw
+                ]
+                reviewed_total = sum(
+                    scene.duration_seconds for scene in reviewed_scenes
+                )
+                target_duration = snapshot["duration_minutes"] * 60
+                if abs(reviewed_total - target_duration) <= max(
+                    15, target_duration * 0.15
+                ):
+                    content = reviewed_content
+    except Exception:
+        # Keep the first plan if the editorial pass is unavailable or invalid.
+        pass
     try:
         match = re.search(r"\{[\s\S]*\}", content)
         if not match:
