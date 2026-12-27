@@ -189,7 +189,7 @@ export function StudioPage() {
 
   const generateNarration = async () => {
     const spokenText = generatedScenes.length
-      ? generatedScenes.map(scene => scene.narration.trim()).filter(Boolean).join('\\n\\n')
+      ? generatedScenes.map(scene => scene.narration.trim()).filter(Boolean).join('\n\n')
       : script.trim();
     if (!spokenText || !selectedProject) return;
     if (spokenText.length > 5000) {
