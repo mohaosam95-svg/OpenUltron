@@ -150,7 +150,7 @@ export function StudioPage() {
           max_tokens: 6000,
           messages: [
             { role: 'system', content: 'Eres un editor ejecutivo audiovisual, verificador de hechos y supervisor de continuidad. Audita el borrador: detecta repeticiones, afirmaciones sin respaldo, escenas genéricas, saltos lógicos, exceso de texto en pantalla y problemas de ritmo. Reescribe la versión final corrigiendo esos problemas. No inventes fuentes ni afirmes haber verificado datos si no hay evidencia. Mantén [VERIFICAR FUENTE] en las afirmaciones que requieran comprobación. Para contenido islámico, jamás fabriques ayat, hadices, traducciones o atribuciones y no sugieras representar profetas. La versión final debe ser producible: cada escena necesita duración, visual concreto, cámara/acción, narración exacta, texto en pantalla corto y sonido sugerido. Al final incluye NARRACIÓN POR ESCENAS con solo el texto hablado, separado por escena, y DESCRIPCIÓN Y HASHTAGS. Devuelve únicamente el guion final.' },
-            { role: 'user', content: 'Haz una revisión editorial exigente y mejora el borrador sin cambiar el propósito del usuario. Mantén el formato ' + format + ' y una duración de ' + duration + ' minutos. Política de audio: ' + audioPolicy + '. Brief original: ' + prompt.trim() + '\\n\\nBORRADOR:\\n' + draft }
+            { role: 'user', content: 'Haz una revisión editorial exigente y mejora el borrador sin cambiar el propósito del usuario. Mantén el formato ' + format + ' y una duración de ' + duration + ' minutos. Política de audio: ' + audioPolicy + '. Brief original: ' + prompt.trim() + '\n\nBORRADOR:\n' + draft }
           ]
         })
       });
