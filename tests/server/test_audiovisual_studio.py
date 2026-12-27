@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -1039,7 +1040,16 @@ def test_default_categories_have_category_specific_audio_policies(monkeypatch, t
 def test_legacy_category_store_is_migrated_with_audio_policy(monkeypatch, tmp_path):
     _isolated_store(monkeypatch, tmp_path)
     studio._state_path().write_text(
-        '{"categories":[{"id":"islamic","name":"Vídeos islámicos","description":"","color":"#16a37a"}],"projects":[],"publishing":[]}',
+        json.dumps({
+            "categories": [{
+                "id": "islamic",
+                "name": "Vídeos islámicos",
+                "description": "",
+                "color": "#16a37a",
+            }],
+            "projects": [],
+            "publishing": [],
+        }),
         encoding="utf-8",
     )
     migrated = studio._read()
