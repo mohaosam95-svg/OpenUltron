@@ -184,9 +184,11 @@ export function StudioPage() {
   };
 
   const generateNarration = async () => {
-    const spokenText = generatedScenes.length
-      ? generatedScenes.map(scene => scene.narration.trim()).filter(Boolean).join('\n\n')
-      : script.trim();
+    const sceneNarration = generatedScenes
+      .map(scene => scene.narration.trim())
+      .filter(Boolean)
+      .join('\n\n');
+    const spokenText = sceneNarration || script.trim();
     if (!spokenText || !selectedProject) return;
     if (spokenText.length > 5000) {
       setError('La narración supera el límite actual de 5.000 caracteres. Genera la voz por partes o reduce el texto.');
