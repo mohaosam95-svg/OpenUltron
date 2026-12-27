@@ -1230,3 +1230,36 @@ def test_legacy_categories_are_migrated_with_audio_preferences(monkeypatch, tmp_
     assert categories["islamic"]["audio_policy"] == "nasheed_only"
     assert categories["interesting"]["audio_policy"] == "music_ok"
     assert categories["interesting"]["name"] == "Entretenimiento"
+
+
+def test_audio_suggestion_uses_custom_no_music_policy(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    category = asyncio.run(
+        studio.create_category(
+            studio.CategoryCreate(
+                name="Audio ambiental",
+                audio_policy="no_music",
+            )
+        )
+    )
+    project = asyncio.run(
+        studio.create_project(
+            studio.ProjectCreate(
+                title="Naturaleza",
+                category_id=category["id"],
+                prompt="Un vídeo tranquilo sobre un bosque",
+            )
+        )
+    )
+
+    class Engine:
+        def generate(self, messages, model=None):
+            assert "no_music" in messages[0]["content"]
+            return {"content": "forest ambience birds and wind"}
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=Engine(), model="test-model"))
+    )
+    result = asyncio.run(studio.suggest_project_audio(project["id"], request))
+    assert result["audio_policy"] == "no_music"
+    assert result["query"] == "forest ambience birds and wind"
