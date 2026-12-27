@@ -1155,6 +1155,32 @@ def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
         async def aiter_bytes(self, chunk_size):
             yield b"ogg"
 
+    class MetadataResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "query": {
+                    "pages": [{
+                        "title": "File:Nasheed test.ogg",
+                        "imageinfo": [{
+                            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg",
+                            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nasheed%20test.ogg",
+                            "mime": "audio/ogg",
+                            "size": 3,
+                            "extmetadata": {
+                                "LicenseShortName": {"value": "CC BY 4.0"},
+                                "Artist": {"value": "Author"},
+                                "Attribution": {"value": "Author, CC BY 4.0"},
+                                "AttributionRequired": {"value": "true"},
+                                "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0/"},
+                            },
+                        }],
+                    }]
+                }
+            }
+
     class Client:
         async def __aenter__(self):
             return self
@@ -1162,8 +1188,14 @@ def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
         async def __aexit__(self, *args):
             return None
 
+        async def get(self, url, params):
+            assert url == "https://commons.wikimedia.org/w/api.php"
+            assert params["titles"] == "File:Nasheed test.ogg"
+            return MetadataResponse()
+
         def stream(self, method, url):
             assert method == "GET"
+            assert url == "https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg"
             return Stream()
 
     monkeypatch.setattr(
