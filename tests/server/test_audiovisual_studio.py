@@ -1445,3 +1445,33 @@ def test_audio_license_allowlist_excludes_nc_and_nd():
     assert not studio._license_is_editable("CC BY-NC 4.0")
     assert not studio._license_is_editable("CC BY-ND 4.0")
     assert not studio._license_is_editable("CC BY-SA-NC 4.0")
+
+
+def test_motion_clip_uses_ffmpeg_camera_motion_on_generated_still(monkeypatch, tmp_path):
+    image_path = tmp_path / "scene.png"
+    image_path.write_bytes(bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"png")
+    clip_path = tmp_path / "scene.mp4"
+    captured = {}
+
+    class Process:
+        returncode = 0
+
+        async def communicate(self):
+            clip_path.write_bytes(b"mp4")
+            return b"", b""
+
+    async def fake_exec(*args, **kwargs):
+        captured["args"] = args
+        return Process()
+
+    monkeypatch.setattr(studio.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(studio.asyncio, "create_subprocess_exec", fake_exec)
+    asyncio.run(studio._create_motion_clip(image_path, clip_path, 6, 1024, 1536))
+
+    args = captured["args"]
+    assert args[0] == "/usr/bin/ffmpeg"
+    assert "-loop" in args
+    assert str(image_path) in args
+    assert "zoompan=" in args[args.index("-vf") + 1]
+    assert args[-1] == str(clip_path)
+    assert clip_path.read_bytes() == b"mp4"
