@@ -996,7 +996,9 @@ def test_audio_search_returns_only_direct_commons_audio(monkeypatch):
             return None
 
         async def get(self, url, params):
-            assert params["gsrsearch"] == "filemime:audio nasheed"
+            assert params["gsrsearch"] == "nasheed filetype:audio"
+            assert params["maxlag"] == 5
+            assert "mime|size|extmetadata" in params["iiprop"]
             return Response()
 
     monkeypatch.setattr(
