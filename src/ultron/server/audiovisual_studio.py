@@ -256,3 +256,7 @@ async def queue_publish(body: PublishRequest):
         data["publishing"].insert(0, job)
         _write(data)
     return job
+
+# Register the FFmpeg renderer under the existing /v1/studio API.
+from ultron.server.studio_render import router as _render_router
+router.include_router(_render_router)
