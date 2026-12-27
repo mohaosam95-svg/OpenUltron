@@ -1213,7 +1213,7 @@ def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
                 artist="Author",
                 license="CC BY 4.0",
                 license_url="https://creativecommons.org/licenses/by/4.0/",
-                source_page="https://commons.wikimedia.org/wiki/File:Test.ogg",
+                source_page="https://commons.wikimedia.org/wiki/File:Nasheed%20test.ogg",
             )
         )
     )
@@ -1221,6 +1221,8 @@ def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
     saved = studio._read()["projects"][0]["assets"][0]
     assert saved["license"] == "CC BY 4.0"
     assert saved["artist"] == "Author"
+    assert saved["attribution_required"] is True
+    assert saved["attribution"] == "Author, CC BY 4.0"
     assert (tmp_path / "media" / f"{result['id']}.ogg").read_bytes() == b"ogg"
 
 
@@ -1310,3 +1312,13 @@ def test_audio_suggestion_uses_custom_no_music_policy(monkeypatch, tmp_path):
     result = asyncio.run(studio.suggest_project_audio(project["id"], request))
     assert result["audio_policy"] == "no_music"
     assert result["query"] == "forest ambience birds and wind"
+
+
+def test_audio_license_allowlist_excludes_nc_and_nd():
+    assert studio._license_is_editable("CC0 1.0")
+    assert studio._license_is_editable("Public domain")
+    assert studio._license_is_editable("CC BY 4.0")
+    assert studio._license_is_editable("CC BY-SA 4.0")
+    assert not studio._license_is_editable("CC BY-NC 4.0")
+    assert not studio._license_is_editable("CC BY-ND 4.0")
+    assert not studio._license_is_editable("CC BY-SA-NC 4.0")
