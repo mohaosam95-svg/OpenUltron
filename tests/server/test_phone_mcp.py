@@ -9,7 +9,7 @@ pytest.importorskip("fastapi", reason="openjarvis[server] not installed")
 
 from fastapi import HTTPException
 
-from ultron.server import phone_mcp, vidrush_mcp
+from ultron.server import phone_mcp, remote_oauth
 
 
 def test_normalize_phone_mcp_server_url_requires_the_mcp_endpoint():
@@ -101,7 +101,7 @@ def test_mcp_image_results_are_bounded_and_typed():
 
 @pytest.mark.asyncio
 async def test_phone_mcp_remote_oauth_uses_its_own_public_callback_path():
-    callback = vidrush_mcp._RemoteOAuthCallback(
+    callback = remote_oauth.RemoteOAuthCallback(
         "https://ultron.example",
         callback_path="/v1/studio/phone-mcp/oauth/callback",
     )
@@ -109,12 +109,12 @@ async def test_phone_mcp_remote_oauth_uses_its_own_public_callback_path():
         "https://ultron.example/v1/studio/phone-mcp/oauth/callback"
     )
     await callback.redirect("https://phone.example.com/authorize?state=phone-state")
-    assert vidrush_mcp._pending_oauth_by_state["phone-state"] is callback
+    assert remote_oauth.pending_oauth_by_state["phone-state"] is callback
     assert callback.receive(code="code-1", state="phone-state")
     result = await callback.wait()
     assert result.code == "code-1"
     assert result.state == "phone-state"
-    vidrush_mcp._pending_oauth_by_state.pop("phone-state", None)
+    remote_oauth.pending_oauth_by_state.pop("phone-state", None)
 
 
 def test_agent_tool_specs_use_the_live_connected_catalog(monkeypatch):

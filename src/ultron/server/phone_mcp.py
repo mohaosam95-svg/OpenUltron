@@ -25,10 +25,10 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import AnyUrl, BaseModel, Field
 
-from ultron.server import vidrush_mcp
+from ultron.server import remote_oauth
 
 router = APIRouter(prefix="/v1/studio/phone-mcp", tags=["phone-mcp"])
-_pending_phone_oauth: dict[str, vidrush_mcp._RemoteOAuthCallback] = {}
+_pending_phone_oauth: dict[str, remote_oauth.RemoteOAuthCallback] = {}
 
 
 def _root() -> Path:
@@ -336,7 +336,7 @@ async def _client(server_url: str, callback=None):
             detail="El SDK MCP no está instalado en esta instalación de OpenUltron.",
         ) from exc
     owns_callback = callback is None
-    callback = callback or vidrush_mcp._OAuthCallbackServer("Phone MCP")
+    callback = callback or remote_oauth.OAuthCallbackServer("Phone MCP")
     try:
         auth = OAuthClientProvider(
             server_url=server_url,
@@ -397,7 +397,7 @@ async def _finish_remote_connect(pending, server_url: str) -> None:
         )
     finally:
         if pending.state:
-            vidrush_mcp._pending_oauth_by_state.pop(pending.state, None)
+            remote_oauth.pending_oauth_by_state.pop(pending.state, None)
         pending.done_event.set()
 
 
@@ -416,9 +416,9 @@ async def phone_mcp_status():
 async def connect_phone_mcp(body: ConnectRequest):
     server_url = _normalize_server_url(body.server_url)
     _write_state({"connected": False, "server_url": server_url, "tools": []})
-    public_url = vidrush_mcp._public_base_url()
+    public_url = remote_oauth.public_base_url()
     if public_url:
-        pending = vidrush_mcp._RemoteOAuthCallback(
+        pending = remote_oauth.RemoteOAuthCallback(
             public_url,
             callback_path="/v1/studio/phone-mcp/oauth/callback",
         )
@@ -503,7 +503,7 @@ async def phone_mcp_oauth_callback(
     error: str | None = None,
     error_description: str | None = None,
 ):
-    pending = vidrush_mcp._pending_oauth_by_state.get(state or "")
+    pending = remote_oauth.pending_oauth_by_state.get(state or "")
     if pending is None or pending.id not in _pending_phone_oauth:
         return HTMLResponse(
             "<!doctype html><title>Phone MCP</title>"
@@ -537,7 +537,7 @@ async def disconnect_phone_mcp():
         if pending.task and not pending.task.done():
             pending.task.cancel()
         if pending.state:
-            vidrush_mcp._pending_oauth_by_state.pop(pending.state, None)
+            remote_oauth.pending_oauth_by_state.pop(pending.state, None)
     _pending_phone_oauth.clear()
     _PhoneMcpTokenStore().clear()
     state = _read_state()

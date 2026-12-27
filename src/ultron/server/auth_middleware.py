@@ -89,7 +89,6 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # browser redirect. These callback paths are bound to a random pending
         # authorization and the OAuth client's state/PKCE validation.
         if path in {
-            "/v1/studio/vidrush/oauth/callback",
             "/v1/studio/phone-mcp/oauth/callback",
             "/v1/studio/drive-memory/oauth/callback",
         }:

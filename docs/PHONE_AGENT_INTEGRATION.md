@@ -96,5 +96,5 @@ artifact is named `opensky-android-apks`.
 - OpenSky desktop's Phone MCP connector currently forwards discrete screenshot
   images. A continuous Android video stream into the desktop agent is a
   separate transport and is not claimed complete by this native companion.
-- VidRush and Drive Memory live OAuth, and the real Phone MCP relay connection,
+- Drive Memory live OAuth and the real Phone MCP relay connection,
   require the user's account authorization and a deployed, reachable service.

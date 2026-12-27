@@ -16,7 +16,6 @@ on:
       - src/ultron/server/drive_memory_mcp.py
       - src/ultron/server/shared_memory.py
       - src/ultron/server/shared_memory_router.py
-      - src/ultron/server/vidrush_mcp.py
       - src/ultron/server/ultron_brain.py
       - src/ultron/server/app.py
       - src/ultron/server/ecc.py
@@ -25,7 +24,6 @@ on:
       - tests/server/test_drive_memory_mcp.py
       - tests/server/test_shared_memory.py
       - tests/server/test_shared_memory_router.py
-      - tests/server/test_vidrush_mcp.py
       - tests/server/test_auth_middleware.py
       - tests/server/test_agent_collaboration.py
       - tests/server/test_audiovisual_studio.py
@@ -63,7 +61,6 @@ jobs:
             src/ultron/server/drive_memory_mcp.py \
             src/ultron/server/shared_memory.py \
             src/ultron/server/shared_memory_router.py \
-            src/ultron/server/vidrush_mcp.py \
             src/ultron/server/ultron_brain.py \
             src/ultron/server/app.py \
             src/ultron/server/ecc.py \
@@ -72,7 +69,6 @@ jobs:
             tests/server/test_drive_memory_mcp.py \
             tests/server/test_shared_memory.py \
             tests/server/test_shared_memory_router.py \
-            tests/server/test_vidrush_mcp.py \
             tests/server/test_auth_middleware.py \
             tests/server/test_agent_collaboration.py \
             tests/server/test_audiovisual_studio.py \
@@ -88,7 +84,6 @@ jobs:
             src/ultron/server/drive_memory_mcp.py \
             src/ultron/server/shared_memory.py \
             src/ultron/server/shared_memory_router.py \
-            src/ultron/server/vidrush_mcp.py \
             src/ultron/server/ultron_brain.py \
             src/ultron/server/app.py \
             src/ultron/server/auth_middleware.py \
@@ -96,7 +91,6 @@ jobs:
             tests/server/test_drive_memory_mcp.py \
             tests/server/test_shared_memory.py \
             tests/server/test_shared_memory_router.py \
-            tests/server/test_vidrush_mcp.py \
             tests/server/test_auth_middleware.py \
             tests/server/test_agent_collaboration.py \
             tests/server/test_audiovisual_studio.py \

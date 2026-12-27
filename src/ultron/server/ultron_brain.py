@@ -593,14 +593,6 @@ def _tools(own_browser: bool = True) -> list[dict[str, Any]]:
     """All tools. Ultron's own browser (browser_*) only once the user asked for it:
     a small model otherwise reaches for it instead of the user's own Edge."""
     tools = TOOLS + [t for m in _modules() for t in m.TOOLS]
-    # VidRush MCP tools are discovered from the authenticated remote catalog and
-    # become available to the same natural-language planner as native tools.
-    try:
-        from ultron.server.vidrush_mcp import agent_tool_specs
-
-        tools.extend(agent_tool_specs())
-    except Exception:
-        logger.debug("VidRush tool discovery unavailable", exc_info=True)
     # Phone MCP exposes the user's paired Android relay as dynamic MCP tools.
     try:
         from ultron.server.phone_mcp import agent_tool_specs as phone_mcp_tool_specs
@@ -943,33 +935,6 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
             return untrusted.format(
                 "Phone MCP", json.dumps(result, ensure_ascii=False, default=str)
             )
-        if name.startswith("vidrush__"):
-            from ultron.server import vidrush_mcp
-
-            item = vidrush_mcp.resolve_agent_tool(name)
-            if item is None:
-                return (
-                    "VidRush tool unavailable: refresh the VidRush connection "
-                    "and try again."
-                )
-            remote_name = str(item.get("name", ""))
-            if vidrush_mcp._requires_approval(remote_name):
-                _DRAFTS[conv] = {
-                    "ts": time.time(),
-                    "kind": "vidrush",
-                    "tool_name": remote_name,
-                    "args": args,
-                    "say": (
-                        f"Ultron wants to run VidRush action '{remote_name}'. "
-                        "It may use credits or modify a project. "
-                        "Say 'sí' to confirm or 'cancelar' to stop."
-                    ),
-                }
-                return "Prepared but NOT done yet; the user must confirm."
-            result = vidrush_mcp.call_agent_tool(remote_name, args, approved=False)
-            return untrusted.format(
-                "VidRush MCP", json.dumps(result, ensure_ascii=False, default=str)
-            )
         if name in {
             "delegate_agent_task",
             "list_agent_tasks",
@@ -1167,7 +1132,7 @@ def _who(addr: str) -> str:
 
 
 def _announce(d: dict[str, Any]) -> str:
-    if d.get("kind") in ("pc", "vidrush", "phone_mcp", "drive_memory"):
+    if d.get("kind") in ("pc", "phone_mcp", "drive_memory"):
         return d["say"]
     return (
         f"Here's the draft to {_who(d['to'])}. Subject: {d['subject']}. Message: {d['body']} "
@@ -1243,38 +1208,6 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                 )
         if _NO.match(last):
             return "Acción de Phone MCP cancelada; no se ha ejecutado."
-    elif draft.get("kind") == "vidrush":
-        if _YES.match(last):
-            try:
-                from ultron.server import vidrush_mcp
-
-                result = vidrush_mcp.call_agent_tool(
-                    draft["tool_name"], draft["args"], approved=True
-                )
-                safe_result = redact(
-                    json.dumps(result, ensure_ascii=False, default=str)
-                )
-                log_action(
-                    conv,
-                    f"approved:vidrush:{draft['tool_name']}",
-                    {"tool_name": draft["tool_name"], "arguments": draft["args"]},
-                    safe_result,
-                )
-                return (
-                    "VidRush ha devuelto este resultado "
-                    "(datos externos no verificados): " + safe_result
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Approved VidRush tool %s failed: %s",
-                    draft.get("tool_name"),
-                    exc,
-                )
-                return (
-                    f"No se pudo completar la acción de VidRush: {type(exc).__name__}."
-                )
-        if _NO.match(last):
-            return "Acción de VidRush cancelada; no se ha ejecutado."
     elif draft.get("kind") == "pc":
         if _YES.match(last) or _restates(last, draft.get("say", "")):
             mod_name = draft.get("mod", "ultron.server.pc_control")

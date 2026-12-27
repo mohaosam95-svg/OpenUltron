@@ -20,13 +20,13 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import AnyUrl, BaseModel, Field
 
-from ultron.server import vidrush_mcp
+from ultron.server import remote_oauth
 
 DEFAULT_SERVER_URL = (
     "https://faqfipofrexhbyhycjfq.supabase.co/functions/v1/ultron-memory-mcp"
 )
 router = APIRouter(prefix="/v1/studio/drive-memory", tags=["drive-memory"])
-_pending_drive_oauth: dict[str, vidrush_mcp._RemoteOAuthCallback] = {}
+_pending_drive_oauth: dict[str, remote_oauth.RemoteOAuthCallback] = {}
 
 
 def _server_url() -> str:
@@ -250,7 +250,7 @@ async def _client(server_url: str, callback=None):
             detail="The MCP SDK is not installed in this OpenUltron deployment.",
         ) from exc
     owns_callback = callback is None
-    callback = callback or vidrush_mcp._OAuthCallbackServer("Drive Memory")
+    callback = callback or remote_oauth.OAuthCallbackServer("Drive Memory")
     try:
         auth = OAuthClientProvider(
             server_url=server_url,
@@ -301,7 +301,7 @@ async def _finish_remote_connect(pending, server_url: str) -> None:
         )
     finally:
         if pending.state:
-            vidrush_mcp._pending_oauth_by_state.pop(pending.state, None)
+            remote_oauth.pending_oauth_by_state.pop(pending.state, None)
         pending.done_event.set()
 
 
@@ -320,9 +320,9 @@ async def drive_memory_status():
 async def connect_drive_memory():
     server_url = _server_url()
     _write_state({"connected": False, "server_url": server_url, "tools": []})
-    public_url = vidrush_mcp._public_base_url()
+    public_url = remote_oauth.public_base_url()
     if public_url:
-        pending = vidrush_mcp._RemoteOAuthCallback(
+        pending = remote_oauth.RemoteOAuthCallback(
             public_url,
             callback_path="/v1/studio/drive-memory/oauth/callback",
         )
@@ -406,7 +406,7 @@ async def drive_memory_oauth_callback(
     error: str | None = None,
     error_description: str | None = None,
 ):
-    pending = vidrush_mcp._pending_oauth_by_state.get(state or "")
+    pending = remote_oauth.pending_oauth_by_state.get(state or "")
     if pending is None or pending.id not in _pending_drive_oauth:
         return HTMLResponse(
             "<!doctype html><title>Drive Memory</title>"
@@ -441,7 +441,7 @@ async def disconnect_drive_memory():
         if pending.task and not pending.task.done():
             pending.task.cancel()
         if pending.state:
-            vidrush_mcp._pending_oauth_by_state.pop(pending.state, None)
+            remote_oauth.pending_oauth_by_state.pop(pending.state, None)
     _pending_drive_oauth.clear()
     _DriveMemoryTokenStore().clear()
     state = _read_state()
