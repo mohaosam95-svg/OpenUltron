@@ -33,15 +33,24 @@ def _peer_tokens() -> dict[str, str]:
     try:
         value = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise HTTPException(503, "Agent collaboration credentials are misconfigured") from exc
+        raise HTTPException(
+            503, "Agent collaboration credentials are misconfigured"
+        ) from exc
     if not isinstance(value, dict) or not value:
         raise HTTPException(503, "Agent collaboration credentials are misconfigured")
     clean = {}
     for agent_id, token in value.items():
-        if (not isinstance(agent_id, str) or not agent_id
-                or len(agent_id) > 64 or not agent_id.replace("-", "").replace("_", "").isalnum()
-                or not isinstance(token, str) or len(token) < 32):
-            raise HTTPException(503, "Agent collaboration credentials are misconfigured")
+        if (
+            not isinstance(agent_id, str)
+            or not agent_id
+            or len(agent_id) > 64
+            or not agent_id.replace("-", "").replace("_", "").isalnum()
+            or not isinstance(token, str)
+            or len(token) < 32
+        ):
+            raise HTTPException(
+                503, "Agent collaboration credentials are misconfigured"
+            )
         clean[agent_id] = token
     return clean
 
@@ -98,9 +107,17 @@ def _database():
         db.close()
 
 
-def _event(db: sqlite3.Connection, task_id: str, actor: str, event: str, detail: str = "") -> None:
-    db.execute("INSERT INTO events(task_id,actor,event,detail,created_at) VALUES(?,?,?,?,?)",
-               (task_id, actor, event, detail[:4000], _now()))
+def _event(
+    db: sqlite3.Connection,
+    task_id: str,
+    actor: str,
+    event: str,
+    detail: str = "",
+) -> None:
+    db.execute(
+        "INSERT INTO events(task_id,actor,event,detail,created_at) VALUES(?,?,?,?,?)",
+        (task_id, actor, event, detail[:4000], _now()),
+    )
 
 
 def _task(row: sqlite3.Row) -> dict[str, Any]:
@@ -115,7 +132,9 @@ def _local_actor() -> str:
     return actor
 
 
-def delegate_for_local_agent(assigned_to: str, title: str, description: str) -> dict[str, Any]:
+def delegate_for_local_agent(
+    assigned_to: str, title: str, description: str
+) -> dict[str, Any]:
     actor = _local_actor()
     if assigned_to not in _peer_tokens() or assigned_to == actor:
         raise ValueError("Choose another configured agent as the recipient")
@@ -145,7 +164,9 @@ def list_for_local_agent(box: str = "inbox", limit: int = 30) -> list[dict[str, 
     elif box == "all":
         query, args = query + " WHERE created_by=? OR assigned_to=?", (actor, actor)
     with _lock, _database() as db:
-        rows = db.execute(query + " ORDER BY created_at DESC LIMIT ?", (*args, limit)).fetchall()
+        rows = db.execute(
+            query + " ORDER BY created_at DESC LIMIT ?", (*args, limit)
+        ).fetchall()
     return [_task(row) for row in rows]
 
 
@@ -161,14 +182,21 @@ def claim_for_local_agent(task_id: str) -> dict[str, Any]:
             raise ValueError("Task is not available to claim")
         now = _now()
         db.execute(
-            "UPDATE tasks SET status='claimed',claimed_by=?,claimed_at=?,updated_at=? WHERE id=?",
+            (
+                "UPDATE tasks SET status='claimed',"
+                "claimed_by=?,claimed_at=?,updated_at=? WHERE id=?"
+            ),
             (actor, now, now, task_id),
         )
         _event(db, task_id, actor, "claimed")
-        return _task(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+        return _task(
+            db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        )
 
 
-def complete_for_local_agent(task_id: str, status: str, result: str = "") -> dict[str, Any]:
+def complete_for_local_agent(
+    task_id: str, status: str, result: str = ""
+) -> dict[str, Any]:
     actor = _local_actor()
     if status not in {"completed", "failed"}:
         raise ValueError("status must be completed or failed")
@@ -177,7 +205,9 @@ def complete_for_local_agent(task_id: str, status: str, result: str = "") -> dic
         if row is None:
             raise ValueError("Task not found")
         if row["assigned_to"] != actor or row["claimed_by"] != actor:
-            raise PermissionError("Only the agent that claimed this task can complete it")
+            raise PermissionError(
+                "Only the agent that claimed this task can complete it"
+            )
         if row["status"] != "claimed":
             raise ValueError("Task is not currently claimed")
         now = _now()
@@ -209,7 +239,10 @@ def collaboration_status(authorization: str | None = Header(default=None)):
 
 
 @router.post("/tasks")
-def delegate_task(body: DelegateRequest, authorization: str | None = Header(default=None)):
+def delegate_task(
+    body: DelegateRequest,
+    authorization: str | None = Header(default=None),
+):
     actor = _identity(authorization)
     peers = _peer_tokens()
     if body.assigned_to not in peers or body.assigned_to == actor:
@@ -278,12 +311,16 @@ def complete_task(task_id: str, body: CompleteRequest,
         if row is None:
             raise HTTPException(404, "Task not found")
         if row["assigned_to"] != actor or row["claimed_by"] != actor:
-            raise HTTPException(403, "Only the agent that claimed this task can complete it")
+            raise HTTPException(
+                403, "Only the agent that claimed this task can complete it"
+            )
         if row["status"] != "claimed":
             raise HTTPException(409, "Task is not currently claimed")
         now = _now()
-        db.execute("UPDATE tasks SET status=?,result=?,updated_at=?,completed_at=? WHERE id=?",
-                   (body.status, body.result, now, now, task_id))
+        db.execute(
+            "UPDATE tasks SET status=?,result=?,updated_at=?,completed_at=? WHERE id=?",
+            (body.status, body.result, now, now, task_id),
+        )
         _event(db, task_id, actor, body.status, body.result[:4000])
         updated = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
     return _task(updated)
@@ -301,7 +338,10 @@ def task_events(task_id: str, authorization: str | None = Header(default=None)):
         if actor not in {task["created_by"], task["assigned_to"]}:
             raise HTTPException(403, "Task is not shared with this agent")
         rows = db.execute(
-            "SELECT actor,event,detail,created_at FROM events WHERE task_id=? ORDER BY id",
+            (
+                "SELECT actor,event,detail,created_at FROM events "
+                "WHERE task_id=? ORDER BY id"
+            ),
             (task_id,),
         ).fetchall()
     return {"events": [dict(row) for row in rows]}
