@@ -39,3 +39,17 @@ def test_audio_search_license_filter_excludes_nc_and_nd():
     assert not _license_is_editable("CC BY-NC 4.0")
     assert not _license_is_editable("CC BY-ND 4.0")
     assert not _license_is_editable("CC BY-SA-NC 4.0")
+
+
+def test_render_command_uses_individual_scene_durations(tmp_path):
+    images = [tmp_path / "one.jpg", tmp_path / "two.jpg", tmp_path / "three.jpg"]
+    output = tmp_path / "timed.mp4"
+    command = _build_ffmpeg_command(
+        "ffmpeg", images, output, 1080, 1920, 5,
+        scene_durations=[3, 7, 4],
+    )
+    # Each still image receives its own duration; the final timeline is 14 s.
+    assert command.count("-t") == 4
+    assert command[command.index("-t") + 1] == "3"
+    assert command[command.index("-t", command.index("-t") + 2) + 1] == "7"
+    assert command[-3] == "14"
