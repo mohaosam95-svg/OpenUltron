@@ -121,7 +121,7 @@ export function StudioPage() {
       const finalScript = reviewed.choices?.[0]?.message?.content;
       if (!finalScript) throw new Error('El revisor no devolvió la versión final.');
       setScript(finalScript);
-      const narration = finalScript.match(/NARRACIÓN COMPLETA\\s*[:\\n]([\\s\\S]*?)(?=\\n(?:FUENTES|VERIFICACIÓN|HASHTAGS|DESCRIPCIÓN)\\b|$)/i);
+      const narration = finalScript.match(/NARRACIÓN COMPLETA\s*[:\n]([\s\S]*?)(?=\n(?:FUENTES|VERIFICACIÓN|HASHTAGS|DESCRIPCIÓN)\b|$)/i);
       setNarrationText(narration?.[1]?.trim() || '');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
