@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ultron.server.studio_render import _build_ffmpeg_command
+from ultron.server.studio_render import _build_ffmpeg_command, _license_is_editable
 
 
 def test_render_command_builds_vertical_h264_with_audio_mix(tmp_path):
@@ -31,3 +31,14 @@ def test_render_command_supports_silent_video(tmp_path):
     assert "-an" in command
     assert "[vout]" in command
     assert "amix=" not in " ".join(command)
+
+
+
+def test_audio_search_license_filter_excludes_nc_and_nd():
+    assert _license_is_editable("CC0 1.0")
+    assert _license_is_editable("Public domain")
+    assert _license_is_editable("CC BY 4.0")
+    assert _license_is_editable("CC BY-SA 4.0")
+    assert not _license_is_editable("CC BY-NC 4.0")
+    assert not _license_is_editable("CC BY-ND 4.0")
+    assert not _license_is_editable("CC BY-SA-NC 4.0")
