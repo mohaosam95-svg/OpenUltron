@@ -13,9 +13,8 @@ from html import unescape
 from pathlib import Path
 from typing import Literal
 
-import httpx
-
 from fastapi import APIRouter, HTTPException
+import httpx
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -42,12 +41,19 @@ class RenderRequest(BaseModel):
 
 
 def _asset_path(project: dict, asset_id: str, extensions: set[str]) -> Path:
-    asset = next((a for a in project.get("assets", []) if a.get("id") == asset_id), None)
+    asset = next(
+        (a for a in project.get("assets", []) if a.get("id") == asset_id),
+        None,
+    )
     if asset is None:
         raise HTTPException(status_code=404, detail="Archivo del proyecto no encontrado")
     path = Path(asset.get("path", "")).resolve()
     media_root = (studio._data_dir() / "media").resolve()
-    if path.parent != media_root or path.suffix.lower() not in extensions or not path.is_file():
+    if (
+        path.parent != media_root
+        or path.suffix.lower() not in extensions
+        or not path.is_file()
+    ):
         raise HTTPException(status_code=415, detail="El archivo no es un recurso multimedia válido")
     return path
 
@@ -87,10 +93,19 @@ def _build_ffmpeg_command(
         label, volume = audio_inputs[0]
         filters.append(f"[{label}]volume={volume}[aout]")
     elif len(audio_inputs) > 1:
-        labels = "".join(f"[{label}]" for label, _ in audio_inputs)
-        volumes = "".join(f"[{label}]volume={volume}[mix{i}];" for i, (label, volume) in enumerate(audio_inputs))
-        filters.append(volumes + "".join(f"[mix{i}]" for i in range(len(audio_inputs))) +
-                       f"amix=inputs={len(audio_inputs)}:duration=first:dropout_transition=2[aout]")
+        volumes = "".join(
+            f"[{label}]volume={volume}[mix{i}];"
+            for i, (label, volume) in enumerate(audio_inputs)
+        )
+        mixed_inputs = "".join(
+            f"[mix{i}]" for i in range(len(audio_inputs))
+        )
+        filters.append(
+            volumes
+            + mixed_inputs
+            + f"amix=inputs={len(audio_inputs)}:duration=first:"
+            "dropout_transition=2[aout]"
+        )
     command.extend(["-filter_complex", ";".join(filters), "-map", "[vout]"])
     if audio_inputs:
         command.extend(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"])
@@ -106,7 +121,13 @@ def _build_ffmpeg_command(
 
 def _render(command: list[str], output: Path) -> None:
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=900,
+            check=False,
+        )
     except subprocess.TimeoutExpired as exc:
         output.unlink(missing_ok=True)
         raise HTTPException(status_code=504, detail="El render superó el límite de 15 minutos") from exc
@@ -155,7 +176,10 @@ async def search_free_audio(q: str, limit: int = 12):
             response.raise_for_status()
             payload = response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="No se pudo consultar la biblioteca de audio libre") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudo consultar la biblioteca de audio libre",
+        ) from exc
 
     pages = payload.get("query", {}).get("pages", [])
     results = []
@@ -176,9 +200,9 @@ async def search_free_audio(q: str, limit: int = 12):
             "artist": _metadata_value(metadata, "Artist", "Autor no indicado"),
             "license": license_name,
             "license_url": _metadata_value(metadata, "LicenseUrl"),
-            "description_url": page.get("canonicalurl") or (
-                "https://commons.wikimedia.org/wiki/" + str(page.get("title", "")).replace(" ", "_")
-            ),
+            "description_url": page.get("canonicalurl")
+            or "https://commons.wikimedia.org/wiki/"
+            + str(page.get("title", "")).replace(" ", "_"),
             "source": "Wikimedia Commons",
         })
         if len(results) >= limit:
@@ -190,29 +214,61 @@ async def search_free_audio(q: str, limit: int = 12):
 async def render_project(project_id: str, body: RenderRequest):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise HTTPException(status_code=503, detail="FFmpeg no está instalado. Instala FFmpeg para habilitar el render.")
+        raise HTTPException(
+            status_code=503,
+            detail="FFmpeg no está instalado. Instala FFmpeg para habilitar el render.",
+        )
     with studio._lock:
         data = studio._read()
-        project = next((p for p in data["projects"] if p.get("id") == project_id), None)
+        project = next(
+            (p for p in data["projects"] if p.get("id") == project_id),
+            None,
+        )
         if project is None:
             raise HTTPException(status_code=404, detail="Proyecto no encontrado")
         if len(set(body.scene_asset_ids)) != len(body.scene_asset_ids):
             raise HTTPException(status_code=400, detail="No repitas la misma imagen como escena")
-        images = [_asset_path(project, asset_id, _IMAGE_EXTENSIONS) for asset_id in body.scene_asset_ids]
-        narration = _asset_path(project, body.narration_asset_id, _AUDIO_EXTENSIONS) if body.narration_asset_id else None
-        music = _asset_path(project, body.music_asset_id, _AUDIO_EXTENSIONS) if body.music_asset_id else None
+        images = [
+            _asset_path(project, asset_id, _IMAGE_EXTENSIONS)
+            for asset_id in body.scene_asset_ids
+        ]
+        narration = (
+            _asset_path(project, body.narration_asset_id, _AUDIO_EXTENSIONS)
+            if body.narration_asset_id
+            else None
+        )
+        music = (
+            _asset_path(project, body.music_asset_id, _AUDIO_EXTENSIONS)
+            if body.music_asset_id
+            else None
+        )
         width, height = _FORMATS[body.format]
         output_id = uuid.uuid4().hex
         output = studio._data_dir() / "media" / f"render-{output_id}.mp4"
         command = _build_ffmpeg_command(
-            ffmpeg, images, output, width, height, body.scene_seconds,
-            narration, music, body.narration_volume, body.music_volume,
+            ffmpeg,
+            images,
+            output,
+            width,
+            height,
+            body.scene_seconds,
+            narration,
+            music,
+            body.narration_volume,
+            body.music_volume,
         )
 
     await run_in_threadpool(_render, command, output)
     asset = {
         "id": output_id,
-        "filename": (re.sub(r"[^a-zA-Z0-9._-]+", "-", str(project.get("title") or "ultron-video")).strip("-")[:80] or "ultron-video") + ".mp4",
+        "filename": (
+            re.sub(
+                r"[^a-zA-Z0-9._-]+",
+                "-",
+                str(project.get("title") or "ultron-video"),
+            ).strip("-")[:80]
+            or "ultron-video"
+        ) + ".mp4",
         "path": str(output),
         "size_bytes": output.stat().st_size,
         "content_type": "video/mp4",
@@ -223,7 +279,10 @@ async def render_project(project_id: str, body: RenderRequest):
     }
     with studio._lock:
         latest = studio._read()
-        current = next((p for p in latest["projects"] if p.get("id") == project_id), None)
+        current = next(
+            (p for p in latest["projects"] if p.get("id") == project_id),
+            None,
+        )
         if current is None:
             output.unlink(missing_ok=True)
             raise HTTPException(status_code=409, detail="El proyecto se eliminó durante el render")
