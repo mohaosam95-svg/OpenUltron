@@ -53,3 +53,16 @@ def test_render_command_uses_individual_scene_durations(tmp_path):
     assert command[command.index("-t") + 1] == "3"
     assert command[command.index("-t", command.index("-t") + 2) + 1] == "7"
     assert command[-2] == "14"
+
+
+def test_render_command_loops_video_clips_for_selected_duration(tmp_path):
+    clip = tmp_path / "clip.mp4"
+    output = tmp_path / "clip-render.mp4"
+    command = _build_ffmpeg_command(
+        "ffmpeg", [clip], output, 1080, 1920, 5,
+        scene_durations=[9],
+    )
+    assert "-stream_loop" in command
+    assert "-loop" not in command
+    assert command[command.index("-t") + 1] == "9"
+    assert command[-2] == "9"
