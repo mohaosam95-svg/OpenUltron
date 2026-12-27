@@ -492,6 +492,56 @@ def _metadata_text(metadata: dict[str, Any], key: str, fallback: str = "") -> st
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", str(raw)))).strip() or fallback
 
 
+@router.post("/projects/{project_id}/audio/suggest")
+async def suggest_project_audio(project_id: str, request: Request):
+    """Use Ultron's active model to propose search terms, never to auto-select audio."""
+    engine = getattr(request.app.state, "engine", None)
+    if engine is None or not callable(getattr(engine, "generate", None)):
+        raise HTTPException(status_code=503, detail="Configura un motor de IA para sugerir audio")
+    with _lock:
+        data = _read()
+        project = next((item for item in data["projects"] if item.get("id") == project_id), None)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+        category = next(
+            (item for item in data["categories"] if item.get("id") == project.get("category_id")),
+            {"name": "General", "audio_policy": "contextual"},
+        )
+        snapshot = dict(project)
+    policy = category.get("audio_policy", "contextual")
+    prompt = (
+        "Propón una búsqueda breve (máximo 8 palabras) para encontrar audio real "
+        "en una biblioteca de archivos con licencia abierta. Devuelve solo las "
+        "palabras de búsqueda, sin comillas ni explicación. No inventes nombres "
+        "de canciones ni autores. Política obligatoria: " + policy + ". "
+        "Si nasheed_only, busca solo nasheed apropiado, recitación o ambiente; "
+        "si no_music, busca solo ambiente/sonidos/voz sin música; "
+        "si music_ok, puede ser música instrumental adecuada; si contextual, "
+        "elige el tipo de audio más coherente con la historia. "
+        f"Título: {snapshot.get('title', '')}. "
+        f"Brief: {snapshot.get('prompt', '')}. "
+        f"Guion: {str(snapshot.get('script', ''))[:3500]}. "
+        f"Idioma: {snapshot.get('language', 'es')}."
+    )
+    import asyncio
+
+    model = getattr(request.app.state, "model", "") or None
+    try:
+        result = await asyncio.to_thread(
+            engine.generate,
+            [{"role": "user", "content": prompt}],
+            **({"model": model} if model else {}),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="No se pudo sugerir audio para este proyecto") from exc
+    content = result.get("content", "") if isinstance(result, dict) else str(result)
+    query = re.sub(r"[\r\n\"']+", " ", content).strip(" .,:;")
+    query = re.sub(r"\s+", " ", query)[:100].strip()
+    if len(query) < 2:
+        raise HTTPException(status_code=502, detail="La IA no devolvió una búsqueda de audio válida")
+    return {"query": query, "audio_policy": policy, "category": category.get("name", "General")}
+
+
 @router.get("/audio/search")
 async def search_audio(
     q: str = Query(min_length=2, max_length=100),
