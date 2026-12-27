@@ -1069,8 +1069,14 @@ def test_audio_search_returns_only_direct_commons_audio(monkeypatch):
                             "title": "File:NonCommercial.ogg",
                             "imageinfo": [
                                 {
-                                    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/NonCommercial.ogg",
-                                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:NonCommercial.ogg",
+                                    "url": (
+                                        "https://upload.wikimedia.org/"
+                                        "wikipedia/commons/a/a2/NonCommercial.ogg"
+                                    ),
+                                    "descriptionurl": (
+                                        "https://commons.wikimedia.org/"
+                                        "wiki/File:NonCommercial.ogg"
+                                    ),
                                     "mime": "audio/ogg",
                                     "size": 1234,
                                     "extmetadata": {
@@ -1166,7 +1172,10 @@ def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
                         "title": "File:Nasheed test.ogg",
                         "imageinfo": [{
                             "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.ogg",
-                            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nasheed%20test.ogg",
+                            "descriptionurl": (
+                                "https://commons.wikimedia.org/"
+                                "wiki/File:Nasheed%20test.ogg"
+                            ),
                             "mime": "audio/ogg",
                             "size": 3,
                             "extmetadata": {
@@ -1174,7 +1183,9 @@ def test_audio_import_saves_file_and_license_attribution(monkeypatch, tmp_path):
                                 "Artist": {"value": "Author"},
                                 "Attribution": {"value": "Author, CC BY 4.0"},
                                 "AttributionRequired": {"value": "true"},
-                                "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0/"},
+                                "LicenseUrl": {
+                                    "value": "https://creativecommons.org/licenses/by/4.0/"
+                                },
                             },
                         }],
                     }]
