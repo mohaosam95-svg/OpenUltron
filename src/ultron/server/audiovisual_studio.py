@@ -616,6 +616,19 @@ async def search_audio(
             )
             response.raise_for_status()
             payload = response.json()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in {429, 503}:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Wikimedia Commons está limitando las búsquedas. "
+                    "Espera un momento y vuelve a intentarlo."
+                ),
+            ) from exc
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudo consultar la biblioteca pública de audio.",
+        ) from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
             status_code=502,
