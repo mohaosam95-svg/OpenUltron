@@ -1,27 +1,27 @@
 name: Temporary Ruff formatting
 
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [feat/audiovisual-studio-release-ci]
 
 permissions:
   contents: write
 
 jobs:
   format:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/audiovisual-studio-release-ci'
+    if: github.ref_name == 'feat/audiovisual-studio-release-ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v7
       - name: Format Python source and tests
         run: uvx --from ruff==0.17.5 ruff format src tests
       - name: Commit formatting
         env:
-          BRANCH: ${{ github.event.pull_request.head.ref }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           if git diff --quiet; then
             echo "All Python files are already formatted."
