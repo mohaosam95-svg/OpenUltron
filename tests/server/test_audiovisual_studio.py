@@ -1066,6 +1066,21 @@ def test_audio_search_returns_only_direct_commons_audio(monkeypatch):
                         },
                         {
                             "pageid": 2,
+                            "title": "File:NonCommercial.ogg",
+                            "imageinfo": [
+                                {
+                                    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/NonCommercial.ogg",
+                                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:NonCommercial.ogg",
+                                    "mime": "audio/ogg",
+                                    "size": 1234,
+                                    "extmetadata": {
+                                        "LicenseShortName": {"value": "CC BY-NC 4.0"},
+                                    },
+                                }
+                            ],
+                        },
+                        {
+                            "pageid": 3,
                             "title": "File:Bad.ogg",
                             "imageinfo": [
                                 {
