@@ -8,6 +8,7 @@ through official platform authorization flows.
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import os
@@ -230,6 +231,15 @@ async def get_studio(request: Request):
             "configured": getattr(request.app.state, "engine", None) is not None,
             "mode": getattr(request.app.state, "engine_name", "") or "ultron-engine",
             "model": getattr(request.app.state, "model", ""),
+        },
+        "visual_generation": {
+            "configured": bool(
+                getattr(request.app.state, "image_generation_client", None)
+                or os.environ.get("OPENAI_API_KEY", "").strip()
+            ),
+            "provider": "OpenAI Images API",
+            "model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1"),
+            "clip_renderer": bool(shutil.which("ffmpeg")),
         },
         "platforms": [
             {
@@ -473,6 +483,257 @@ async def generate_project_scenes(
         "project_id": project_id,
         "scenes": [scene.model_dump() for scene in scenes],
         "duration_seconds": total,
+    }
+
+
+
+class VisualGenerationRequest(BaseModel):
+    scene_indices: list[int] = Field(default_factory=list, max_length=20)
+
+
+def _studio_image_client(request: Request):
+    injected = getattr(request.app.state, "image_generation_client", None)
+    if injected is not None:
+        return injected
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    try:
+        from openai import OpenAI
+
+        return OpenAI(api_key=api_key)
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Instala el extra de OpenAI para activar la generación visual.",
+        ) from exc
+
+
+def _generate_scene_image(client: Any, prompt: str, size: str) -> bytes:
+    response = client.images.generate(
+        model=os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1"),
+        prompt=prompt,
+        size=size,
+        quality="medium",
+        n=1,
+    )
+    encoded = response.data[0].b64_json
+    if not encoded:
+        raise RuntimeError("El proveedor no devolvió la imagen en base64")
+    return base64.b64decode(encoded, validate=True)
+
+
+async def _create_motion_clip(
+    image_path: Path, clip_path: Path, duration: float, width: int, height: int
+) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise HTTPException(
+            status_code=503,
+            detail="FFmpeg es necesario para convertir las imágenes en clips MP4.",
+        )
+    frames = max(24, int(duration * 24))
+    filter_graph = (
+        f"scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase,"
+        f"crop={width * 2}:{height * 2},"
+        f"zoompan=z='min(zoom+0.0007,1.08)':d={frames}:"
+        f"s={width}x{height}:fps=24,format=yuv420p"
+    )
+    process = await asyncio.create_subprocess_exec(
+        ffmpeg,
+        "-y",
+        "-loop", "1",
+        "-i", str(image_path),
+        "-t", str(duration),
+        "-vf", filter_graph,
+        "-an",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        str(clip_path),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, stderr = await asyncio.wait_for(process.communicate(), timeout=180)
+    except TimeoutError:
+        process.kill()
+        await process.wait()
+        clip_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=504, detail="La creación del clip agotó el tiempo.")
+    if process.returncode != 0 or not clip_path.is_file() or clip_path.stat().st_size == 0:
+        clip_path.unlink(missing_ok=True)
+        detail = stderr.decode("utf-8", errors="replace")[-1200:]
+        raise HTTPException(
+            status_code=502,
+            detail=f"FFmpeg no pudo crear el clip de la escena: {detail}",
+        )
+
+
+@router.post("/projects/{project_id}/generate-visuals")
+async def generate_project_visuals(
+    project_id: str,
+    body: VisualGenerationRequest,
+    request: Request,
+):
+    """Generate original scene artwork and animate each still into an MP4 clip."""
+    client = _studio_image_client(request)
+    if client is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "La generación visual necesita OPENAI_API_KEY en el entorno del "
+                "servidor o un cliente image_generation_client configurado."
+            ),
+        )
+    if not shutil.which("ffmpeg"):
+        raise HTTPException(
+            status_code=503,
+            detail="Instala FFmpeg para producir los clips MP4 de cada imagen.",
+        )
+    with _lock:
+        data = _read()
+        project = next((p for p in data["projects"] if p.get("id") == project_id), None)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+        scenes = list(project.get("scene_plan") or [])
+        category = next(
+            (item for item in data["categories"] if item.get("id") == project.get("category_id")),
+            {"name": "General"},
+        )
+        snapshot = dict(project)
+    if not scenes:
+        raise HTTPException(status_code=409, detail="Genera primero el plan de escenas.")
+    selected = set(body.scene_indices) if body.scene_indices else {
+        int(scene["index"]) for scene in scenes
+    }
+    available = {int(scene["index"]) for scene in scenes}
+    if not selected or not selected.issubset(available):
+        raise HTTPException(status_code=400, detail="La selección contiene escenas no válidas.")
+    if len(selected) > 20:
+        raise HTTPException(status_code=400, detail="Genera como máximo 20 escenas por lote.")
+    size_by_format = {
+        "vertical": (1024, 1536, "1024x1536"),
+        "horizontal": (1536, 1024, "1536x1024"),
+        "square": (1024, 1024, "1024x1024"),
+    }
+    width, height, image_size = size_by_format.get(snapshot.get("format"), size_by_format["vertical"])
+    media_dir = _data_dir() / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    created: list[dict[str, Any]] = []
+    import asyncio
+
+    try:
+        for scene in scenes:
+            scene_index = int(scene["index"])
+            if scene_index not in selected:
+                continue
+            visual_prompt = str(scene.get("visual_prompt", "")).strip()
+            if not visual_prompt:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"La escena {scene_index} no tiene descripción visual.",
+                )
+            religious_guard = ""
+            if snapshot.get("category_id") == "islamic":
+                religious_guard = (
+                    " Islamic-content safety: do not depict any prophet or messenger, "
+                    "do not invent Quranic or hadith text, do not place pseudo-Arabic "
+                    "calligraphy or fabricated religious quotations in the image. "
+                    "Use respectful symbolic landscapes, architecture, objects and "
+                    "non-identifiable environments where appropriate."
+                )
+            prompt = (
+                "Create one original, cinematic production still for a professional "
+                "video. No text, captions, logos, watermarks, borders or UI. "
+                "Keep visual continuity with this project's art direction. "
+                f"Project: {snapshot.get('title', '')}. "
+                f"Category: {category.get('name', 'General')}. "
+                f"Scene {scene_index}: {visual_prompt}. "
+                f"Overall brief: {snapshot.get('prompt', '')}. "
+                f"Aspect ratio target: {snapshot.get('format', 'vertical')}. "
+                "Use a clear focal subject, intentional composition, coherent "
+                "lighting, detailed environment and a visually readable action."
+                + religious_guard
+            )
+            image_bytes = await asyncio.to_thread(
+                _generate_scene_image, client, prompt, image_size
+            )
+            if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"El proveedor devolvió un formato de imagen no válido en escena {scene_index}.",
+                )
+            image_id = uuid.uuid4().hex
+            image_path = media_dir / f"{image_id}.png"
+            image_path.write_bytes(image_bytes)
+            image_asset = {
+                "id": image_id,
+                "filename": f"escena-{scene_index:02d}-generada.png",
+                "path": str(image_path),
+                "size_bytes": len(image_bytes),
+                "content_type": "image/png",
+                "created_at": _now(),
+                "generated": True,
+                "scene_index": scene_index,
+                "asset_type": "generated_image",
+            }
+            created.append(image_asset)
+            clip_id = uuid.uuid4().hex
+            clip_path = media_dir / f"{clip_id}.mp4"
+            duration = float(scene.get("duration_seconds", 5))
+            await _create_motion_clip(image_path, clip_path, duration, width, height)
+            clip_asset = {
+                "id": clip_id,
+                "filename": f"escena-{scene_index:02d}-animada.mp4",
+                "path": str(clip_path),
+                "size_bytes": clip_path.stat().st_size,
+                "content_type": "video/mp4",
+                "created_at": _now(),
+                "generated": True,
+                "scene_index": scene_index,
+                "asset_type": "generated_clip",
+            }
+            created.append(clip_asset)
+    except Exception:
+        for asset in created:
+            Path(asset["path"]).unlink(missing_ok=True)
+        raise
+
+    with _lock:
+        latest = _read()
+        target = next((p for p in latest["projects"] if p.get("id") == project_id), None)
+        if target is None:
+            for asset in created:
+                Path(asset["path"]).unlink(missing_ok=True)
+            raise HTTPException(status_code=404, detail="El proyecto se eliminó durante la generación.")
+        target.setdefault("assets", []).extend(created)
+        timeline = list(target.get("timeline") or [])
+        for asset in created:
+            if asset["asset_type"] == "generated_clip":
+                timeline.append({
+                    "asset_id": asset["id"],
+                    "duration_seconds": float(
+                        next(s["duration_seconds"] for s in scenes if int(s["index"]) == asset["scene_index"])
+                    ),
+                    "trim_start_seconds": 0,
+                })
+        if sum(float(item["duration_seconds"]) for item in timeline) > 5400:
+            for asset in created:
+                Path(asset["path"]).unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail="La línea de tiempo superaría 90 minutos.")
+        target["timeline"] = timeline
+        target["updated_at"] = _now()
+        _write(latest)
+    return {
+        "project_id": project_id,
+        "assets": [
+            {key: value for key, value in asset.items() if key != "path"}
+            for asset in created
+        ],
+        "timeline": target["timeline"],
+        "generated_scenes": sorted(selected),
     }
 
 
