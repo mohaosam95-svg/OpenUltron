@@ -119,7 +119,7 @@ export function AudioLibraryPanel({ projectId, audioPolicy, onImported }: Props)
         <div className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}><Music2 size={19}/></div>
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Biblioteca de audio independiente</h2>
-          <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Busca, escucha y guarda audios sin tener que crear un vídeo primero. Fuente: Wikimedia Commons.</p>
+          <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>Busca y escucha audios independientemente. Para guardarlos en tu biblioteca de proyectos, selecciona primero el vídeo al que quieres añadirlos. Fuente: Wikimedia Commons.</p>
         </div>
       </div>
 
@@ -139,6 +139,7 @@ export function AudioLibraryPanel({ projectId, audioPolicy, onImported }: Props)
       <div className="flex flex-wrap gap-2 mt-3">
         {['nasheed', 'Quran recitation', 'nature ambience', 'cinematic sound'].map(term => <button key={term} type="button" onClick={() => { setQuery(term); void search(term); }} className="rounded-full border px-3 py-1.5 text-[11px]" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>{term}</button>)}
       </div>
+      {!projectId && <p className="text-xs mt-3" style={{ color: 'var(--color-text-secondary)' }}>Puedes buscar y escuchar ahora. Para guardar una pista, abre o crea un vídeo y vuelve a seleccionarla aquí.</p>}
 
       {error && <p role="status" className="text-xs mt-3" style={{ color: 'var(--color-error)' }}>{error}</p>}
       {searched && !loading && !results.length && !error && <p className="text-xs mt-4" style={{ color: 'var(--color-text-secondary)' }}>No hay resultados para esta búsqueda.</p>}
