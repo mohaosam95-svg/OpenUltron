@@ -97,6 +97,88 @@ def test_generate_scenes_rejects_malformed_engine_output(monkeypatch, tmp_path):
     assert getattr(error.value, "status_code", None) == 502
 
 
+def test_generate_visuals_creates_original_image_and_motion_clip(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(studio, "_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(studio.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    state = studio._read()
+    state["projects"].append(
+        {
+            "id": "visual-project",
+            "title": "Paisajes",
+            "category_id": "islamic",
+            "prompt": "Un vídeo educativo con imágenes simbólicas",
+            "format": "vertical",
+            "scene_plan": [
+                {
+                    "index": 1,
+                    "duration_seconds": 12,
+                    "visual_prompt": "Un paisaje de montaña al amanecer",
+                    "narration": "La creación invita a reflexionar.",
+                    "on_screen_text": "Reflexiona",
+                    "transition": "fade",
+                }
+            ],
+            "assets": [],
+            "timeline": [],
+        }
+    )
+    studio._write(state)
+    captured = {}
+
+    def fake_generate(client, prompt, size):
+        captured["prompt"] = prompt
+        captured["size"] = size
+        return b"\\x89PNG\\r\\n\\x1a\\nimage-data"
+
+    async def fake_clip(image_path, clip_path, duration, width, height):
+        assert image_path.is_file()
+        assert duration == 12
+        assert (width, height) == (1024, 1536)
+        clip_path.write_bytes(b"mp4-data")
+
+    monkeypatch.setattr(studio, "_generate_scene_image", fake_generate)
+    monkeypatch.setattr(studio, "_create_motion_clip", fake_clip)
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(image_generation_client=object())
+        )
+    )
+    result = asyncio.run(
+        studio.generate_project_visuals(
+            "visual-project", studio.VisualGenerationRequest(), request
+        )
+    )
+
+    saved = studio._read()["projects"][0]
+    assert len(result["assets"]) == 2
+    assert {asset["asset_type"] for asset in result["assets"]} == {
+        "generated_image",
+        "generated_clip",
+    }
+    assert len(saved["timeline"]) == 1
+    assert saved["timeline"][0]["duration_seconds"] == 12
+    assert "do not depict any prophet" in captured["prompt"]
+    assert captured["size"] == "1024x1536"
+    assert all((tmp_path / "media" / f"{asset['id']}{'.png' if asset['asset_type'] == 'generated_image' else '.mp4'}").is_file() for asset in result["assets"])
+
+
+def test_generate_visuals_requires_image_provider(monkeypatch, tmp_path):
+    _isolated_store(monkeypatch, tmp_path)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(studio, "_studio_image_client", lambda request: None)
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(image_generation_client=None))
+    )
+    with pytest.raises(Exception) as error:
+        asyncio.run(
+            studio.generate_project_visuals(
+                "missing", studio.VisualGenerationRequest(), request
+            )
+        )
+    assert getattr(error.value, "status_code", None) == 503
+
+
 def test_initial_categories_and_atomic_roundtrip(monkeypatch, tmp_path):
     _isolated_store(monkeypatch, tmp_path)
     state = studio._read()
