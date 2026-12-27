@@ -193,6 +193,20 @@ def test_generate_scene_image_uses_current_image_api_and_decodes_png(monkeypatch
     assert captured["extra_body"] == {"output_format": "png"}
 
 
+def test_ffmpeg_executable_prefers_system_binary(monkeypatch):
+    monkeypatch.setattr(studio.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    assert studio._ffmpeg_executable() == "/usr/bin/ffmpeg"
+
+
+def test_ffmpeg_executable_falls_back_to_bundled_binary(monkeypatch, tmp_path):
+    bundled = tmp_path / "ffmpeg"
+    bundled.write_bytes(b"binary")
+    fake_module = SimpleNamespace(get_ffmpeg_exe=lambda: str(bundled))
+    monkeypatch.setattr(studio.shutil, "which", lambda name: None)
+    monkeypatch.setitem(sys.modules, "imageio_ffmpeg", fake_module)
+    assert studio._ffmpeg_executable() == str(bundled)
+
+
 def test_generate_visuals_requires_image_provider(monkeypatch, tmp_path):
     _isolated_store(monkeypatch, tmp_path)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
