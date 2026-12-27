@@ -698,11 +698,13 @@ def _get_mcp_tools_locked(
     openai_tools: List[Dict[str, Any]] = []
     adapters_by_name: Dict[str, Any] = {}
 
-    try:
-        app_config = load_config()
-    except Exception as exc:
-        logger.warning("Failed to load config for MCP discovery: %s", exc)
-        return openai_tools, adapters_by_name
+    app_config = getattr(app_state, "config", None)
+    if app_config is None:
+        try:
+            app_config = load_config()
+        except Exception as exc:
+            logger.warning("Failed to load config for MCP discovery: %s", exc)
+            return openai_tools, adapters_by_name
 
     if not app_config.tools.mcp.enabled or not app_config.tools.mcp.servers:
         return openai_tools, adapters_by_name
