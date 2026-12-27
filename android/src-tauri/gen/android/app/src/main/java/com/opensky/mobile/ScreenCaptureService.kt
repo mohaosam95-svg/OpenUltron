@@ -23,6 +23,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -36,6 +37,7 @@ import kotlin.math.min
  * notification; stopping the service releases projection, display and image buffers.
  */
 class ScreenCaptureService : Service() {
+    private val liveFrameRateGate = LiveFrameRateGate()
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
@@ -135,6 +137,8 @@ class ScreenCaptureService : Service() {
     }
 
     private fun publish(image: Image) {
+        // Bound live AI screen sharing to 10 FPS; acquireLatestImage drops stale frames.
+        if (!liveFrameRateGate.shouldPublish(SystemClock.elapsedRealtimeNanos())) return
         val plane = image.planes.firstOrNull() ?: return
         val pixelStride = plane.pixelStride
         val rowStride = plane.rowStride
@@ -211,6 +215,7 @@ class ScreenCaptureService : Service() {
         runCatching { activeProjection?.stop() }
         runCatching { worker?.quitSafely() }; worker = null; handler = null
         latestFrame = null
+        liveFrameRateGate.reset()
         isActive = false
         listeners.clear()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
