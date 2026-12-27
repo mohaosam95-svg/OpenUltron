@@ -7,17 +7,21 @@ through official platform authorization flows.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
 import tempfile
+from urllib.parse import urlsplit
+
+import httpx
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -29,18 +33,21 @@ _DEFAULT_CATEGORIES = [
         "name": "Vídeos islámicos",
         "description": "Contenido islámico revisado y educativo",
         "color": "#16a37a",
+        "audio_policy": "nasheed_only",
     },
     {
         "id": "interesting",
-        "name": "Vídeos interesantes",
-        "description": "Historias, ciencia y curiosidades",
+        "name": "Entretenimiento",
+        "description": "Historias, humor, curiosidades y entretenimiento",
         "color": "#6d7cff",
+        "audio_policy": "music_ok",
     },
     {
         "id": "documentary",
         "name": "Documentales",
         "description": "Historias y reportajes de formato largo",
         "color": "#d69b45",
+        "audio_policy": "contextual",
     },
 ]
 
@@ -109,6 +116,9 @@ class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     description: str = Field(default="", max_length=240)
     color: str = Field(default="#6d7cff", pattern=r"^#[0-9a-fA-F]{6}$")
+    audio_policy: str = Field(
+        default="contextual", pattern=r"^(contextual|nasheed_only|no_music|music_ok)$"
+    )
 
 
 class ProjectCreate(BaseModel):
@@ -346,6 +356,10 @@ async def generate_project_scenes(
         f"Proyecto: {snapshot['title']}\nCategoría: {category['name']}\n"
         f"Brief: {snapshot.get('prompt', '')}\nGuion base: "
         f"{snapshot.get('script', '')}\nIdioma: {snapshot.get('language', 'es')}\n"
+        f"Política de audio de la categoría: {category.get('audio_policy', 'contextual')}. "
+        "Respétala: nasheed_only permite únicamente nasheeds autorizados, recitación o ambiente; "
+        "no_music excluye música; music_ok permite música adecuada; contextual exige elegir "
+        "sonido coherente con cada escena. Nunca inventes pistas ni atribuyas licencias."
         f"Duración total: {snapshot['duration_minutes'] * 60} segundos\n"
         f"Número de escenas: {scene_count}\n"
         f"Incluir narración: {body.include_narration}"
@@ -418,6 +432,10 @@ async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
         ".webp",
         ".mp3",
         ".wav",
+        ".ogg",
+        ".opus",
+        ".flac",
+        ".m4a",
     }
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in allowed:
@@ -455,6 +473,160 @@ async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
         project["updated_at"] = _now()
         _write(data)
     return {k: v for k, v in asset.items() if k != "path"}
+
+
+
+class AudioImportRequest(BaseModel):
+    project_id: str = Field(min_length=1, max_length=80)
+    url: str = Field(min_length=12, max_length=2048)
+    title: str = Field(min_length=1, max_length=240)
+    artist: str = Field(default="", max_length=240)
+    license: str = Field(default="Licencia no indicada", max_length=120)
+    license_url: str = Field(default="", max_length=2048)
+    source_page: str = Field(default="", max_length=2048)
+
+
+def _metadata_text(metadata: dict[str, Any], key: str, fallback: str = "") -> str:
+    value = metadata.get(key, {})
+    raw = value.get("value", "") if isinstance(value, dict) else ""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", str(raw)))).strip() or fallback
+
+
+@router.get("/audio/search")
+async def search_audio(
+    q: str = Query(min_length=2, max_length=100),
+    limit: int = Query(default=12, ge=1, le=30),
+):
+    """Search openly licensed audio on Wikimedia Commons, independently of projects."""
+    params = {
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": f"filemime:audio {q.strip()}",
+        "gsrnamespace": 6,
+        "gsrlimit": limit,
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata",
+        "format": "json",
+        "formatversion": 2,
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(18.0),
+            headers={"User-Agent": "OpenUltronStudio/1.0 (open-source audiovisual editor)"},
+        ) as client:
+            response = await client.get("https://commons.wikimedia.org/w/api.php", params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudo consultar la biblioteca pública de audio. Inténtalo de nuevo.",
+        ) from exc
+
+    results = []
+    for page in payload.get("query", {}).get("pages", []):
+        info = (page.get("imageinfo") or [{}])[0]
+        preview = info.get("url", "")
+        parsed = urlsplit(preview)
+        suffix = Path(parsed.path).suffix.lower()
+        if parsed.scheme != "https" or parsed.hostname != "upload.wikimedia.org" or suffix not in {
+            ".mp3", ".ogg", ".oga", ".opus", ".wav", ".flac", ".m4a"
+        }:
+            continue
+        metadata = info.get("extmetadata") or {}
+        title = str(page.get("title", "Audio")).removeprefix("File:")
+        results.append({
+            "id": str(page.get("pageid", "")),
+            "title": _metadata_text(metadata, "ObjectName", title),
+            "artist": _metadata_text(metadata, "Artist", "Autor no indicado"),
+            "preview_url": preview,
+            "source_url": preview,
+            "source_page": info.get("descriptionurl", ""),
+            "license": _metadata_text(metadata, "LicenseShortName", "Licencia no indicada"),
+            "license_url": _metadata_text(metadata, "LicenseUrl", ""),
+            "attribution": _metadata_text(metadata, "Attribution", ""),
+            "filename": title,
+            "size_bytes": info.get("size", 0),
+            "mime": info.get("mime", ""),
+        })
+    return {"query": q, "source": "Wikimedia Commons", "results": results}
+
+
+@router.post("/audio/import")
+async def import_audio(body: AudioImportRequest):
+    parsed = urlsplit(body.url)
+    suffix = Path(parsed.path).suffix.lower()
+    allowed = {".mp3", ".ogg", ".oga", ".opus", ".wav", ".flac", ".m4a"}
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "upload.wikimedia.org"
+        or parsed.port not in (None, 443)
+        or suffix not in allowed
+        or parsed.username
+        or parsed.password
+    ):
+        raise HTTPException(status_code=400, detail="La fuente de audio no está permitida")
+
+    with _lock:
+        initial = _read()
+        if not any(item.get("id") == body.project_id for item in initial["projects"]):
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+
+    media_dir = _data_dir() / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    asset_id = uuid.uuid4().hex
+    target = media_dir / f"{asset_id}{suffix}"
+    size = 0
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(30.0),
+            follow_redirects=False,
+            headers={"User-Agent": "OpenUltronStudio/1.0"},
+        ) as client:
+            async with client.stream("GET", body.url) as response:
+                if response.status_code != 200:
+                    raise HTTPException(status_code=502, detail="La biblioteca no entregó el audio")
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+                if not (content_type.startswith("audio/") or content_type in {"application/ogg", "application/octet-stream"}):
+                    raise HTTPException(status_code=415, detail="La fuente no parece ser un archivo de audio")
+                declared = int(response.headers.get("content-length", "0") or 0)
+                if declared > 30 * 1024 * 1024:
+                    raise HTTPException(status_code=413, detail="El audio supera el límite de 30 MB")
+                with target.open("wb") as output:
+                    async for chunk in response.aiter_bytes(1024 * 256):
+                        size += len(chunk)
+                        if size > 30 * 1024 * 1024:
+                            raise HTTPException(status_code=413, detail="El audio supera el límite de 30 MB")
+                        output.write(chunk)
+        if size == 0:
+            raise HTTPException(status_code=422, detail="El archivo de audio está vacío")
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+    asset = {
+        "id": asset_id,
+        "filename": Path(body.title).name[:180] + suffix,
+        "path": str(target),
+        "size_bytes": size,
+        "content_type": content_type,
+        "created_at": _now(),
+        "artist": body.artist,
+        "license": body.license,
+        "license_url": body.license_url,
+        "source_url": body.url,
+        "source_page": body.source_page,
+    }
+    with _lock:
+        data = _read()
+        project = next((item for item in data["projects"] if item.get("id") == body.project_id), None)
+        if project is None:
+            target.unlink(missing_ok=True)
+            raise HTTPException(status_code=404, detail="El proyecto se eliminó durante la importación")
+        project.setdefault("assets", []).append(asset)
+        project["updated_at"] = _now()
+        _write(data)
+    return {key: value for key, value in asset.items() if key != "path"}
 
 
 @router.get("/assets/{asset_id}")
@@ -742,7 +914,7 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
         if audio_asset_id:
             audio = _find_project_asset(project, audio_asset_id)
             if audio is None or Path(audio.get("filename", "")).suffix.lower() not in {
-                ".mp3", ".wav"
+                ".mp3", ".wav", ".ogg", ".opus", ".flac", ".m4a"
             }:
                 raise HTTPException(
                     status_code=400, detail="La pista de audio no es válida"
