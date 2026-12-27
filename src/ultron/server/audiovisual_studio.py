@@ -429,6 +429,180 @@ async def generate_project_scenes(
     }
 
 
+class AudioImportRequest(BaseModel):
+    project_id: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=240)
+
+
+def _metadata_value(metadata: dict, key: str, fallback: str = "") -> str:
+    raw = metadata.get(key, {})
+    value = raw.get("value", "") if isinstance(raw, dict) else ""
+    return unescape(str(value)).strip() or fallback
+
+
+def _license_is_editable(license_name: str) -> bool:
+    normalized = license_name.casefold().strip()
+    if normalized in {"cc0", "cc0 1.0", "public domain", "public domain mark"}:
+        return True
+    return re.fullmatch(r"cc by(?:-sa)?(?: \d(?:\.\d)?)?", normalized) is not None
+
+
+@router.get("/audio/search")
+async def search_free_audio(q: str, limit: int = 12):
+    query = q.strip()
+    if len(query) < 2 or len(query) > 160:
+        raise HTTPException(status_code=422, detail="Escribe al menos 2 caracteres para buscar audio")
+    limit = max(1, min(limit, 20))
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": "2",
+        "generator": "search",
+        "gsrnamespace": "6",
+        "gsrsearch": f"filetype:audio {query}",
+        "gsrlimit": str(limit * 3),
+        "prop": "imageinfo",
+        "iiprop": "url|mime|size|extmetadata",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+            response = await client.get("https://commons.wikimedia.org/w/api.php", params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="No se pudo consultar la biblioteca de audio libre") from exc
+
+    results = []
+    for page in payload.get("query", {}).get("pages", []):
+        info = (page.get("imageinfo") or [{}])[0]
+        if not info.get("mime", "").startswith("audio/"):
+            continue
+        metadata = info.get("extmetadata") or {}
+        license_name = _metadata_value(metadata, "LicenseShortName")
+        if not _license_is_editable(license_name):
+            continue
+        title = page.get("title", "").removeprefix("File:")
+        results.append({
+            "title": title,
+            "url": info.get("url"),
+            "mime": info.get("mime"),
+            "size_bytes": info.get("size"),
+            "artist": _metadata_value(metadata, "Artist", "Autor no indicado"),
+            "license": license_name,
+            "license_url": _metadata_value(metadata, "LicenseUrl"),
+            "description_url": page.get("canonicalurl") or (
+                "https://commons.wikimedia.org/wiki/" + quote(page.get("title", "").replace(" ", "_"))
+            ),
+            "source": "Wikimedia Commons",
+        })
+        if len(results) >= limit:
+            break
+    return {"query": query, "source": "Wikimedia Commons", "results": results}
+
+
+@router.post("/audio/import")
+async def import_free_audio(body: AudioImportRequest):
+    parsed_title = "File:" + body.title
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": "2",
+        "titles": parsed_title,
+        "prop": "imageinfo",
+        "iiprop": "url|mime|size|extmetadata",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+            metadata_response = await client.get("https://commons.wikimedia.org/w/api.php", params=params)
+            metadata_response.raise_for_status()
+            pages = metadata_response.json().get("query", {}).get("pages", [])
+            page = pages[0] if pages else {}
+            info = (page.get("imageinfo") or [{}])[0]
+            verified_url = info.get("url", "")
+            parsed = urlsplit(verified_url)
+            suffix = Path(parsed.path).suffix.lower()
+            license_data = info.get("extmetadata") or {}
+            license_name = _metadata_value(license_data, "LicenseShortName")
+            if (
+                parsed.scheme != "https"
+                or parsed.hostname != "upload.wikimedia.org"
+                or parsed.port not in (None, 443)
+                or suffix not in {".mp3", ".wav", ".ogg", ".oga", ".flac", ".m4a"}
+                or not info.get("mime", "").startswith("audio/")
+                or not _license_is_editable(license_name)
+            ):
+                raise HTTPException(status_code=400, detail="La pista no tiene una licencia editable permitida o no es un audio válido")
+            declared_size = int(info.get("size") or 0)
+            if declared_size > 30 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="El audio supera el límite de 30 MB")
+
+            with _lock:
+                state = _read()
+                if not any(project.get("id") == body.project_id for project in state["projects"]):
+                    raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+
+            asset_id = uuid.uuid4().hex
+            media_dir = _data_dir() / "media"
+            media_dir.mkdir(parents=True, exist_ok=True)
+            target = media_dir / f"{asset_id}{suffix}"
+            size = 0
+            async with client.stream("GET", verified_url) as response:
+                response.raise_for_status()
+                if (
+                    response.url.scheme != "https"
+                    or response.url.host != "upload.wikimedia.org"
+                    or response.url.port not in (None, 443)
+                ):
+                    raise HTTPException(status_code=400, detail="La redirección del audio no es segura")
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+                if not content_type.startswith("audio/"):
+                    raise HTTPException(status_code=415, detail="La fuente no devolvió un archivo de audio")
+                with target.open("wb") as output:
+                    async for chunk in response.aiter_bytes(256 * 1024):
+                        size += len(chunk)
+                        if size > 30 * 1024 * 1024:
+                            raise HTTPException(status_code=413, detail="El audio supera el límite de 30 MB")
+                        output.write(chunk)
+            if size == 0:
+                raise HTTPException(status_code=502, detail="La fuente devolvió un archivo vacío")
+    except HTTPException:
+        if "target" in locals():
+            target.unlink(missing_ok=True)
+        raise
+    except (httpx.HTTPError, ValueError) as exc:
+        if "target" in locals():
+            target.unlink(missing_ok=True)
+        raise HTTPException(status_code=502, detail="No se pudo importar el audio desde Wikimedia Commons") from exc
+
+    asset = {
+        "id": asset_id,
+        "filename": re.sub(r"[^a-zA-Z0-9._-]+", "-", body.title).strip("-")[:100] + suffix,
+        "path": str(target),
+        "size_bytes": size,
+        "content_type": content_type,
+        "created_at": _now(),
+        "kind": "audio",
+        "source": "Wikimedia Commons",
+        "source_url": verified_url,
+        "description_url": page.get("canonicalurl", ""),
+        "artist": _metadata_value(license_data, "Artist", "Autor no indicado"),
+        "license": license_name,
+        "license_url": _metadata_value(license_data, "LicenseUrl"),
+    }
+    with _lock:
+        latest = _read()
+        project = next((item for item in latest["projects"] if item.get("id") == body.project_id), None)
+        if project is None:
+            target.unlink(missing_ok=True)
+            raise HTTPException(status_code=409, detail="El proyecto se eliminó durante la importación")
+        project.setdefault("assets", []).append(asset)
+        project["updated_at"] = _now()
+        _write(latest)
+    return {key: value for key, value in asset.items() if key != "path"} | {
+        "url": f"/v1/studio/assets/{asset_id}"
+    }
+
+
 @router.post("/projects/{project_id}/assets")
 async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
     allowed = {
