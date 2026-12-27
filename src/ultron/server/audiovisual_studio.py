@@ -648,6 +648,10 @@ async def upload_project_asset(project_id: str, file: UploadFile = File(...)):
         ".webp",
         ".mp3",
         ".wav",
+        ".ogg",
+        ".oga",
+        ".flac",
+        ".m4a",
     }
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in allowed:
