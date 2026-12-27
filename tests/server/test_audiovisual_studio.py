@@ -165,6 +165,31 @@ def test_generate_visuals_creates_original_image_and_motion_clip(monkeypatch, tm
         assert (tmp_path / "media" / f"{asset['id']}{suffix}").is_file()
 
 
+def test_generate_scene_image_uses_current_image_api_and_decodes_png(monkeypatch):
+    import base64
+
+    png = bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"image-data"
+    captured = {}
+
+    class Images:
+        def generate(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                data=[SimpleNamespace(b64_json=base64.b64encode(png).decode())]
+            )
+
+    monkeypatch.setenv("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
+    result = studio._generate_scene_image(
+        SimpleNamespace(images=Images()), "A cinematic landscape", "1024x1536"
+    )
+
+    assert result == png
+    assert captured["model"] == "gpt-image-2.6-sunburst"
+    assert captured["size"] == "1024x1536"
+    assert captured["quality"] == "medium"
+    assert captured["extra_body"] == {"output_format": "png"}
+
+
 def test_generate_visuals_requires_image_provider(monkeypatch, tmp_path):
     _isolated_store(monkeypatch, tmp_path)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
