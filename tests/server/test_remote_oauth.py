@@ -23,7 +23,11 @@ def test_public_base_url_requires_https_without_credentials_or_query(monkeypatch
 
 
 def test_remote_oauth_callback_requires_an_absolute_clean_path():
-    for path in ("oauth/callback", "/oauth/callback?token=x", "/oauth/callback#fragment"):
+    for path in (
+        "oauth/callback",
+        "/oauth/callback?token=x",
+        "/oauth/callback#fragment",
+    ):
         with pytest.raises(ValueError):
             remote_oauth.RemoteOAuthCallback(
                 "https://ultron.example", callback_path=path
