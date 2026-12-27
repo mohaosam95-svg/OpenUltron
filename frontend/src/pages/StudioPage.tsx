@@ -110,7 +110,7 @@ export function StudioPage() {
     setBusy(true); setError('');
     try {
       const created = await request<Project>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), prompt, script, category_id: categoryId, format, duration_minutes: duration, language: 'es' }) });
-      setTitle(''); setPrompt(''); setScript(created.script ?? script); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); setAudioVolume(1); setAudioFadeIn(0); setAudioFadeOut(0); setIncludeOriginalAudio(true); await refresh();
+      setTitle(''); setPrompt(''); setScript(created.script ?? script); setGeneratedScenes(created.scene_plan ?? []); setSelectedProject(created.id); setTimelineScenes([]); setAudioAssetId(''); setAudioVolume(1); setAudioFadeIn(0); setAudioFadeOut(0); setIncludeOriginalAudio(true); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -446,7 +446,7 @@ export function StudioPage() {
               <input className={field} style={fieldStyle} placeholder="Título del vídeo" value={title} onChange={e => setTitle(e.target.value)}/>
               <textarea className={field + ' min-h-28 resize-y'} style={fieldStyle} placeholder="Describe qué vídeo quieres crear, el tono, las escenas y el mensaje…" value={prompt} onChange={e => setPrompt(e.target.value)}/>
               <button disabled={generatingScript || !prompt.trim()} onClick={() => void generateScript()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Sparkles size={16}/>{generatingScript ? 'La IA está escribiendo…' : 'Generar guion con IA'}</button>
-              <textarea className={field + ' min-h-44 resize-y'} style={fieldStyle} placeholder="El guion generado aparecerá aquí. Puedes revisarlo y editarlo antes de guardar el proyecto." value={script} onChange={e => setScript(e.target.value)}/>
+              <textarea className={field + ' min-h-44 resize-y'} style={fieldStyle} placeholder="El guion generado aparecerá aquí. Puedes revisarlo y editarlo antes de guardar el proyecto." value={script} onChange={e => { setScript(e.target.value); setGeneratedScenes([]); }}/>
               <button disabled={generatingScenes || !selectedProject} onClick={() => void generateScenes()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}><Clapperboard size={16}/>{generatingScenes ? 'Diseñando escenas…' : 'Generar escenas con IA'}</button>
               {generatedScenes.length > 0 && <div className="rounded-2xl border p-3 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
                 <p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>Plan de escenas generado · {generatedScenes.length}</p>
