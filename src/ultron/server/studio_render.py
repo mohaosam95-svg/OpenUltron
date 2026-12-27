@@ -43,6 +43,13 @@ class RenderRequest(BaseModel):
 
 
 
+class VoiceRequest(BaseModel):
+    project_id: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=20, max_length=24000)
+    voice: Literal["es-ES-AlvaroNeural", "es-ES-ElviraNeural"] = "es-ES-ElviraNeural"
+    rate: int = Field(default=0, ge=-20, le=20)
+
+
 class AudioImportRequest(BaseModel):
     project_id: str = Field(min_length=1, max_length=80)
     url: str = Field(min_length=10, max_length=2048)
@@ -236,6 +243,71 @@ async def search_free_audio(q: str, limit: int = 12):
         if len(results) >= limit:
             break
     return {"query": query, "source": "Wikimedia Commons", "results": results}
+
+
+@router.post("/voice/generate")
+async def generate_narration(body: VoiceRequest):
+    """Create Spanish narration with the optional, no-key Edge TTS adapter."""
+    try:
+        import edge_tts
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="La voz IA requiere instalar la dependencia edge-tts del extra server.",
+        ) from exc
+
+    with studio._lock:
+        state = studio._read()
+        if not any(p.get("id") == body.project_id for p in state["projects"]):
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+
+    asset_id = uuid.uuid4().hex
+    media_dir = studio._data_dir() / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    target = media_dir / f"{asset_id}.mp3"
+    try:
+        communicate = edge_tts.Communicate(
+            body.text.strip(),
+            body.voice,
+            rate=f"{body.rate:+d}%",
+        )
+        await communicate.save(str(target))
+        if not target.is_file() or target.stat().st_size == 0:
+            raise RuntimeError("El motor de voz no generó audio")
+    except Exception as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=502,
+            detail=f"No se pudo generar la narración: {type(exc).__name__}",
+        ) from exc
+
+    asset = {
+        "id": asset_id,
+        "filename": f"narracion-{body.voice.removeprefix('es-ES-').replace('Neural', '').lower()}.mp3",
+        "path": str(target),
+        "size_bytes": target.stat().st_size,
+        "content_type": "audio/mpeg",
+        "created_at": studio._now(),
+        "kind": "narration",
+        "source": "Edge TTS",
+        "voice": body.voice,
+        "language": "es-ES",
+    }
+    with studio._lock:
+        latest = studio._read()
+        project = next(
+            (p for p in latest["projects"] if p.get("id") == body.project_id),
+            None,
+        )
+        if project is None:
+            target.unlink(missing_ok=True)
+            raise HTTPException(status_code=409, detail="El proyecto se eliminó durante la generación")
+        project.setdefault("assets", []).append(asset)
+        project["updated_at"] = studio._now()
+        studio._write(latest)
+    return {k: v for k, v in asset.items() if k != "path"} | {
+        "url": f"/v1/studio/assets/{asset_id}"
+    }
 
 
 @router.post("/audio/import")
