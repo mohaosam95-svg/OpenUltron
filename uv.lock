@@ -4869,7 +4869,6 @@ security-signing = [
 server = [
     { name = "cryptography" },
     { name = "fastapi" },
-    { name = "mcp" },
     { name = "pydantic" },
     { name = "python-multipart" },
     { name = "uvicorn" },
