@@ -8,7 +8,10 @@ from __future__ import annotations
 import shutil
 import subprocess
 import uuid
+from html import unescape
 from pathlib import Path
+
+import httpx
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -110,6 +113,81 @@ def _render(command: list[str], output: Path) -> None:
         output.unlink(missing_ok=True)
         detail = (completed.stderr or "FFmpeg no pudo crear el vídeo")[-1800:]
         raise HTTPException(status_code=500, detail=detail)
+
+
+_AUDIO_LICENSES = ("CC0", "Public domain", "Public Domain", "CC BY", "CC BY-SA")
+
+
+def _metadata_value(metadata: dict, key: str, fallback: str = "") -> str:
+    raw = metadata.get(key, {})
+    value = raw.get("value", "") if isinstance(raw, dict) else ""
+    return unescape(str(value)).strip() or fallback
+
+
+def _license_is_editable(license_name: str) -> bool:
+    normalized = license_name.casefold()
+    return (
+        normalized in {"cc0", "public domain", "public domain mark"}
+        or normalized.startswith("cc by ")
+        or normalized.startswith("cc by-sa ")
+        or normalized == "cc by"
+        or normalized == "cc by-sa"
+    )
+
+
+@router.get("/audio/search")
+async def search_free_audio(q: str, limit: int = 12):
+    """Search Wikimedia Commons audio and return only reusable/editable licenses."""
+    query = q.strip()
+    if len(query) < 2 or len(query) > 160:
+        raise HTTPException(status_code=422, detail="Escribe al menos 2 caracteres para buscar audio")
+    limit = max(1, min(limit, 20))
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": "2",
+        "generator": "search",
+        "gsrnamespace": "6",
+        "gsrsearch": f"filetype:audio {query}",
+        "gsrlimit": str(limit * 3),
+        "prop": "imageinfo",
+        "iiprop": "url|mime|size|extmetadata",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+            response = await client.get("https://commons.wikimedia.org/w/api.php", params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="No se pudo consultar la biblioteca de audio libre") from exc
+
+    pages = payload.get("query", {}).get("pages", [])
+    results = []
+    for page in pages:
+        info = (page.get("imageinfo") or [{}])[0]
+        mime = info.get("mime", "")
+        if not mime.startswith("audio/"):
+            continue
+        metadata = info.get("extmetadata") or {}
+        license_name = _metadata_value(metadata, "LicenseShortName")
+        if not _license_is_editable(license_name):
+            continue
+        results.append({
+            "title": page.get("title", "").removeprefix("File:"),
+            "url": info.get("url"),
+            "mime": mime,
+            "size_bytes": info.get("size"),
+            "artist": _metadata_value(metadata, "Artist", "Autor no indicado"),
+            "license": license_name,
+            "license_url": _metadata_value(metadata, "LicenseUrl"),
+            "description_url": page.get("canonicalurl") or (
+                "https://commons.wikimedia.org/wiki/" + str(page.get("title", "")).replace(" ", "_")
+            ),
+            "source": "Wikimedia Commons",
+        })
+        if len(results) >= limit:
+            break
+    return {"query": query, "source": "Wikimedia Commons", "results": results}
 
 
 @router.post("/projects/{project_id}/render")
