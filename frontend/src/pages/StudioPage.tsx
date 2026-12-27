@@ -215,7 +215,7 @@ export function StudioPage() {
     }
   };
 
-  const generateVisuals = async () => {
+  const generateVisuals = async (sceneIndices?: number[]) => {
     if (!selectedProject || !generatedScenes.length) return;
     if (!data?.visual_generation?.configured) {
       setError('Configura OPENAI_API_KEY en el entorno del servidor para generar imágenes originales.');
@@ -225,15 +225,24 @@ export function StudioPage() {
       setError('FFmpeg no está instalado en el servidor; es necesario para crear los clips MP4.');
       return;
     }
+    const indices = sceneIndices?.length
+      ? sceneIndices
+      : generatedScenes.map(scene => scene.index);
+    const batches = sceneIndices?.length
+      ? [indices]
+      : Array.from({ length: Math.ceil(indices.length / 20) }, (_, index) => indices.slice(index * 20, index * 20 + 20));
     setGeneratingVisuals(true); setError('');
     try {
-      const result = await request<{ assets: LibraryAsset[]; timeline: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; generated_scenes: number[] }>(
-        '/projects/' + encodeURIComponent(selectedProject) + '/generate-visuals',
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) },
-      );
-      setTimelineScenes(result.timeline);
+      for (const batch of batches) {
+        const result = await request<{ assets: LibraryAsset[]; timeline: { asset_id: string; duration_seconds: number; trim_start_seconds?: number }[]; generated_scenes: number[] }>(
+          '/projects/' + encodeURIComponent(selectedProject) + '/generate-visuals',
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene_indices: batch }) },
+        );
+        setTimelineScenes(result.timeline);
+      }
       await refresh();
     } catch (e) {
+      await refresh();
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setGeneratingVisuals(false);
@@ -485,9 +494,10 @@ export function StudioPage() {
                   <p style={{ color: 'var(--color-text-secondary)' }}>{scene.visual_prompt}</p>
                   {scene.narration && <p style={{ color: 'var(--color-text-secondary)' }}>Voz: {scene.narration}</p>}
                   {scene.on_screen_text && <p style={{ color: 'var(--color-text-secondary)' }}>Texto: {scene.on_screen_text}</p>}
+                  <button disabled={generatingVisuals || !selectedProject || !data?.visual_generation?.configured || !data?.visual_generation?.clip_renderer} onClick={() => void generateVisuals([scene.index])} className="text-[11px] rounded-lg border px-2.5 py-1.5 disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>Crear / regenerar visual de esta escena</button>
                 </div>)}
               </div>}
-              <button disabled={generatingVisuals || generatingScenes || !generatedScenes.length || !selectedProject || !data?.visual_generation?.configured || !data?.visual_generation?.clip_renderer} onClick={() => void generateVisuals()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Sparkles size={16}/>{generatingVisuals ? 'Generando imágenes y clips…' : 'Crear imágenes y clips originales'}</button>
+              <button disabled={generatingVisuals || generatingScenes || !generatedScenes.length || !selectedProject || !data?.visual_generation?.configured || !data?.visual_generation?.clip_renderer} onClick={() => void generateVisuals()} className="w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--color-accent)', color: '#fff' }}><Sparkles size={16}/>{generatingVisuals ? 'Generando imágenes y clips…' : 'Crear imágenes y clips de todas las escenas'}</button>
               <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>{data?.visual_generation?.configured ? 'Imágenes originales con ' + data.visual_generation.model + '; clips MP4 animados con FFmpeg.' : 'Falta OPENAI_API_KEY en el servidor.'} {data?.visual_generation?.clip_renderer ? '' : 'FFmpeg no está disponible.'} La generación puede consumir créditos del proveedor.</p>
               <button disabled={generatingNarration || !(generatedScenes.some(scene => scene.narration.trim()) || script.trim()) || !selectedProject} onClick={() => void generateNarration()} className="w-full rounded-2xl px-4 py-3 text-sm font-medium border disabled:opacity-40 flex items-center justify-center gap-2" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}>
                 <Video size={16}/>{generatingNarration ? 'Generando narración…' : 'Generar narración WAV y añadir al proyecto'}
