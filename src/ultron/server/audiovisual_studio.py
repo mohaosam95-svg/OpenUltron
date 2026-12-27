@@ -1595,9 +1595,8 @@ async def update_project_timeline(project_id: str, body: TimelineUpdate):
 @router.post("/projects/{project_id}/render")
 async def render_project(project_id: str):
     import asyncio
-    import shutil
 
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = _ffmpeg_executable()
     if not ffmpeg:
         raise HTTPException(
             status_code=503,
