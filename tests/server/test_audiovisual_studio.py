@@ -160,7 +160,9 @@ def test_generate_visuals_creates_original_image_and_motion_clip(monkeypatch, tm
     assert saved["timeline"][0]["duration_seconds"] == 12
     assert "do not depict any prophet" in captured["prompt"]
     assert captured["size"] == "1024x1536"
-    assert all((tmp_path / "media" / f"{asset['id']}{'.png' if asset['asset_type'] == 'generated_image' else '.mp4'}").is_file() for asset in result["assets"])
+    for asset in result["assets"]:
+        suffix = ".png" if asset["asset_type"] == "generated_image" else ".mp4"
+        assert (tmp_path / "media" / f"{asset['id']}{suffix}").is_file()
 
 
 def test_generate_visuals_requires_image_provider(monkeypatch, tmp_path):
