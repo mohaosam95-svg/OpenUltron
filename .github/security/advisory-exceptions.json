@@ -123,6 +123,28 @@
       "reason": "The current vLLM 0.32.0 GPU backend requires transformers >=5.16.1,<5.20.0, while the advisory fix is in 5.25.0. Raising Transformers alone would break the locked vLLM backend; upgrading vLLM and its Torch/CUDA stack needs separate platform build validation. This is an optional inference extra, not the default web/cloud inference path. Re-review when the GPU stack is upgraded.",
       "upstream": "https://github.com/advisories/GHSA-p9cj-vqc4-6qf6",
       "expires": "2027-03-10"
+    },
+    {
+      "lockfile": "frontend/src-tauri/Cargo.lock",
+      "package": "zbus",
+      "version": "5.16.0",
+      "advisories": [
+        "RUSTSEC-2026-0724"
+      ],
+      "reason": "Temporary, exact-version risk acceptance for the local D-Bus denial-of-service in RUSTSEC-2026-0724. zbus 5.16.0 is required by the current Tauri notification and single-instance plugin dependency ranges; zbus 6.3.0 is pulled by notify-rust. The affected bus is local to the desktop host and this application does not expose a zbus listener over the network. Do not treat this as a fix: remove this exception as soon as reviewed Tauri plugin releases can use zbus >=6.9.0, and re-run the Linux desktop checks.",
+      "upstream": "https://rustsec.org/advisories/RUSTSEC-2026-0724",
+      "expires": "2027-01-26"
+    },
+    {
+      "lockfile": "frontend/src-tauri/Cargo.lock",
+      "package": "zbus",
+      "version": "6.3.0",
+      "advisories": [
+        "RUSTSEC-2026-0724"
+      ],
+      "reason": "Temporary, exact-version risk acceptance for the local D-Bus denial-of-service in RUSTSEC-2026-0724. zbus 5.16.0 is required by the current Tauri notification and single-instance plugin dependency ranges; zbus 6.3.0 is pulled by notify-rust. The affected bus is local to the desktop host and this application does not expose a zbus listener over the network. Do not treat this as a fix: remove this exception as soon as reviewed Tauri plugin releases can use zbus >=6.9.0, and re-run the Linux desktop checks.",
+      "upstream": "https://rustsec.org/advisories/RUSTSEC-2026-0724",
+      "expires": "2027-01-26"
     }
   ]
 }
