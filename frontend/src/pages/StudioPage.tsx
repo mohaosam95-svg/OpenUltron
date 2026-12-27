@@ -372,7 +372,7 @@ export function StudioPage() {
 
   const selectedAssets = (data?.library ?? []).filter(asset => asset.project_id === selectedProject);
   const videoImageAssets = selectedAssets.filter(asset => !/\.(mp3|wav)$/i.test(asset.filename));
-  const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav)$/i.test(asset.filename));
+  const audioAssets = selectedAssets.filter(asset => /\.(mp3|wav|ogg|oga|flac|m4a)$/i.test(asset.filename));
 
   const addTimelineScene = (assetId: string) => setTimelineScenes(current => current.some(scene => scene.asset_id === assetId) ? current : [...current, { asset_id: assetId, duration_seconds: 5, trim_start_seconds: 0 }]);
   const moveTimelineScene = (index: number, offset: number) => setTimelineScenes(current => {
@@ -482,7 +482,7 @@ export function StudioPage() {
             <select className={field + ' mb-3'} style={fieldStyle} value={selectedProject} onChange={e => selectProject(e.target.value)}><option value="">Selecciona un proyecto</option>{data?.projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
             <label className="flex items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 mb-3 text-xs cursor-pointer hover:opacity-75" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>
               <Film size={16}/> {uploading ? 'Subiendo archivo…' : 'Añadir vídeo, imagen o audio · máx. 512 MB'}
-              <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-m4v,video/x-msvideo,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
+              <input type="file" className="hidden" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-m4v,video/x-msvideo,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/mp4" disabled={!selectedProject || uploading} onChange={e => { void uploadAsset(e.target.files?.[0]); e.currentTarget.value = ''; }}/>
             </label>
             <label className="block text-xs space-y-2 mb-3" style={{ color: 'var(--color-text-secondary)' }}>
               <span className="flex items-center gap-2"><CalendarDays size={14}/> Programar fecha y hora (opcional)</span>
