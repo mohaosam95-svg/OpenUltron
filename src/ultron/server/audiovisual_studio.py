@@ -14,6 +14,7 @@ import html
 import json
 import os
 import re
+import shutil
 import tempfile
 import threading
 import uuid
@@ -240,7 +241,7 @@ async def get_studio(request: Request):
             ),
             "provider": "OpenAI Images API",
             "model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst"),
-            "clip_renderer": bool(shutil.which("ffmpeg")),
+            "clip_renderer": bool(_ffmpeg_executable()),
         },
         "platforms": [
             {
@@ -510,6 +511,20 @@ def _studio_image_client(request: Request):
         ) from exc
 
 
+def _ffmpeg_executable() -> str | None:
+    """Find system FFmpeg or the cross-platform binary bundled by imageio-ffmpeg."""
+    executable = shutil.which("ffmpeg")
+    if executable:
+        return executable
+    try:
+        import imageio_ffmpeg
+
+        executable = imageio_ffmpeg.get_ffmpeg_exe()
+        return executable if Path(executable).is_file() else None
+    except (ImportError, RuntimeError, OSError):
+        return None
+
+
 def _generate_scene_image(client: Any, prompt: str, size: str) -> bytes:
     """Generate a standards-compliant still image; FFmpeg creates motion locally."""
     response = client.images.generate(
@@ -530,7 +545,7 @@ async def _create_motion_clip(
     image_path: Path, clip_path: Path, duration: float, width: int, height: int
 ) -> None:
     """Turn a generated still into a smooth Ken Burns MP4 clip using FFmpeg."""
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = _ffmpeg_executable()
     if not ffmpeg:
         raise HTTPException(
             status_code=503,
@@ -597,7 +612,7 @@ async def generate_project_visuals(
                 "servidor o un cliente image_generation_client configurado."
             ),
         )
-    if not shutil.which("ffmpeg"):
+    if not _ffmpeg_executable():
         raise HTTPException(
             status_code=503,
             detail="Instala FFmpeg para producir los clips MP4 de cada imagen.",
