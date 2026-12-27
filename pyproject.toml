@@ -109,7 +109,7 @@ desktop = [
     "uvicorn>=0.30",
     "cryptography>=43",
     "mcp==2.2.0; python_full_version < '3.12'",
-    "mcp==2.3.0; python_full_version >= '3.12',
+    "mcp==2.3.0; python_full_version >= '3.12'",
     "pydantic>=2.0",
     "python-multipart>=0.0.9",
     "faster-whisper>=1.0",
