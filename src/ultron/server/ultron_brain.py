@@ -616,6 +616,12 @@ def _tools(own_browser: bool = True) -> list[dict[str, Any]]:
         tools.extend(drive_memory_tool_specs())
     except Exception:
         logger.debug("Drive Memory MCP tools unavailable", exc_info=True)
+    try:
+        from ultron.server.vidrush_mcp import agent_tool_specs as vidrush_tool_specs
+
+        tools.extend(vidrush_tool_specs())
+    except Exception:
+        logger.debug("VidRush MCP tools unavailable", exc_info=True)
     if own_browser:
         return tools
     return [t for t in tools if not t["function"]["name"].startswith("browser_")]
@@ -910,6 +916,29 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
                 "Supabase Drive Memory MCP",
                 json.dumps(result, ensure_ascii=False, default=str),
             )
+        if name.startswith("vidrush__"):
+            from ultron.server import vidrush_mcp
+
+            item = vidrush_mcp.resolve_agent_tool(name)
+            if item is None:
+                return "VidRush MCP tool unavailable: refresh the OAuth connection and try again."
+            remote_name = str(item.get("name", ""))
+            if item.get("requires_approval"):
+                _DRAFTS[conv] = {
+                    "ts": time.time(),
+                    "kind": "vidrush",
+                    "tool_name": remote_name,
+                    "args": args,
+                    "say": (
+                        f"Ultron quiere ejecutar VidRush '{remote_name}' en tu cuenta/workspace. "
+                        "La acción puede crear o modificar proyectos y consumir créditos. "
+                        "Revisa la operación y el presupuesto/quote que muestre VidRush; "
+                        "di 'sí' para autorizar o 'cancelar' para detener."
+                    ),
+                }
+                return "Acción de VidRush preparada, todavía NO ejecutada; requiere confirmación del usuario."
+            result = vidrush_mcp.call_agent_tool(remote_name, args, approved=False)
+            return untrusted.format("VidRush MCP", json.dumps(result, ensure_ascii=False, default=str))
         if name.startswith("phone_mcp__"):
             from ultron.server import phone_mcp
 
@@ -1134,7 +1163,7 @@ def _who(addr: str) -> str:
 
 
 def _announce(d: dict[str, Any]) -> str:
-    if d.get("kind") in ("pc", "phone_mcp", "drive_memory"):
+    if d.get("kind") in ("pc", "phone_mcp", "drive_memory", "vidrush"):
         return d["say"]
     return (
         f"Here's the draft to {_who(d['to'])}. Subject: {d['subject']}. Message: {d['body']} "
@@ -1144,7 +1173,28 @@ def _announce(d: dict[str, Any]) -> str:
 
 def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
     """Handle a pending draft/action. Returns the reply, or None to continue normally."""
-    if draft.get("kind") == "drive_memory":
+    if draft.get("kind") == "vidrush":
+        if _YES.match(last):
+            try:
+                from ultron.server import vidrush_mcp
+
+                result = vidrush_mcp.call_agent_tool(
+                    draft["tool_name"], draft["args"], approved=True
+                )
+                safe_result = redact(json.dumps(result, ensure_ascii=False, default=str))
+                log_action(
+                    conv,
+                    f"approved:vidrush:{draft['tool_name']}",
+                    {"tool_name": draft["tool_name"], "arguments": draft["args"]},
+                    safe_result,
+                )
+                return "VidRush MCP ha devuelto este resultado (contenido no verificado): " + safe_result
+            except Exception as exc:
+                logger.warning("Approved VidRush tool %s failed: %s", draft.get("tool_name"), exc)
+                return f"No se pudo completar la acción de VidRush: {type(exc).__name__}."
+        if _NO.match(last):
+            return "Acción de VidRush cancelada; no se ha ejecutado nada."
+    elif draft.get("kind") == "drive_memory":
         if _YES.match(last):
             try:
                 from ultron.server import drive_memory_mcp
