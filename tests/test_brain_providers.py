@@ -71,3 +71,24 @@ def test_paid_providers_that_refuse_a_temperature_never_get_one(monkeypatch):
         except b.httpx.ConnectError:
             pass
         assert sent["model"] and "temperature" not in sent
+
+
+def test_freellm_gateway_supports_custom_base_and_default_alias(monkeypatch):
+    monkeypatch.setenv("ULTRON_PROVIDER", "freellm")
+    monkeypatch.setenv("ULTRON_API_BASE", "http://127.0.0.1:3001/v1/")
+    monkeypatch.setenv("FREELLM_API_KEY", "gateway-key")
+    url, headers, model = b._endpoint("free-fast")
+    assert url == "http://127.0.0.1:3001/v1/chat/completions"
+    assert headers == {"Authorization": "Bearer gateway-key"}
+    assert model == "free-fast"
+    assert b._endpoint(b.CLOUD_MODEL)[2] == "free-fast"
+
+
+def test_freellm_uses_unused_token_when_gateway_auth_is_disabled(monkeypatch):
+    monkeypatch.setenv("ULTRON_PROVIDER", "freellm")
+    monkeypatch.setenv("ULTRON_API_BASE", "http://127.0.0.1:3000/v1")
+    monkeypatch.delenv("FREELLM_API_KEY", raising=False)
+    url, headers, model = b._endpoint("free-fast")
+    assert url == "http://127.0.0.1:3000/v1/chat/completions"
+    assert headers == {"Authorization": "Bearer unused"}
+    assert model == "free-fast"

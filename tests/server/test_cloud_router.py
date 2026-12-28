@@ -31,11 +31,36 @@ def test_gpt_oss_is_local(model):
         ("openai/gpt-oss-20b", "openrouter"),
         ("openrouter/openai/gpt-oss-120b", "openrouter"),
         ("atlascloud/openai/gpt-oss-120b", "atlascloud"),
+        ("freellm/free-fast", "freellm"),
     ],
 )
 def test_cloud_models_keep_their_provider(model, provider):
     assert cloud_router.get_provider(model) == provider
     assert cloud_router.is_cloud_model(model)
+
+
+@pytest.mark.asyncio
+async def test_stream_cloud_routes_freellm_to_configured_gateway(monkeypatch):
+    monkeypatch.setenv("FREELLM_API_KEY", "gateway-key")
+    monkeypatch.setenv("FREELLM_BASE_URL", "http://127.0.0.1:3010/v1")
+    captured = {}
+
+    async def fake_stream_openai(model, messages, temperature, max_tokens, **kwargs):
+        captured.update(model=model, **kwargs)
+        yield "ok"
+
+    monkeypatch.setattr(cloud_router, "_stream_openai", fake_stream_openai)
+    tokens = [
+        token
+        async for token in cloud_router.stream_cloud(
+            "freellm/free-fast", [Message(role="user", content="hi")]
+        )
+    ]
+
+    assert tokens == ["ok"]
+    assert captured["model"] == "free-fast"
+    assert captured["base_url"] == "http://127.0.0.1:3010/v1"
+    assert captured["api_key_name"] == "FREELLM_API_KEY"
 
 
 def test_get_provider_detects_bare_openrouter_id():
@@ -232,3 +257,9 @@ async def test_stream_local_sets_num_ctx_and_disables_thinking(monkeypatch):
     monkeypatch.setenv("ULTRON_NUM_CTX", "abc")
     _ = [chunk async for chunk in cloud_router.stream_local("qwen3.5:2b", [msg])]
     assert captured_payloads[2][2]["options"]["num_ctx"] == 8192
+
+
+def test_freellm_router_uses_unused_token_when_gateway_auth_is_disabled(monkeypatch):
+    monkeypatch.delenv("FREELLM_API_KEY", raising=False)
+    monkeypatch.setenv("FREELLM_BASE_URL", "http://127.0.0.1:3000/v1")
+    assert cloud_router._load_keys()["FREELLM_API_KEY"] == "unused"

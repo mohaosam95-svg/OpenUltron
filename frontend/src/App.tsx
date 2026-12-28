@@ -205,7 +205,7 @@ export default function App() {
           <Route path="studio" element={<StudioPage />} />
         </Route>
         {/* Full-screen, outside the sidebar layout. */}
-        <Route path="ultron" element={<UltronPage />} />
+        <Route path="opensky" element={<UltronPage />} />
       </Routes>
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}

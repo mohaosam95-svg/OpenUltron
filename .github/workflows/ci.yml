@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/phone-mcp-remote-connector, feat/drive-memory-shared-tasks]
   pull_request:
-    branches: [main]
+    branches: [main, feat/audiovisual-studio-release-ci, feat/phone-mcp-remote-connector]
 
 concurrency:
   group: ci-${{ github.ref }}

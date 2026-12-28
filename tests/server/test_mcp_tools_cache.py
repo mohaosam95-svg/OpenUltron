@@ -481,3 +481,36 @@ def test_app_shutdown_leaves_borrowed_memory_backend_open() -> None:
 
     backend.close.assert_not_called()
     assert app.state.memory_backend is backend
+
+
+@patch("ultron.core.config.load_config")
+def test_prefers_runtime_config_when_discovering_mcp_tools(
+    mock_load_config: MagicMock, tmp_path: Path
+):
+    """Managed workers reuse the actual runtime config for MCP discovery."""
+    from ultron.server.agent_manager_routes import _get_mcp_tools
+
+    app_config = _make_config(
+        servers_json=json.dumps(
+            [{"name": "runtime-server", "url": "http://localhost:9999"}]
+        )
+    )
+    app_config._config_dir = tmp_path
+    app_state = _FakeAppState()
+    app_state.config = app_config
+    adapter = _make_adapter("runtime_tool")
+    with (
+        patch(
+            "ultron.core.config.resolve_mcp_servers",
+            return_value=[{"name": "runtime-server", "url": "http://localhost:9999"}],
+        ),
+        patch("ultron.mcp.transport.StreamableHTTPTransport"),
+        patch("ultron.mcp.client.MCPClient"),
+        patch("ultron.tools.mcp_adapter.MCPToolProvider") as provider,
+    ):
+        provider.return_value.discover.return_value = [adapter]
+        tools, adapters = _get_mcp_tools(app_state)
+    mock_load_config.assert_not_called()
+    assert tools[0]["function"]["name"] == "runtime_tool"
+    assert adapters == {"runtime_tool": adapter}
+    assert len(app_state._mcp_clients) == 1

@@ -1,6 +1,7 @@
 import type { ModelInfo, SavingsData, ServerInfo } from '../types';
 import { serializeToolCallArguments } from './tool-call';
 import { timeZoneHeaders } from './timezone';
+import { getCachedPhoneSecret } from './phone-secret';
 
 // ---------------------------------------------------------------------------
 // Supabase config
@@ -9,6 +10,10 @@ import { timeZoneHeaders } from './timezone';
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown;
+    OpenSkyNative?: {
+      getApiKey?: () => string;
+      getModel?: () => string;
+    };
   }
 }
 
@@ -98,6 +103,14 @@ export const getBase = (): string => {
 // same settings blob as the API URL, with an optional build-time env override.
 // Returns '' when unset, so a keyless local server keeps working unchanged.
 export const getApiKey = (): string => {
+  // Native Open-sky Android shell keeps this key in Android Keystore and
+  // exposes it only to its trusted Studio WebView origin. Never persist it here.
+  try {
+    if (typeof window !== 'undefined') {
+      const nativeKey = window.OpenSkyNative?.getApiKey?.();
+      if (nativeKey) return String(nativeKey);
+    }
+  } catch {}
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     if (raw) {
@@ -125,12 +138,18 @@ export const authHeaders = (
   const owner =
     typeof localStorage !== 'undefined' ? localStorage.getItem('ultron.owner') : '';
   if (owner) h['X-Ultron-Owner'] = owner;
-  // Phone link (Android app only): lets the paired phone reach the PC (lib/phone.ts).
-  try {
-    const phone = JSON.parse(localStorage.getItem('ultron.phone') || '{}').key;
-    if (phone) h['X-Ultron-Phone'] = phone;
-  } catch {
-    /* no link saved */
+  // Android keeps the pairing key in Keystore and hydrates it into a
+  // short-lived in-memory cache. Prefer that value; localStorage is legacy only.
+  const securePhoneKey = getCachedPhoneSecret('link.key');
+  if (securePhoneKey) {
+    h['X-Ultron-Phone'] = securePhoneKey;
+  } else {
+    try {
+      const legacyPhoneKey = JSON.parse(localStorage.getItem('ultron.phone') || '{}').key;
+      if (legacyPhoneKey) h['X-Ultron-Phone'] = legacyPhoneKey;
+    } catch {
+      /* no link saved */
+    }
   }
   return h;
 };

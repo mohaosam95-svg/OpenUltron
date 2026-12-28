@@ -114,3 +114,27 @@ def test_ai_keys_go_only_to_the_paired_phone(client, tmp_path, monkeypatch):
 
     client.delete("/v1/ultron/phone", headers=LOCAL)
     assert client.get(url, headers=good).status_code == 403  # unpaired
+
+
+def test_paired_phone_can_use_the_full_pc_brain(client, monkeypatch):
+    from ultron.server import ultron_brain
+
+    key = client.post("/v1/ultron/phone", headers=LOCAL).json()["key"]
+    monkeypatch.setattr(
+        ultron_brain,
+        "reply_events",
+        lambda _conv, _messages: iter(["PC brain ", "reply."]),
+    )
+    body = {
+        "conversation_id": "phone-voice",
+        "messages": [{"role": "user", "content": "Use the PC agent"}],
+    }
+    # The remote phone cannot call the agent endpoint without its pairing key.
+    assert (
+        client.post("/v1/ultron/reply/stream", headers=PHONE, json=body).status_code
+        == 403
+    )
+    paired = {**PHONE, "x-ultron-phone": key}
+    response = client.post("/v1/ultron/reply/stream", headers=paired, json=body)
+    assert response.status_code == 200
+    assert response.text == "PC brain reply."

@@ -85,6 +85,14 @@ class AuthMiddleware(BaseHTTPMiddleware):
         endpoints. This only applies when an API key is configured at all, so
         keyless local use is unchanged.
         """
+        # OAuth providers cannot attach the OpenUltron Bearer key to their
+        # browser redirect. These callback paths are bound to a random pending
+        # authorization and the OAuth client's state/PKCE validation.
+        if path in {
+            "/v1/studio/phone-mcp/oauth/callback",
+            "/v1/studio/drive-memory/oauth/callback",
+        }:
+            return False
         return (
             path.startswith("/v1/")
             or path.startswith("/api/")

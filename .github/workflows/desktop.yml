@@ -9,6 +9,8 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'app/skills/**'
+      - '.gitmodules'
       - 'rust/**'
       - 'pyproject.toml'
       - 'uv.lock'
@@ -39,6 +41,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -124,6 +128,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
       - name: Install system dependencies
         run: |
@@ -259,6 +265,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: recursive
           # Full history + tags so the workflow_dispatch fallback in
           # "Determine release info" can derive the dev version from the
           # latest release tag (#526).

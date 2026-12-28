@@ -10,6 +10,9 @@ on:
       - "uv.lock"
       - "rust/**"
       - "frontend/**"
+      - "app/skills/**"
+      - ".gitmodules"
+      - "scripts/prepare-ecc.mjs"
       - "src/**"
       - "scripts/install/**"
       - "configs/ultron/examples/**"
@@ -30,14 +33,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: recursive
           persist-credentials: false
 
       - name: Build the CPU image from tracked source
         env:
           IMAGE: openjarvis-validation:${{ github.sha }}
         run: |
-          git archive --format=tar HEAD | docker build \
-            --progress=plain --file deploy/docker/Dockerfile --tag "$IMAGE" -
+          docker build --progress=plain --file deploy/docker/Dockerfile --tag "$IMAGE" .
 
       - name: Verify installed CLI, native extension, UI, and presets
         env:
@@ -80,8 +83,7 @@ jobs:
           IMAGE: openjarvis-validation:${{ matrix.variant }}-${{ github.sha }}
           DOCKERFILE: ${{ matrix.dockerfile }}
         run: |
-          git archive --format=tar HEAD | docker build \
-            --progress=plain --file "$DOCKERFILE" --tag "$IMAGE" -
+          docker build --progress=plain --file "$DOCKERFILE" --tag "$IMAGE" .
       - name: Verify the supported Python and installed runtime
         env:
           IMAGE: openjarvis-validation:${{ matrix.variant }}-${{ github.sha }}

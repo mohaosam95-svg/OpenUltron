@@ -114,11 +114,7 @@ def _database():
 
 
 def _event(
-    db: sqlite3.Connection,
-    task_id: str,
-    actor: str,
-    event: str,
-    detail: str = "",
+    db: sqlite3.Connection, task_id: str, actor: str, event: str, detail: str = ""
 ) -> None:
     db.execute(
         "INSERT INTO events(task_id,actor,event,detail,created_at) VALUES(?,?,?,?,?)",
@@ -195,10 +191,8 @@ def claim_for_local_agent(task_id: str) -> dict[str, Any]:
             raise ValueError("Task is not available to claim")
         now = _now()
         db.execute(
-            (
-                "UPDATE tasks SET status='claimed',"
-                "claimed_by=?,claimed_at=?,updated_at=? WHERE id=?"
-            ),
+            "UPDATE tasks SET status='claimed',claimed_by=?,claimed_at=?,"
+            "updated_at=? WHERE id=?",
             (actor, now, now, task_id),
         )
         _event(db, task_id, actor, "claimed")
@@ -259,8 +253,7 @@ def collaboration_status(authorization: str | None = Header(default=None)):
 
 @router.post("/tasks")
 def delegate_task(
-    body: DelegateRequest,
-    authorization: str | None = Header(default=None),
+    body: DelegateRequest, authorization: str | None = Header(default=None)
 ):
     actor = _identity(authorization)
     peers = _peer_tokens()
@@ -325,10 +318,8 @@ def claim_task(task_id: str, authorization: str | None = Header(default=None)):
             raise HTTPException(409, "Task is not available to claim")
         now = _now()
         db.execute(
-            (
-                "UPDATE tasks SET status='claimed',"
-                "claimed_by=?,claimed_at=?,updated_at=? WHERE id=?"
-            ),
+            "UPDATE tasks SET status='claimed',claimed_by=?,claimed_at=?,"
+            "updated_at=? WHERE id=?",
             (actor, now, now, task_id),
         )
         _event(db, task_id, actor, "claimed")
@@ -375,10 +366,8 @@ def task_events(task_id: str, authorization: str | None = Header(default=None)):
         if actor not in {task["created_by"], task["assigned_to"]}:
             raise HTTPException(403, "Task is not shared with this agent")
         rows = db.execute(
-            (
-                "SELECT actor,event,detail,created_at FROM events "
-                "WHERE task_id=? ORDER BY id"
-            ),
+            "SELECT actor,event,detail,created_at FROM events "
+            "WHERE task_id=? ORDER BY id",
             (task_id,),
         ).fetchall()
     return {"events": [dict(row) for row in rows]}
