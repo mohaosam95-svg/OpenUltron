@@ -88,6 +88,9 @@ def _endpoint(model: str) -> tuple[str, dict[str, str], str]:
     base, key_name, default = PROVIDERS[name]
     base = os.environ.get("ULTRON_API_BASE", base).rstrip("/")
     key = os.environ.get(key_name) or _load_keys().get(key_name, "")
+    if name == "freellm" and not key:
+        # FreeLLM's documented local gateway is unauthenticated by default.
+        key = "unused"
     if model in (
         CLOUD_MODEL,
         "ultron-free",
