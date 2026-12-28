@@ -147,7 +147,6 @@ PENDING_SECONDS = 120  # a question left unanswered this long is dropped
 # conversation id -> pending draft. ponytail: in-memory, lost on restart
 # (a lost draft is just never sent, which is the safe failure).
 _DRAFTS: dict[str, dict[str, Any]] = {}
-_VIDRUSH_QUOTES: dict[str, dict[str, Any]] = {}
 
 
 def _confirm_pending() -> bool:
@@ -924,40 +923,38 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
             if item is None:
                 return "VidRush MCP tool unavailable: refresh the OAuth connection and try again."
             remote_name = str(item.get("name", ""))
-            if vidrush_mcp.is_production_tool(remote_name):
-                quote = _VIDRUSH_QUOTES.get(conv)
-                if (
-                    quote is None
-                    or time.time() - quote.get("ts", 0) > 600
-                    or not vidrush_mcp.has_price_quote(quote.get("result", {}))
-                    or not vidrush_mcp.quote_matches_args(quote.get("result", {}), args)
-                ):
-                    return (
-                        "No ejecutes producción todavía. Primero usa la herramienta de "
-                        "presupuesto/estimación de VidRush, muestra al usuario el precio "
-                        "y los créditos, y solo después prepara la acción de inicio."
+            if vidrush_mcp.is_quote_gated_start_tool(remote_name):
+                # Official VidRush start_video is a two-phase flow: this first
+                # call returns the draft and credit quote; no production starts
+                # until the user approves the latest quote below.
+                result = vidrush_mcp.call_agent_tool(remote_name, args, approved=False)
+                if not vidrush_mcp.has_price_quote(result):
+                    return untrusted.format(
+                        "VidRush MCP (no verifiable price/credit quote; production not approved)",
+                        json.dumps(result, ensure_ascii=False, default=str),
                     )
                 _DRAFTS[conv] = {
                     "ts": time.time(),
                     "kind": "vidrush",
                     "tool_name": remote_name,
+                    "tool": item,
                     "args": args,
-                    "quote": quote["result"],
-                    "quote_ts": quote["ts"],
+                    "quote": result,
+                    "quote_ts": time.time(),
                     "say": (
-                        f"Ultron quiere ejecutar VidRush '{remote_name}' en tu cuenta/workspace. "
-                        "Presupuesto devuelto por VidRush: "
-                        + json.dumps(quote["result"], ensure_ascii=False, default=str)[:3000]
-                        + ". Confirma esta operación y este presupuesto exactos diciendo 'sí', "
-                        "o di 'cancelar'. Si el precio cambia, se pedirá otra confirmación."
+                        f"VidRush ha preparado el borrador para '{remote_name}'. Presupuesto exacto devuelto: "
+                        + json.dumps(result, ensure_ascii=False, default=str)[:3000]
+                        + ". No se ha iniciado producción. Revisa workspace, borrador y créditos; "
+                        "di 'sí' para aprobar exactamente este presupuesto o 'cancelar'."
                     ),
                 }
-                return "Acción de producción preparada, todavía NO ejecutada; requiere confirmación explícita."
+                return "Borrador y presupuesto VidRush preparados; producción NO iniciada y pendiente de aprobación del usuario."
             if item.get("requires_approval"):
                 _DRAFTS[conv] = {
                     "ts": time.time(),
                     "kind": "vidrush",
                     "tool_name": remote_name,
+                    "tool": item,
                     "args": args,
                     "say": (
                         f"Ultron quiere ejecutar la acción VidRush '{remote_name}' en tu cuenta/workspace. "
@@ -967,14 +964,6 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
                 }
                 return "Acción de VidRush preparada, todavía NO ejecutada; requiere confirmación del usuario."
             result = vidrush_mcp.call_agent_tool(remote_name, args, approved=False)
-            if vidrush_mcp.is_quote_tool(remote_name):
-                if not vidrush_mcp.has_price_quote(result):
-                    _VIDRUSH_QUOTES.pop(conv, None)
-                    return untrusted.format(
-                        "VidRush MCP (la respuesta no contiene un presupuesto verificable)",
-                        json.dumps(result, ensure_ascii=False, default=str),
-                    )
-                _VIDRUSH_QUOTES[conv] = {"ts": time.time(), "result": result, "args": args}
             return untrusted.format(
                 "VidRush MCP", json.dumps(result, ensure_ascii=False, default=str)
             )
@@ -1219,12 +1208,22 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
 
                 quote_ts = draft.get("quote_ts")
                 if quote_ts is not None and time.time() - quote_ts > 600:
-                    _VIDRUSH_QUOTES.pop(conv, None)
-                    return "El presupuesto de VidRush ha caducado. Solicita uno nuevo antes de iniciar producción."
+                    return "El presupuesto de VidRush ha caducado. Solicita y revisa uno nuevo antes de iniciar producción."
+                action_args = dict(draft["args"])
+                if draft.get("quote") is not None:
+                    approved_args = vidrush_mcp.build_approved_start_args(
+                        draft.get("tool", {}), action_args, draft["quote"]
+                    )
+                    if approved_args is None:
+                        return (
+                            "No he iniciado el vídeo: el esquema MCP actual no expone un "
+                            "identificador o campo de aprobación para confirmar este presupuesto. "
+                            "Aprueba el borrador en VidRush y vuelve a consultar su estado."
+                        )
+                    action_args = approved_args
                 result = vidrush_mcp.call_agent_tool(
-                    draft["tool_name"], draft["args"], approved=True
+                    draft["tool_name"], action_args, approved=True
                 )
-                _VIDRUSH_QUOTES.pop(conv, None)
                 safe_result = redact(
                     json.dumps(result, ensure_ascii=False, default=str)
                 )
