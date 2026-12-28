@@ -743,5 +743,3 @@ def has_price_quote(result: dict[str, Any]) -> bool:
         marker in serialized
         for marker in ("credit", "price", "cost", "amount", "estimated")
     )
-
-
