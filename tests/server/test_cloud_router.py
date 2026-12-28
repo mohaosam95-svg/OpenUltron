@@ -257,3 +257,9 @@ async def test_stream_local_sets_num_ctx_and_disables_thinking(monkeypatch):
     monkeypatch.setenv("ULTRON_NUM_CTX", "abc")
     _ = [chunk async for chunk in cloud_router.stream_local("qwen3.5:2b", [msg])]
     assert captured_payloads[2][2]["options"]["num_ctx"] == 8192
+
+
+def test_freellm_router_uses_unused_token_when_gateway_auth_is_disabled(monkeypatch):
+    monkeypatch.delenv("FREELLM_API_KEY", raising=False)
+    monkeypatch.setenv("FREELLM_BASE_URL", "http://127.0.0.1:3000/v1")
+    assert cloud_router._load_keys()["FREELLM_API_KEY"] == "unused"
