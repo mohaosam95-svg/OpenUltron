@@ -25,8 +25,8 @@ from ultron.server import remote_oauth
 DEFAULT_SERVER_URL = (
     "https://mcp.vidrush.ai/mcp"
 )
-router = APIRouter(prefix="/v1/studio/drive-memory", tags=["drive-memory"])
-_pending_drive_oauth: dict[str, remote_oauth.RemoteOAuthCallback] = {}
+router = APIRouter(prefix="/v1/studio/vidrush", tags=["vidrush"])
+_pending_vidrush_oauth: dict[str, remote_oauth.RemoteOAuthCallback] = {}
 
 
 def _server_url() -> str:
@@ -42,13 +42,13 @@ def _server_url() -> str:
     ):
         raise HTTPException(
             status_code=503,
-            detail="VidRush MCP must use a valid HTTPS VidRush function URL.",
+            detail="VidRush MCP must use a valid HTTPS VidRush MCP URL.",
         )
     return value.rstrip("/")
 
 
 def _root() -> Path:
-    path = Path.home() / ".openjarvis" / "drive-memory"
+    path = Path.home() / ".openjarvis" / "vidrush"
     path.mkdir(parents=True, exist_ok=True)
     try:
         # 0700 is owner-only and protects OAuth secrets.
@@ -130,7 +130,7 @@ class _VidRushTokenStore:
         path = self.directory / filename
         encrypted = _cipher().encrypt(value.model_dump_json().encode("utf-8"))
         descriptor, temporary = tempfile.mkstemp(
-            prefix="drive-memory-oauth-", suffix=".tmp", dir=str(self.directory)
+            prefix="vidrush-oauth-", suffix=".tmp", dir=str(self.directory)
         )
         try:
             with os.fdopen(descriptor, "wb") as handle:
@@ -187,7 +187,7 @@ def _read_state() -> dict[str, Any]:
 def _write_state(value: dict[str, Any]) -> None:
     path = _root() / "connection.json"
     descriptor, temporary = tempfile.mkstemp(
-        prefix="drive-memory-state-", suffix=".tmp", dir=str(path.parent)
+        prefix="vidrush-state-", suffix=".tmp", dir=str(path.parent)
     )
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
@@ -295,7 +295,7 @@ async def _finish_remote_connect(pending, server_url: str) -> None:
         raise
     except Exception as exc:
         pending.error = (
-            "Could not complete the VidRush VidRush OAuth connection "
+            "Could not complete the VidRush OAuth connection "
             f"({type(exc).__name__}). Check OAuth 2.1, dynamic registration, "
             "the deployed consent page and the superadmin session."
         )
@@ -324,9 +324,9 @@ async def connect_vidrush():
     if public_url:
         pending = remote_oauth.RemoteOAuthCallback(
             public_url,
-            callback_path="/v1/studio/drive-memory/oauth/callback",
+            callback_path="/v1/studio/vidrush/oauth/callback",
         )
-        _pending_drive_oauth[pending.id] = pending
+        _pending_vidrush_oauth[pending.id] = pending
         pending.task = asyncio.create_task(_finish_remote_connect(pending, server_url))
         url_wait = asyncio.create_task(pending.url_event.wait())
         done_wait = asyncio.create_task(pending.done_event.wait())
@@ -341,7 +341,7 @@ async def connect_vidrush():
                 if not waiter.done():
                     waiter.cancel()
         if pending.done_event.is_set():
-            _pending_drive_oauth.pop(pending.id, None)
+            _pending_vidrush_oauth.pop(pending.id, None)
             if pending.error:
                 raise HTTPException(status_code=502, detail=pending.error)
             return _read_state()
@@ -355,7 +355,7 @@ async def connect_vidrush():
             }
         if pending.task and not pending.task.done():
             pending.task.cancel()
-        _pending_drive_oauth.pop(pending.id, None)
+        _pending_vidrush_oauth.pop(pending.id, None)
         raise HTTPException(
             status_code=502,
             detail="VidRush did not return an OAuth authorization URL in time.",
@@ -379,7 +379,7 @@ async def connect_vidrush():
 
 @router.get("/connect/status/{pending_id}")
 async def vidrush_connect_status(pending_id: str):
-    pending = _pending_drive_oauth.get(pending_id)
+    pending = _pending_vidrush_oauth.get(pending_id)
     if pending is None:
         raise HTTPException(
             status_code=404,
@@ -387,7 +387,7 @@ async def vidrush_connect_status(pending_id: str):
         )
     if not pending.done_event.is_set():
         return {"pending": True, "connected": False, "tools": []}
-    _pending_drive_oauth.pop(pending_id, None)
+    _pending_vidrush_oauth.pop(pending_id, None)
     if pending.error:
         return {
             "pending": False,
@@ -407,7 +407,7 @@ async def vidrush_oauth_callback(
     error_description: str | None = None,
 ):
     pending = remote_oauth.pending_oauth_by_state.get(state or "")
-    if pending is None or pending.id not in _pending_drive_oauth:
+    if pending is None or pending.id not in _pending_vidrush_oauth:
         return HTMLResponse(
             "<!doctype html><title>VidRush</title>"
             "<p>This authorization is no longer active. "
@@ -437,12 +437,12 @@ async def vidrush_oauth_callback(
 
 @router.post("/disconnect")
 async def disconnect_vidrush():
-    for pending in list(_pending_drive_oauth.values()):
+    for pending in list(_pending_vidrush_oauth.values()):
         if pending.task and not pending.task.done():
             pending.task.cancel()
         if pending.state:
             remote_oauth.pending_oauth_by_state.pop(pending.state, None)
-    _pending_drive_oauth.clear()
+    _pending_vidrush_oauth.clear()
     _VidRushTokenStore().clear()
     state = _read_state()
     _write_state({"connected": False, "server_url": state["server_url"], "tools": []})
@@ -512,7 +512,7 @@ def agent_tool_specs() -> list[dict[str, Any]]:
                     "description": (
                         "VidRush video workspace. "
                         + description
-                        + " Use only the user's existing connected Drive pool. "
+                        + " Use only the user's authenticated VidRush account and selected workspace. "
                         "Never store credentials or raw private conversations."
                     ),
                     "parameters": schema,
@@ -574,7 +574,7 @@ def call_agent_tool(
 
     worker = threading.Thread(
         target=run,
-        name="ultron-drive-memory-tool",
+        name="ultron-vidrush-tool",
         daemon=True,
     )
     worker.start()
