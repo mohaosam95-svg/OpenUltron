@@ -280,52 +280,13 @@ def build_approved_start_args(
             if (spec or {}).get("type") == "boolean":
                 args[key] = True
                 approved = True
-            elif (spec or {}).get("type") == "string" and key in {"approval", "decision"}:
-                args[key] = "approve"
-                approved = True
+            elif (spec or {}).get("type") == "string":
+                choices = (spec or {}).get("enum") or []
+                if key in {"approval", "decision"} or "approve" in choices:
+                    args[key] = "approve"
+                    approved = True
     has_quote_reference = any(key in args for key in quote_keys)
     return args if approved or has_quote_reference else None
-
-
-def is_quote_tool(name: str) -> bool:
-    parts = set(re.split(r"[^a-z0-9]+", name.lower()))
-    return bool(parts & {"quote", "estimate", "pricing", "price"})
-
-
-def is_production_tool(name: str) -> bool:
-    parts = set(re.split(r"[^a-z0-9]+", name.lower()))
-    if parts & {"draft", "quote", "estimate", "pricing", "price"}:
-        return False
-    return bool(
-        parts & {"start", "generate", "render", "publish", "submit", "create", "launch"}
-    )
-
-
-def quote_matches_args(quote: dict[str, Any], action_args: dict[str, Any]) -> bool:
-    """Reject a production call that does not carry the quote's returned ID."""
-    payload = quote.get("structuredContent")
-    if not isinstance(payload, dict):
-        payload = quote
-    nested_quote = payload.get("quote")
-    if isinstance(nested_quote, dict):
-        payload = nested_quote
-    quote_id = payload.get("quote_id") or payload.get("quoteId")
-    if quote_id and action_args.get("quote_id", action_args.get("quoteId")) != quote_id:
-        return False
-    for key in ("draft_id", "draftId", "project_id", "projectId", "workspace_id", "workspaceId"):
-        quoted = payload.get(key)
-        supplied = action_args.get(key)
-        if quoted is not None and supplied is not None and str(quoted) != str(supplied):
-            return False
-    return True
-
-
-def has_price_quote(result: dict[str, Any]) -> bool:
-    serialized = json.dumps(result, ensure_ascii=False, default=str).lower()
-    return any(
-        marker in serialized
-        for marker in ("credit", "price", "cost", "amount", "estimated")
-    )
 
 
 def _alias(name: str) -> str:
