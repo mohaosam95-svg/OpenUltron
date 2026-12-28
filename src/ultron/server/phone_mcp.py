@@ -36,7 +36,7 @@ def _root() -> Path:
     path.mkdir(parents=True, exist_ok=True)
     # 0700 is owner-only and is the secure directory mode for OAuth secrets.
     try:  # nosemgrep
-        os.chmod(path, 0o700)
+        os.chmod(path, 0o700)  # nosemgrep: owner-only OAuth secret directory
     except OSError:
         pass
     return path
@@ -94,7 +94,7 @@ class _PhoneMcpTokenStore:
         self.directory.mkdir(parents=True, exist_ok=True)
         # 0700 is owner-only and protects OAuth secrets.
         try:  # nosemgrep
-            os.chmod(self.directory, 0o700)
+            os.chmod(self.directory, 0o700)  # nosemgrep: owner-only OAuth token directory
         except OSError:
             pass
 

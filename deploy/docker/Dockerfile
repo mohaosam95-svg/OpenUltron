@@ -9,6 +9,10 @@ FROM node:22.23.0-slim@sha256:d9f850096136edbc402debdd8729579a288aac64574ada0ff4
 ARG OPENJARVIS_LEADERBOARD_PUBLIC_ANON=
 
 WORKDIR /frontend
+# The frontend prebuild hook resolves its repository root to / in this stage.
+# Include the ECC submodule and curated core documents before static generation.
+COPY scripts/prepare-ecc.mjs /scripts/prepare-ecc.mjs
+COPY app/skills /app/skills
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')" && \
     npm ci --ignore-scripts
