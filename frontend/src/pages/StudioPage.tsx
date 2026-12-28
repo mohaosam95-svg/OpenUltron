@@ -7,6 +7,7 @@ import { DriveLibraryPanel } from '../components/DriveLibraryPanel';
 import { AudioLibraryPanel } from '../components/AudioLibraryPanel';
 import { PhoneMcpPanel } from '../components/PhoneMcpPanel';
 import { DriveMemoryPanel } from '../components/DriveMemoryPanel';
+import { VidrushPanel } from '../components/VidrushPanel';
 import { SharedMemoryPanel } from '../components/SharedMemoryPanel';
 
 type Category = { id: string; name: string; description: string; color: string; audio_policy?: string };
@@ -465,6 +466,7 @@ export function StudioPage() {
 
         <PhoneMcpPanel />
         <DriveMemoryPanel />
+        <VidrushPanel />
         <SharedMemoryPanel />
 
         {error && <div role="alert" className="rounded-2xl px-4 py-3 text-sm border" style={{ color: 'var(--color-error)', borderColor: 'var(--color-error)', background: 'color-mix(in srgb, var(--color-error) 7%, transparent)' }}>{error}</div>}
