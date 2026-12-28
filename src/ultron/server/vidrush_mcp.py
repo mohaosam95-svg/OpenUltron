@@ -241,6 +241,28 @@ def _tool_payload(tool: Any) -> dict[str, Any]:
     }
 
 
+def is_quote_tool(name: str) -> bool:
+    parts = set(re.split(r"[^a-z0-9]+", name.lower()))
+    return bool(parts & {"quote", "estimate", "pricing", "price"})
+
+
+def is_production_tool(name: str) -> bool:
+    parts = set(re.split(r"[^a-z0-9]+", name.lower()))
+    if parts & {"draft", "quote", "estimate", "pricing", "price"}:
+        return False
+    return bool(
+        parts & {"start", "generate", "render", "publish", "submit", "create", "launch"}
+    )
+
+
+def has_price_quote(result: dict[str, Any]) -> bool:
+    serialized = json.dumps(result, ensure_ascii=False, default=str).lower()
+    return any(
+        marker in serialized
+        for marker in ("quote", "credit", "price", "cost", "amount", "estimated")
+    )
+
+
 def _alias(name: str) -> str:
     clean = re.sub(r"[^a-zA-Z0-9_]", "_", name).strip("_")[:42] or "tool"
     digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
