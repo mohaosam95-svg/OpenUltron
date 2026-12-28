@@ -678,6 +678,7 @@ export function SettingsPage() {
                 <CloudProviderStatus label="Google" keyName="GEMINI_API_KEY" />
                 <CloudProviderStatus label="OpenRouter" keyName="OPENROUTER_API_KEY" />
                 <CloudProviderStatus label="Atlas Cloud" keyName="ATLASCLOUD_API_KEY" />
+                <CloudProviderStatus label="FreeLLM" keyName="FREELLM_API_KEY" />
                 <CloudProviderStatus label="MiniMax" keyName="MINIMAX_API_KEY" />
                 <CloudProviderStatus label="DeepSeek" keyName="DEEPSEEK_API_KEY" />
               </div>
