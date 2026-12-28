@@ -72,6 +72,14 @@ def _load_keys() -> dict[str, str]:
         val = os.environ.get(name)
         if val:
             keys[name] = val
+    if "FREELLM_API_KEY" not in keys and (
+        os.environ.get("FREELLM_BASE_URL")
+        or os.environ.get("FREELLM_ENABLED", "").lower() in {"1", "true", "yes"}
+        or os.environ.get("ULTRON_PROVIDER", "").strip().lower() == "freellm"
+    ):
+        # FreeLLM's official gateway uses api_key="unused" unless the operator
+        # explicitly enables authentication on their deployment.
+        keys["FREELLM_API_KEY"] = "unused"
     return keys
 
 
