@@ -272,7 +272,7 @@ def build_approved_start_args(
     for key in quote_keys:
         if key in properties and payload.get(key) is not None:
             args[key] = payload[key]
-    approval_fields = {"approve", "approved", "confirm", "confirmed", "accept", "accepted", "start_now"}
+    approval_fields = {"approve", "approved", "confirm", "confirmed", "accept", "accepted", "start_now", "start", "execute", "run"}
     approved = False
     for key, spec in properties.items():
         description = str((spec or {}).get("description", "")).lower()
@@ -282,8 +282,15 @@ def build_approved_start_args(
                 approved = True
             elif (spec or {}).get("type") == "string":
                 choices = (spec or {}).get("enum") or []
-                if key in {"approval", "decision"} or "approve" in choices:
+                if key in {"approval", "decision"} and not choices:
                     args[key] = "approve"
+                    approved = True
+                elif "approve" in choices:
+                    args[key] = "approve"
+                    approved = True
+                elif "yes" in choices:
+                    args[key] = "yes"
+                    approved = True
                     approved = True
     has_quote_reference = any(key in args for key in quote_keys)
     return args if approved or has_quote_reference else None
