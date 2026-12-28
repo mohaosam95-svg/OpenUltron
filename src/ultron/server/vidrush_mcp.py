@@ -255,6 +255,22 @@ def is_production_tool(name: str) -> bool:
     )
 
 
+def quote_matches_args(quote: dict[str, Any], action_args: dict[str, Any]) -> bool:
+    """Reject a production call that does not carry the quote's returned ID."""
+    payload = quote.get("structuredContent")
+    if not isinstance(payload, dict):
+        payload = quote
+    quote_id = payload.get("quote_id") or payload.get("quoteId")
+    if quote_id and action_args.get("quote_id", action_args.get("quoteId")) != quote_id:
+        return False
+    for key in ("draft_id", "draftId", "project_id", "projectId", "workspace_id", "workspaceId"):
+        quoted = payload.get(key)
+        supplied = action_args.get(key)
+        if quoted is not None and supplied is not None and str(quoted) != str(supplied):
+            return False
+    return True
+
+
 def has_price_quote(result: dict[str, Any]) -> bool:
     serialized = json.dumps(result, ensure_ascii=False, default=str).lower()
     return any(
