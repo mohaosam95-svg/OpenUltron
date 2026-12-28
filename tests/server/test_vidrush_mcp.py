@@ -60,3 +60,38 @@ def test_vidrush_tool_alias_is_stable_and_namespaced():
     alias = vidrush_mcp._alias("start_video")
     assert alias.startswith("vidrush__start_video_")
     assert alias == vidrush_mcp._alias("start_video")
+
+
+def test_vidrush_quote_and_production_tool_classification():
+    assert vidrush_mcp.is_quote_tool("estimate_video_cost")
+    assert vidrush_mcp.is_quote_tool("get_price_quote")
+    assert not vidrush_mcp.is_quote_tool("start_video")
+    assert vidrush_mcp.is_production_tool("start_video")
+    assert vidrush_mcp.is_production_tool("create_video")
+    assert vidrush_mcp.is_production_tool("render_video")
+    assert not vidrush_mcp.is_production_tool("create_video_draft")
+
+
+def test_vidrush_quote_requires_price_or_credit_data():
+    assert vidrush_mcp.has_price_quote({"structuredContent": {"estimated_credits": 24}})
+    assert vidrush_mcp.has_price_quote({"content": [{"text": "Estimated cost: 24 credits"}]})
+    assert not vidrush_mcp.has_price_quote({"content": [{"text": "Draft saved"}]})
+
+
+def test_vidrush_production_must_use_quote_id_and_matching_project():
+    quote = {
+        "structuredContent": {
+            "quote_id": "q-123",
+            "project_id": "project-1",
+            "estimated_credits": 24,
+        }
+    }
+    assert vidrush_mcp.quote_matches_args(
+        quote, {"quote_id": "q-123", "project_id": "project-1"}
+    )
+    assert not vidrush_mcp.quote_matches_args(
+        quote, {"quote_id": "q-999", "project_id": "project-1"}
+    )
+    assert not vidrush_mcp.quote_matches_args(
+        quote, {"quote_id": "q-123", "project_id": "project-2"}
+    )
