@@ -6,7 +6,7 @@ ULTRON supports [FreeLLM](https://github.com/Devansh-365/freellm), an OpenAI-com
 
 1. Deploy or start FreeLLM separately. Its documented local API base is `http://localhost:3000/v1`.
 2. Configure upstream provider keys (for example Groq, Gemini, NVIDIA NIM, Cloudflare or OpenRouter) in FreeLLM's own `.env` or dashboard. Those are not ULTRON API keys.
-3. For the general cloud model engine, set `FREELLM_BASE_URL` to the gateway base URL and optionally `FREELLM_ENABLED=true`. The engine then exposes `freellm/free-fast` and `freellm/auto`.
+3. For the general cloud model engine, set `FREELLM_BASE_URL` to the gateway base URL and optionally `FREELLM_ENABLED=true`. The engine then exposes `freellm/free-fast`, `freellm/free-smart` and `freellm/free`.
 4. For the voice/brain provider, set `ULTRON_PROVIDER=freellm`; optionally set `ULTRON_API_BASE` if the gateway is not at the default local URL.
 5. Optionally set `ULTRON_BRAIN_MODEL=free-fast` or another model exposed by the gateway.
 
