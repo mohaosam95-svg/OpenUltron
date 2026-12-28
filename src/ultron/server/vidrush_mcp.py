@@ -260,6 +260,9 @@ def quote_matches_args(quote: dict[str, Any], action_args: dict[str, Any]) -> bo
     payload = quote.get("structuredContent")
     if not isinstance(payload, dict):
         payload = quote
+    nested_quote = payload.get("quote")
+    if isinstance(nested_quote, dict):
+        payload = nested_quote
     quote_id = payload.get("quote_id") or payload.get("quoteId")
     if quote_id and action_args.get("quote_id", action_args.get("quoteId")) != quote_id:
         return False
@@ -275,7 +278,7 @@ def has_price_quote(result: dict[str, Any]) -> bool:
     serialized = json.dumps(result, ensure_ascii=False, default=str).lower()
     return any(
         marker in serialized
-        for marker in ("quote", "credit", "price", "cost", "amount", "estimated")
+        for marker in ("credit", "price", "cost", "amount", "estimated")
     )
 
 
