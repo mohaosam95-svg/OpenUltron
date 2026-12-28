@@ -28,6 +28,7 @@ _KEY_NAMES = (
     "MINIMAX_API_KEY",
     "DEEPSEEK_API_KEY",
     "ATLASCLOUD_API_KEY",
+    "FREELLM_API_KEY",
 )
 
 
