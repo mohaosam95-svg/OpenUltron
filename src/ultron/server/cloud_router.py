@@ -31,6 +31,7 @@ _MINIMAX_PREFIXES = ("MiniMax-",)
 # their routing prefix before the generic '"/" means OpenRouter' fallback
 # below — otherwise "atlascloud/openai/gpt-4.1-mini" is sent to OpenRouter.
 _ATLASCLOUD_PREFIX = "atlascloud/"
+_FREELLM_PREFIX = "freellm/"
 
 # HuggingFace orgs that host local-only quantised models — never route to cloud.
 _LOCAL_HF_ORGS = (
@@ -90,6 +91,8 @@ def get_provider(model: str) -> str | None:
         return "minimax"
     if model.startswith(_ATLASCLOUD_PREFIX):
         return "atlascloud"
+    if model.startswith(_FREELLM_PREFIX):
+        return "freellm"
     if any(model.startswith(org) for org in _LOCAL_HF_ORGS):
         return None  # local model, never route to cloud
     if "/" in model:  # openrouter format: "meta-llama/llama-3-8b"
@@ -431,6 +434,20 @@ async def stream_cloud(
             max_tokens,
             base_url="https://api.atlascloud.ai/v1",
             api_key_name="ATLASCLOUD_API_KEY",
+        ):
+            yield token
+
+    elif provider == "freellm":
+        base_url = os.environ.get(
+            "FREELLM_BASE_URL", "http://127.0.0.1:3000/v1"
+        ).rstrip("/")
+        async for token in _stream_openai(
+            model.removeprefix(_FREELLM_PREFIX),
+            messages,
+            temperature,
+            max_tokens,
+            base_url=base_url,
+            api_key_name="FREELLM_API_KEY",
         ):
             yield token
 
