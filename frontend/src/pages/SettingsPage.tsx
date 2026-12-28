@@ -699,6 +699,9 @@ export function SettingsPage() {
             <SettingRow label="OpenRouter" description="Multi-provider routing">
               <ApiKeyInput keyName="OPENROUTER_API_KEY" placeholder="sk-or-..." />
             </SettingRow>
+            <SettingRow label="FreeLLM" description="FreeLLM OpenAI-compatible gateway (configure ULTRON_PROVIDER=freellm and ULTRON_API_BASE if not using the local default)">
+              <ApiKeyInput keyName="FREELLM_API_KEY" placeholder="FreeLLM gateway API key" />
+            </SettingRow>
             <SettingRow label="Atlas Cloud" description="Models routed through Atlas Cloud">
               <ApiKeyInput keyName="ATLASCLOUD_API_KEY" placeholder="Atlas Cloud API key" />
             </SettingRow>
