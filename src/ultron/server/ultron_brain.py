@@ -91,7 +91,8 @@ def _endpoint(model: str) -> tuple[str, dict[str, str], str]:
     if model in (
         CLOUD_MODEL,
         "ultron-free",
-    ):  # OmniRoute's combo name means nothing to a provider
+        "free-fast",
+    ):  # gateway aliases map to the selected provider's default model
         model = default
     elif name == "nvidia" and model.startswith("nvidia/") and model.count("/") >= 2:
         model = model.removeprefix("nvidia/")
