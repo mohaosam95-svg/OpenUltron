@@ -930,6 +930,7 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
                     quote is None
                     or time.time() - quote.get("ts", 0) > 600
                     or not vidrush_mcp.has_price_quote(quote.get("result", {}))
+                    or not vidrush_mcp.quote_matches_args(quote.get("result", {}), args)
                 ):
                     return (
                         "No ejecutes producción todavía. Primero usa la herramienta de "
