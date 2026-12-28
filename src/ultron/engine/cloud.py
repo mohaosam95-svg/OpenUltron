@@ -177,6 +177,10 @@ def _is_atlascloud_model(model: str) -> bool:
     return model.startswith("atlascloud/")
 
 
+def _is_freellm_model(model: str) -> bool:
+    return model.startswith("freellm/")
+
+
 def _is_codex_model(model: str) -> bool:
     return model.startswith("codex/")
 
@@ -423,6 +427,7 @@ class CloudEngine(InferenceEngine):
         self._google_client: Any = None
         self._openrouter_client: Any = None
         self._atlascloud_client: Any = None
+        self._freellm_client: Any = None
         self._minimax_client: Any = None
         self._deepseek_client: Any = None
         self._codex_client: Any = None
@@ -457,6 +462,7 @@ class CloudEngine(InferenceEngine):
                         "GOOGLE_API_KEY",
                         "OPENROUTER_API_KEY",
                         "ATLASCLOUD_API_KEY",
+                        "FREELLM_API_KEY",
                         "MINIMAX_API_KEY",
                         "DEEPSEEK_API_KEY",
                     }
@@ -475,6 +481,7 @@ class CloudEngine(InferenceEngine):
         self._google_client = None
         self._openrouter_client = None
         self._atlascloud_client = None
+        self._freellm_client = None
         self._minimax_client = None
         self._deepseek_client = None
         self._codex_client = None
@@ -524,6 +531,19 @@ class CloudEngine(InferenceEngine):
                 self._atlascloud_client = openai.OpenAI(
                     base_url="https://api.atlascloud.ai/v1",
                     api_key=atlascloud_key,
+                )
+            except ImportError:
+                pass
+        freellm_key = configured_key("FREELLM_API_KEY")
+        if freellm_key:
+            try:
+                import openai
+
+                self._freellm_client = openai.OpenAI(
+                    base_url=os.environ.get(
+                        "FREELLM_BASE_URL", "http://127.0.0.1:3000/v1"
+                    ).rstrip("/"),
+                    api_key=freellm_key,
                 )
             except ImportError:
                 pass
@@ -1214,6 +1234,67 @@ class CloudEngine(InferenceEngine):
             ]
         return result
 
+    def _generate_freellm(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        if self._freellm_client is None:
+            raise EngineConnectionError(
+                "FreeLLM gateway not available — configure FREELLM_API_KEY and FREELLM_BASE_URL"
+            )
+        actual_model = model.removeprefix("freellm/")
+        create_kwargs: Dict[str, Any] = {
+            "model": actual_model,
+            "messages": messages_to_dicts(messages),
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        }
+        response_format = kwargs.pop("response_format", None)
+        if response_format is not None:
+            create_kwargs["response_format"] = response_format
+        tools = kwargs.pop("tools", None)
+        if tools:
+            create_kwargs["tools"] = tools
+        tool_choice = kwargs.pop("tool_choice", None)
+        if tool_choice is not None:
+            create_kwargs["tool_choice"] = tool_choice
+        t0 = time.monotonic()
+        resp = _chat_completion_with_temperature_retry(self._freellm_client, create_kwargs)
+        elapsed = time.monotonic() - t0
+        choice = _first_choice_or_raise(resp, provider="FreeLLM", model=actual_model)
+        usage = resp.usage
+        prompt_tokens = usage.prompt_tokens if usage else 0
+        completion_tokens = usage.completion_tokens if usage else 0
+        result: Dict[str, Any] = {
+            "content": choice.message.content or "",
+            "usage": {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": (usage.total_tokens if usage else 0),
+            },
+            "model": resp.model,
+            "finish_reason": choice.finish_reason or "stop",
+            "ttft": elapsed,
+        }
+        if getattr(choice.message, "tool_calls", None):
+            result["tool_calls"] = [
+                {
+                    "id": tc.id,
+                    "type": tc.type,
+                    "function": {
+                        "name": tc.function.name,
+                        "arguments": tc.function.arguments,
+                    },
+                }
+                for tc in choice.message.tool_calls
+            ]
+        return result
+
     def _generate_minimax(
         self,
         messages: Sequence[Message],
@@ -1340,6 +1421,8 @@ class CloudEngine(InferenceEngine):
             return self._generate_codex(messages, **kw)
         if _is_openrouter_model(model):
             return self._generate_openrouter(messages, **kw)
+        if _is_freellm_model(model):
+            return self._generate_freellm(messages, **kw)
         if _is_atlascloud_model(model):
             return self._generate_atlascloud(messages, **kw)
         if _is_minimax_model(model):
@@ -1372,6 +1455,9 @@ class CloudEngine(InferenceEngine):
                 yield token
         elif _is_openrouter_model(model):
             async for token in self._stream_openrouter(messages, **kw):
+                yield token
+        elif _is_freellm_model(model):
+            async for token in self._stream_freellm(messages, **kw):
                 yield token
         elif _is_atlascloud_model(model):
             async for token in self._stream_atlascloud(messages, **kw):
@@ -1729,6 +1815,36 @@ class CloudEngine(InferenceEngine):
         resp = _chat_completion_with_temperature_retry(
             self._openrouter_client, create_kwargs
         )
+        for chunk in resp:
+            delta = chunk.choices[0].delta if chunk.choices else None
+            if delta and delta.content:
+                yield delta.content
+
+    async def _stream_freellm(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        if self._freellm_client is None:
+            raise EngineConnectionError("FreeLLM gateway not available")
+        create_kwargs: Dict[str, Any] = {
+            "model": model.removeprefix("freellm/"),
+            "messages": messages_to_dicts(messages),
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "stream": True,
+        }
+        tools = kwargs.pop("tools", None)
+        if tools:
+            create_kwargs["tools"] = tools
+        tool_choice = kwargs.pop("tool_choice", None)
+        if tool_choice is not None:
+            create_kwargs["tool_choice"] = tool_choice
+        resp = _chat_completion_with_temperature_retry(self._freellm_client, create_kwargs)
         for chunk in resp:
             delta = chunk.choices[0].delta if chunk.choices else None
             if delta and delta.content:
@@ -2092,6 +2208,8 @@ class CloudEngine(InferenceEngine):
             return self._codex_client
         if _is_openrouter_model(model):
             return self._openrouter_client
+        if _is_freellm_model(model):
+            return self._freellm_client
         if _is_atlascloud_model(model):
             return self._atlascloud_client
         if _is_minimax_model(model):
@@ -2126,6 +2244,7 @@ class CloudEngine(InferenceEngine):
             or self._google_client is not None
             or self._openrouter_client is not None
             or self._atlascloud_client is not None
+            or self._freellm_client is not None
             or self._minimax_client is not None
             or self._deepseek_client is not None
             or self._codex_client is not None
@@ -2150,6 +2269,10 @@ class CloudEngine(InferenceEngine):
             if hasattr(self._atlascloud_client, "close"):
                 self._atlascloud_client.close()
             self._atlascloud_client = None
+        if self._freellm_client is not None:
+            if hasattr(self._freellm_client, "close"):
+                self._freellm_client.close()
+            self._freellm_client = None
         if self._minimax_client is not None:
             if hasattr(self._minimax_client, "close"):
                 self._minimax_client.close()
