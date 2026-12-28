@@ -242,6 +242,12 @@ class SystemBuilder:
                 workspace_skills = Path("./skills")
                 if workspace_skills.exists():
                     skill_paths.insert(0, workspace_skills)
+                # Ship ULTRON-maintained skills with the application. User and
+                # workspace skills stay first so they can intentionally override
+                # a bundled skill with the same name.
+                bundled_skills = Path(__file__).resolve().parents[1] / "skills" / "bundled"
+                if bundled_skills.is_dir():
+                    skill_paths.append(bundled_skills)
                 skill_manager.discover(paths=skill_paths)
                 if tool_executor:
                     skill_manager.set_tool_executor(tool_executor)
