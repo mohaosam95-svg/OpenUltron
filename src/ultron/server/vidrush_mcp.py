@@ -219,13 +219,25 @@ def _tool_payload(tool: Any) -> dict[str, Any]:
         schema = {"type": "object", "properties": {}}
     annotations = _field(tool, "annotations", None)
     read_only = bool(_field(annotations, "readOnlyHint", False))
+    name_parts = set(re.split(r"[^a-z0-9]+", name.lower()))
+    # VidRush drafts and price estimates are free preparation steps. They may
+    # run so the agent can show the latest quote before asking to start work.
+    # Production, rendering, publishing, deletion and unknown writes stay gated.
+    preparation = bool(name_parts & {
+        "draft", "quote", "estimate", "list", "get", "search", "status",
+        "models", "brand", "workspaces", "credits", "voices", "read", "check",
+    })
+    consequential = bool(name_parts & {
+        "start", "render", "publish", "delete", "remove", "cancel", "submit",
+        "approve", "generate", "upload", "update", "edit", "set",
+    })
+    requires_approval = not read_only and (consequential or not preparation)
     return {
         "name": name,
         "description": str(_field(tool, "description", "") or "")[:1200],
         "inputSchema": schema,
         "read_only": read_only,
-        # Only explicitly read-only MCP tools may run without approval.
-        "requires_approval": not read_only,
+        "requires_approval": requires_approval,
     }
 
 
@@ -513,7 +525,7 @@ def agent_tool_specs() -> list[dict[str, Any]]:
                         "VidRush video workspace. "
                         + description
                         + " Use only the user's authenticated VidRush account and selected workspace. "
-                        "Never store credentials or raw private conversations."
+                        "Prepare and show the latest draft and credit quote first. Never start production, render, publish, delete or spend credits without explicit user confirmation of the exact action and quote. Never store credentials or raw private conversations."
                     ),
                     "parameters": schema,
                 },
