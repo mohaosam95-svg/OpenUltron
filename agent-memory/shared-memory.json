@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-23",
+  "updated_by": "chatgpt",
+  "revision": 1,
+  "notice": "This is a public repository. Private user context is intentionally not stored here.",
+  "coordination": {
+    "task_ledger": "agent-memory/tasks.json",
+    "task_protocol": "Create, claim, and update sanitized tasks using SHA-guarded writes.",
+    "private_memory": "Use a private storage service; never put personal or confidential context in this public repository."
+  }
+}
