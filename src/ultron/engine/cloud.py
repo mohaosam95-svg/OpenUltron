@@ -1264,7 +1264,9 @@ class CloudEngine(InferenceEngine):
         if tool_choice is not None:
             create_kwargs["tool_choice"] = tool_choice
         t0 = time.monotonic()
-        resp = _chat_completion_with_temperature_retry(self._freellm_client, create_kwargs)
+        resp = _chat_completion_with_temperature_retry(
+            self._freellm_client, create_kwargs
+        )
         elapsed = time.monotonic() - t0
         choice = _first_choice_or_raise(resp, provider="FreeLLM", model=actual_model)
         usage = resp.usage
@@ -1844,7 +1846,9 @@ class CloudEngine(InferenceEngine):
         tool_choice = kwargs.pop("tool_choice", None)
         if tool_choice is not None:
             create_kwargs["tool_choice"] = tool_choice
-        resp = _chat_completion_with_temperature_retry(self._freellm_client, create_kwargs)
+        resp = _chat_completion_with_temperature_retry(
+            self._freellm_client, create_kwargs
+        )
         for chunk in resp:
             delta = chunk.choices[0].delta if chunk.choices else None
             if delta and delta.content:
