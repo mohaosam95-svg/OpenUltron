@@ -2194,7 +2194,7 @@ class CloudEngine(InferenceEngine):
         if self._atlascloud_client is not None:
             models.extend(_ATLASCLOUD_POPULAR)
         if self._freellm_client is not None:
-            models.extend(["freellm/free-fast", "freellm/auto"])
+            models.extend(["freellm/free-fast", "freellm/free-smart", "freellm/free"])
         if self._minimax_client is not None:
             models.extend(_MINIMAX_MODELS)
         if self._deepseek_client is not None:
