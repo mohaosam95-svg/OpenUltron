@@ -62,14 +62,21 @@ def test_vidrush_tool_alias_is_stable_and_namespaced():
     assert alias == vidrush_mcp._alias("start_video")
 
 
-def test_vidrush_quote_and_production_tool_classification():
-    assert vidrush_mcp.is_quote_tool("estimate_video_cost")
-    assert vidrush_mcp.is_quote_tool("get_price_quote")
-    assert not vidrush_mcp.is_quote_tool("start_video")
-    assert vidrush_mcp.is_production_tool("start_video")
-    assert vidrush_mcp.is_production_tool("create_video")
-    assert vidrush_mcp.is_production_tool("render_video")
-    assert not vidrush_mcp.is_production_tool("create_video_draft")
+def test_vidrush_start_video_uses_remote_quote_gate_but_other_writes_need_approval():
+    assert vidrush_mcp.is_quote_gated_start_tool("start_video")
+    assert not vidrush_mcp.is_quote_gated_start_tool("render_video")
+    start = vidrush_mcp._tool_payload({
+        "name": "start_video",
+        "inputSchema": {"type": "object", "properties": {}},
+        "annotations": {},
+    })
+    render = vidrush_mcp._tool_payload({
+        "name": "render_video",
+        "inputSchema": {"type": "object", "properties": {}},
+        "annotations": {},
+    })
+    assert start["requires_approval"] is False
+    assert render["requires_approval"] is True
 
 
 def test_vidrush_quote_requires_price_or_credit_data():
@@ -79,20 +86,34 @@ def test_vidrush_quote_requires_price_or_credit_data():
     assert not vidrush_mcp.has_price_quote({"structuredContent": {"quote_id": "q-1"}})
 
 
-def test_vidrush_production_must_use_quote_id_and_matching_project():
+def test_vidrush_second_phase_approval_uses_live_schema_and_quote_id():
+    tool = {
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "draft_id": {"type": "string"},
+                "quote_id": {"type": "string"},
+                "approve": {"type": "boolean"},
+            },
+        }
+    }
     quote = {
         "structuredContent": {
             "quote_id": "q-123",
-            "project_id": "project-1",
+            "draft_id": "draft-1",
             "estimated_credits": 24,
         }
     }
-    assert vidrush_mcp.quote_matches_args(
-        quote, {"quote_id": "q-123", "project_id": "project-1"}
-    )
-    assert not vidrush_mcp.quote_matches_args(
-        quote, {"quote_id": "q-999", "project_id": "project-1"}
-    )
-    assert not vidrush_mcp.quote_matches_args(
-        quote, {"quote_id": "q-123", "project_id": "project-2"}
-    )
+    args = vidrush_mcp.build_approved_start_args(tool, {"topic": "coffee"}, quote)
+    assert args == {
+        "topic": "coffee",
+        "quote_id": "q-123",
+        "draft_id": "draft-1",
+        "approve": True,
+    }
+
+
+def test_vidrush_does_not_start_if_remote_schema_has_no_approval_step():
+    tool = {"inputSchema": {"type": "object", "properties": {"topic": {"type": "string"}}}}
+    quote = {"structuredContent": {"estimated_credits": 24}}
+    assert vidrush_mcp.build_approved_start_args(tool, {"topic": "coffee"}, quote) is None
