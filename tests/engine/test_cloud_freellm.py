@@ -54,3 +54,15 @@ def test_freellm_missing_key_fails_closed(monkeypatch):
     monkeypatch.delenv("FREELLM_API_KEY", raising=False)
     engine = CloudEngine()
     assert not engine.can_serve(_DEFAULT_MODEL)
+
+
+def test_freellm_client_uses_unused_token_without_gateway_auth(monkeypatch):
+    monkeypatch.delenv("FREELLM_API_KEY", raising=False)
+    monkeypatch.setenv("FREELLM_BASE_URL", "http://127.0.0.1:3011/v1")
+    fake_openai = mock.MagicMock()
+    with mock.patch.dict("sys.modules", {"openai": fake_openai}):
+        engine = CloudEngine()
+    fake_openai.OpenAI.assert_called_once_with(
+        base_url="http://127.0.0.1:3011/v1", api_key="unused"
+    )
+    assert engine.can_serve(_DEFAULT_MODEL)
