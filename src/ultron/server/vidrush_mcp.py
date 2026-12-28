@@ -564,6 +564,15 @@ def agent_tool_specs() -> list[dict[str, Any]]:
         if not name or not isinstance(schema, dict):
             continue
         description = str(item.get("description", ""))[:1200]
+        flow_instruction = (
+            " VidRush start_video is a quote-first two-phase operation: the first call prepares/returns "
+            "the latest draft and credit quote only. Show that quote and ask the user. Never treat the "
+            "first call as approval. After an explicit yes, use only the approval/quote identifier fields "
+            "defined by this live tool schema for the second phase. If the schema has no approval field or "
+            "returned quote/draft identifier, do not start production."
+            if is_quote_gated_start_tool(name)
+            else " Obtain explicit user confirmation before any consequential write or paid action."
+        )
         specs.append(
             {
                 "type": "function",
@@ -574,6 +583,7 @@ def agent_tool_specs() -> list[dict[str, Any]]:
                         + description
                         + " Use only the user's authenticated VidRush account and selected workspace. "
                         "Prepare and show the latest draft and credit quote first. Never start production, render, publish, delete or spend credits without explicit user confirmation of the exact action and quote. Never store credentials or raw private conversations."
+                        + flow_instruction
                     ),
                     "parameters": schema,
                 },
