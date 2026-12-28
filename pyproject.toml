@@ -290,7 +290,6 @@ exclude = [
 # Starter presets for `ultron init --preset` live outside the package in the
 # source tree; bundle a copy so installed wheels can find them.
 "configs/ultron/examples" = "ultron/presets"
-"src/ultron/skills/bundled" = "ultron/skills/bundled"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
