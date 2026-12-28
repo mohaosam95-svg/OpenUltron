@@ -9,6 +9,8 @@ describe('desktop cloud provider settings', () => {
     const html = renderToStaticMarkup(<SettingsPage />);
 
     expect(html).toContain('Atlas Cloud');
+    expect(html).toContain('FreeLLM');
+    expect(html).toContain('FreeLLM gateway API key');
     const atlasKeyInput = html.match(/<input[^>]*placeholder="Atlas Cloud API key"[^>]*>/)?.[0];
     expect(atlasKeyInput).toBeDefined();
     expect(atlasKeyInput).not.toContain('disabled');
