@@ -140,7 +140,7 @@ export function VidrushPanel() {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Cloud size={17} style={{ color: 'var(--color-accent)' }} />
-            <h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Memoria en VidRush</h2>
+            <h2 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Conexión VidRush</h2>
           </div>
           <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
             Conecta el MCP de VidRush para consultar el workspace de vídeos y crear y gestionar proyectos de vídeo.
