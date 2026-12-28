@@ -678,7 +678,6 @@ export function SettingsPage() {
                 <CloudProviderStatus label="Google" keyName="GEMINI_API_KEY" />
                 <CloudProviderStatus label="OpenRouter" keyName="OPENROUTER_API_KEY" />
                 <CloudProviderStatus label="Atlas Cloud" keyName="ATLASCLOUD_API_KEY" />
-                <CloudProviderStatus label="FreeLLM" keyName="FREELLM_API_KEY" />
                 <CloudProviderStatus label="MiniMax" keyName="MINIMAX_API_KEY" />
                 <CloudProviderStatus label="DeepSeek" keyName="DEEPSEEK_API_KEY" />
               </div>
@@ -699,8 +698,8 @@ export function SettingsPage() {
             <SettingRow label="OpenRouter" description="Multi-provider routing">
               <ApiKeyInput keyName="OPENROUTER_API_KEY" placeholder="sk-or-..." />
             </SettingRow>
-            <SettingRow label="FreeLLM" description="FreeLLM OpenAI-compatible gateway (configure ULTRON_PROVIDER=freellm and ULTRON_API_BASE if not using the local default)">
-              <ApiKeyInput keyName="FREELLM_API_KEY" placeholder="FreeLLM gateway API key" />
+            <SettingRow label="FreeLLM" description="Optional token only if your FreeLLM gateway requires authentication; the standard gateway uses api_key=unused. Configure FREELLM_BASE_URL or ULTRON_PROVIDER=freellm on the server.">
+              <ApiKeyInput keyName="FREELLM_API_KEY" placeholder="Optional FreeLLM gateway token" />
             </SettingRow>
             <SettingRow label="Atlas Cloud" description="Models routed through Atlas Cloud">
               <ApiKeyInput keyName="ATLASCLOUD_API_KEY" placeholder="Atlas Cloud API key" />
