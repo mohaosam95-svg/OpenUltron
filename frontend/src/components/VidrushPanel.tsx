@@ -172,7 +172,7 @@ export function VidrushPanel() {
           </div>
           {pendingId && (
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-xs flex-1" style={{ color: 'var(--color-text-secondary)' }}>Inicia sesión con la cuenta superadministradora y autoriza el acceso. Vuelve aquí cuando termine el consentimiento.</p>
+              <p className="text-xs flex-1" style={{ color: 'var(--color-text-secondary)' }}>Inicia sesión en tu cuenta de VidRush y autoriza el acceso. Vuelve aquí cuando termine el consentimiento.</p>
               <button disabled={busy} onClick={() => void disconnect()} className="rounded-xl border px-3 py-2 text-xs disabled:opacity-40" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}>Cancelar</button>
             </div>
           )}
@@ -204,7 +204,7 @@ export function VidrushPanel() {
         </div>
       )}
       <p className="text-[11px] mt-4" style={{ color: 'var(--color-text-tertiary)' }}>
-        Las acciones de escritura o generación requieren confirmación explícita. ULTRON no inicia un vídeo ni consume créditos sin tu aprobación. Las credenciales OAuth se guardan cifradas localmente.
+        Los borradores y presupuestos pueden prepararse sin coste. Iniciar producción, renderizar, publicar, borrar o ejecutar otra acción sensible requiere tu confirmación explícita. ULTRON no consume créditos sin tu aprobación. Las credenciales OAuth se guardan cifradas localmente.
       </p>
     </section>
   );
