@@ -11,12 +11,17 @@ ULTRON can connect to the official VidRush remote MCP server and expose its live
 
 Open Studio → VidRush → Connect, sign in to the intended VidRush account, and approve the OAuth consent. ULTRON then discovers the MCP tool catalog. Disconnecting removes the local VidRush token state.
 
-## Action policy
+## Official tool surface and action policy
 
-- Public/read-only discovery, model/brand lookup, status checks, and free draft/quote preparation may run without production approval when the live tool name and metadata identify them as preparation/read operations.
-- Starting production, rendering, publishing, deleting, uploading files, and unknown or ambiguous writes require an explicit confirmation in the ULTRON conversation.
-- Before a production action, ULTRON must show the exact draft, selected workspace, model/settings and latest price/credit quote. A confirmation applies only to that exact operation and quote; a changed quote or operation requires a new confirmation.
-- The server-side `/call` endpoint enforces the same approval flag; the UI or agent cannot bypass it by directly invoking a tool.
+The current official MCP documentation describes five tools: read the Brand Profile, list models, add a file, start a video, and check progress. It does not expose YouTube uploading. The MCP connection starts and tracks VidRush projects; final editing and export may still happen in the VidRush editor.
+
+- Read-only discovery, model/brand lookup and progress checks may run without approval.
+- The official `start_video` tool uses a quote-first, two-phase flow. ULTRON's first call obtains the latest draft and credit quote only. It displays the quote and asks the user. Only after an explicit yes does ULTRON make the second call, using the approval and quote/draft identifier fields present in the live tool schema.
+- If the live tool schema does not expose a second-phase approval field or quote/draft identifier, ULTRON stops and does not start production.
+- File uploads and any other write tools require explicit confirmation. Unknown or ambiguous writes are blocked pending approval.
+- A changed draft or quote requires a new confirmation. Never reuse an earlier approval for a changed price, model, workspace or draft.
 - Never claim a job started or completed unless VidRush returns a successful result and a verifiable job/resource identifier.
 
 VidRush account access and credits are separate from OpenAI/ChatGPT billing. Connecting OAuth does not itself start a generation job. The native ULTRON audiovisual Studio remains a separate production workflow and does not require VidRush.
+
+Official documentation: https://docs.vidrush.ai/docs/mcp
