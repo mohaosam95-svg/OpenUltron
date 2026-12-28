@@ -76,6 +76,7 @@ def test_vidrush_quote_requires_price_or_credit_data():
     assert vidrush_mcp.has_price_quote({"structuredContent": {"estimated_credits": 24}})
     assert vidrush_mcp.has_price_quote({"content": [{"text": "Estimated cost: 24 credits"}]})
     assert not vidrush_mcp.has_price_quote({"content": [{"text": "Draft saved"}]})
+    assert not vidrush_mcp.has_price_quote({"structuredContent": {"quote_id": "q-1"}})
 
 
 def test_vidrush_production_must_use_quote_id_and_matching_project():
