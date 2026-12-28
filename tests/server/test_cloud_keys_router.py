@@ -134,3 +134,25 @@ def test_deepseek_key_is_supported(monkeypatch, tmp_path):
     assert result["configured"] is True
     assert "deepseek-test-key" in target.read_text(encoding="utf-8")
     assert asyncio.run(cloud_keys.get_cloud_key_status())["DEEPSEEK_API_KEY"] is True
+
+
+def test_freellm_key_is_supported_without_exposing_secret(monkeypatch, tmp_path):
+    target = tmp_path / "cloud-keys.env"
+    monkeypatch.setattr(cloud_keys, "_CLOUD_ENV_FILE", target)
+    monkeypatch.delenv("FREELLM_API_KEY", raising=False)
+    result = asyncio.run(
+        cloud_keys.save_cloud_key(
+            cloud_keys.CloudKeyUpdate(
+                key_name="FREELLM_API_KEY",
+                key_value="freellm-private-gateway-key",
+            ),
+            request=_request_without_engine(),
+        )
+    )
+    assert result["configured"] is True
+    status = asyncio.run(cloud_keys.get_cloud_key_status())
+    assert status["FREELLM_API_KEY"] is True
+    assert "freellm-private-gateway-key" not in repr(status)
+    assert "FREELLM_API_KEY=freellm-private-gateway-key" in target.read_text(
+        encoding="utf-8"
+    )
