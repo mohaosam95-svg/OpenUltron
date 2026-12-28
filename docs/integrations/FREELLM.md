@@ -1,15 +1,23 @@
 # FreeLLM gateway setup
 
-ULTRON supports FreeLLM as an OpenAI-compatible gateway for the voice/brain provider.
+ULTRON supports [FreeLLM](https://github.com/Devansh-365/freellm), an OpenAI-compatible gateway that routes requests to the upstream providers you enable in FreeLLM.
 
-1. Start your FreeLLM gateway and confirm its OpenAI-compatible API is reachable at `/v1`.
-2. In ULTRON Settings → API Keys, save the gateway's unified API key under **FreeLLM**.
-3. Set `ULTRON_API_BASE` to the gateway base URL including `/v1` for the voice/brain provider (default: `http://127.0.0.1:3000/v1`). For the general cloud model engine, set `FREELLM_BASE_URL` to the same URL (same default).
-4. Set `ULTRON_PROVIDER=freellm` for the voice/brain provider. For the general cloud engine, select a model ID with the `freellm/` prefix, such as `freellm/free-fast` or `freellm/auto`.
-5. Optionally set `ULTRON_BRAIN_MODEL` to a model ID exposed by the gateway. The default gateway alias is `free-fast`.
+## Configure the gateway
 
-The key is stored using the same owner-local owner-only permission-restricted cloud-key storage path as other provider keys; it is never returned to the frontend. A gateway running on another device must be reachable from the ULTRON server, not merely from the browser.
+1. Deploy or start FreeLLM separately. Its documented local API base is `http://localhost:3000/v1`.
+2. Configure upstream provider keys (for example Groq, Gemini, NVIDIA NIM, Cloudflare or OpenRouter) in FreeLLM's own `.env` or dashboard. Those are not ULTRON API keys.
+3. For the general cloud model engine, set `FREELLM_BASE_URL` to the gateway base URL and optionally `FREELLM_ENABLED=true`. The engine then exposes `freellm/free-fast` and `freellm/auto`.
+4. For the voice/brain provider, set `ULTRON_PROVIDER=freellm`; optionally set `ULTRON_API_BASE` if the gateway is not at the default local URL.
+5. Optionally set `ULTRON_BRAIN_MODEL=free-fast` or another model exposed by the gateway.
 
-FreeLLM is an external gateway and is not bundled or automatically started by ULTRON. Provider availability, model names, quotas and free-tier terms are controlled by the gateway and upstream providers. Test the gateway itself before relying on it for production work.
+The standard FreeLLM quickstart uses `api_key="unused"`; ULTRON does the same when `FREELLM_API_KEY` is not set. Save a value under **Settings → API Keys → FreeLLM** only if you have enabled authentication on your own gateway. The gateway token is optional.
 
-The gateway's OpenAI-compatible API and `/v1` base URL are documented in the FreeLLM quickstart: https://freellms.vercel.app/quickstart/
+FreeLLM is not bundled or automatically started by ULTRON. A gateway on another device must be reachable from the ULTRON server, not merely from the browser. Confirm that the gateway is running before selecting a FreeLLM model.
+
+## Privacy and billing
+
+FreeLLM is a router, not a single model provider. Your prompt is forwarded to whichever upstream provider its routing policy selects. Data retention and training terms differ by provider; review those terms and enable only providers suitable for the data you send. FreeLLM's documentation notes that some free-tier providers may retain or train on prompts.
+
+ULTRON does not include upstream provider credits or API keys. Usage limits, availability, free-tier rules and provider selection are controlled by your FreeLLM deployment.
+
+Official setup and API compatibility: https://freellms.vercel.app/quickstart/
