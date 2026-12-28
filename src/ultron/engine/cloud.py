@@ -535,7 +535,13 @@ class CloudEngine(InferenceEngine):
             except ImportError:
                 pass
         freellm_key = configured_key("FREELLM_API_KEY")
-        if freellm_key:
+        freellm_enabled = bool(
+            freellm_key
+            or os.environ.get("FREELLM_BASE_URL")
+            or os.environ.get("FREELLM_ENABLED", "").lower() in {"1", "true", "yes"}
+            or os.environ.get("ULTRON_PROVIDER", "").strip().lower() == "freellm"
+        )
+        if freellm_enabled:
             try:
                 import openai
 
@@ -543,7 +549,7 @@ class CloudEngine(InferenceEngine):
                     base_url=os.environ.get(
                         "FREELLM_BASE_URL", "http://127.0.0.1:3000/v1"
                     ).rstrip("/"),
-                    api_key=freellm_key,
+                    api_key=freellm_key or "unused",
                 )
             except ImportError:
                 pass
