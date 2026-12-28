@@ -71,6 +71,7 @@ PROVIDERS = {  # name: (OpenAI-compatible base URL, key name, default model)
         "NVIDIA_API_KEY",
         "nvidia/nemotron-3.5-lightning-30b-a3b",
     ),
+    "freellm": ("http://127.0.0.1:3000/v1", "FREELLM_API_KEY", "free-fast"),
     "custom": ("", "ULTRON_API_KEY", ""),  # any other: set ULTRON_API_BASE too
 }
 
