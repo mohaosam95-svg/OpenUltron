@@ -66,6 +66,7 @@ def _load_keys() -> dict[str, str]:
         "OPENROUTER_API_KEY",
         "MINIMAX_API_KEY",
         "ATLASCLOUD_API_KEY",
+        "FREELLM_API_KEY",
     ):
         val = os.environ.get(name)
         if val:
