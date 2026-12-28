@@ -28,7 +28,7 @@ def test_vidrush_mcp_rejects_non_https_endpoint(monkeypatch):
         ("check_video_status", False),
         ("create_video_draft", False),
         ("estimate_video_cost", False),
-        ("start_video", True),
+        ("start_video", False),
         ("render_video", True),
         ("delete_video", True),
         ("add_file", True),
