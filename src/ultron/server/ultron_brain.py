@@ -938,7 +938,9 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
                 }
                 return "Acción de VidRush preparada, todavía NO ejecutada; requiere confirmación del usuario."
             result = vidrush_mcp.call_agent_tool(remote_name, args, approved=False)
-            return untrusted.format("VidRush MCP", json.dumps(result, ensure_ascii=False, default=str))
+            return untrusted.format(
+                "VidRush MCP", json.dumps(result, ensure_ascii=False, default=str)
+            )
         if name.startswith("phone_mcp__"):
             from ultron.server import phone_mcp
 
@@ -1181,17 +1183,26 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                 result = vidrush_mcp.call_agent_tool(
                     draft["tool_name"], draft["args"], approved=True
                 )
-                safe_result = redact(json.dumps(result, ensure_ascii=False, default=str))
+                safe_result = redact(
+                    json.dumps(result, ensure_ascii=False, default=str)
+                )
                 log_action(
                     conv,
                     f"approved:vidrush:{draft['tool_name']}",
                     {"tool_name": draft["tool_name"], "arguments": draft["args"]},
                     safe_result,
                 )
-                return "VidRush MCP ha devuelto este resultado (contenido no verificado): " + safe_result
+                return (
+                    "VidRush MCP ha devuelto este resultado (contenido no verificado): "
+                    + safe_result
+                )
             except Exception as exc:
-                logger.warning("Approved VidRush tool %s failed: %s", draft.get("tool_name"), exc)
-                return f"No se pudo completar la acción de VidRush: {type(exc).__name__}."
+                logger.warning(
+                    "Approved VidRush tool %s failed: %s", draft.get("tool_name"), exc
+                )
+                return (
+                    f"No se pudo completar la acción de VidRush: {type(exc).__name__}."
+                )
         if _NO.match(last):
             return "Acción de VidRush cancelada; no se ha ejecutado nada."
     elif draft.get("kind") == "drive_memory":
